@@ -3,6 +3,7 @@
 How changes get made here. If you want to change something, open an Issue first so we can agree on it.
 
 - [Set up](#set-up)
+- [Requirements](#requirements)
 - [Issues and branches](#issues-and-branches)
 - [Commits](#commits)
 - [Pull requests](#pull-requests)
@@ -25,6 +26,15 @@ How changes get made here. If you want to change something, open an Issue first 
    ```
 
 There's no app code yet. Its tools get added here along with it.
+
+## Requirements
+
+- [Requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md) says what we're building, what's decided and
+  what's still open. The [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) has
+  the build order, the status and the evidence.
+- Work goes phase by phase. It stops at each phase's gate until the owner approves.
+- Each pull request names the requirements it covers, and updates both documents.
+- Changing a requirement or a decision needs the owner's OK. Keep the ID, and never reuse one.
 
 ## Issues and branches
 
@@ -68,8 +78,10 @@ There's no app code yet. Its tools get added here along with it.
 
 ## Speed
 
+- The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
 - Keep a benchmark for the saved-file reader, the import and the start of the app.
 - Measure on a release build, and put the numbers in every pull request that touches them.
+- Load only the columns and days a view needs.
 
 ## Security and privacy rules
 
@@ -79,7 +91,7 @@ and checks it.
 
 Each rule gets a test or a CI check where that's possible. Today, the pre-commit hook and CI look for
 secrets, private files, saved addon files and paths that name a person. The rest come with the code
-they're about.
+they're about, as the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#security-and-privacy) list.
 
 **The Undermine key**
 
@@ -130,7 +142,7 @@ they're about.
 - **ForeverTrading** is Apache-2.0. Code ported from it keeps that license, in its own file, with the
   license text, a note that it was changed, and credit in `NOTICE`.
 - **Goonberg Terminal** is GPL-2.0, and current versions of **Auctionator** are all rights reserved. Learn
-  their file formats, but don't copy their code.
+  their file formats, but don't copy their code. The [data sources](docs/data-sources.md) page has what we know.
 - Bundle fonts with their licenses.
 
 ## Guidance files
