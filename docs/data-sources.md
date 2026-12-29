@@ -122,12 +122,15 @@ A market is a region, a ruleset and a faction. `Neutral` is Blackwater, the auct
   [Days and times](#days-and-times).
 - `scans` lists up to 300 scans, with plain Unix times in `t`. `meta.lastFull` is the last complete one. **An item
   last seen before that isn't for sale now.**
-- The price isn't always the lowest listing. The addon passes over a few very cheap lots. `doubts[<id>]` marks an
-  item whose new price looks too low to believe, so the saved one is older.
+- The price isn't always the lowest listing. The addon passes over a few very cheap lots.
+- `doubts[<id>]` marks an item whose new price looks too low to believe, so the saved one is older. It holds the Unix
+  time the low price was first seen, not the price. If a scan an hour or more later still shows it, the addon believes
+  it and saves it.
 - Daily records can include prices from Auctionator, from TradeSkillMaster, and from guild or group members who
   share their scans. They don't say which.
 - `snaps` and `books` cover only some items: ones the player watches, owns, has opened, or uses in recipes.
-- It keeps 90 days, and 45 days of `snaps`.
+- It keeps 90 days, and 45 days of `snaps`, unless the player changes that. The settings go from 30 to 180 days, and
+  from 14 to 90 for `snaps`.
 - Never read `chars`, `inv`, `owned`, `recipes`, `journal`, `peers` or `sales`. They hold names and belongings.
 
 **Its fair price** is `An.FairNow` in `Analytics.lua`: a weighted median of the last 4 days, leaving out the most
