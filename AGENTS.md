@@ -29,12 +29,19 @@ When two of these conflict, the higher one wins.
 
 The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#security-and-privacy-rules).
 
+## Keep the design true
+
+You're responsible for the [design canvas and the design system](CONTRIBUTING.md#design), and nobody has to ask.
+When a change affects how the app looks, what it does on screen or what it says, update them in the same piece of
+work, then the saved copy once the owner approves. The app and its design never disagree on `main`.
+
 ## What to read for what
 
 | For | Read |
 |---|---|
 | What to build, what's decided and what's still open | [Requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md) |
 | Build order, status and evidence | [Implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) |
+| How the app looks, what it says, and how to change either | [Design](CONTRIBUTING.md#design) |
 | Reading an addon's file, calling Undermine, or matching markets and days | [Data sources](docs/data-sources.md) |
 | Branches, commits, pull requests, code style, tests, speed, security | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | What the app is, in the user's words | [README.md](README.md) |

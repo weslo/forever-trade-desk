@@ -95,6 +95,7 @@ know they hold.
 | REQ-044 | Short, plain sentences in sentence case. No hype, no exclamation marks, no scores for their own sake | The owner approves the words with the design | 1, 2 |
 | REQ-045 | Inter for the frame, Alegreya Sans for panels and data, digits that line up in columns, and the app's own simple mark | Fonts ship with their licenses | 1, 2 |
 | REQ-046 | The owner approves the design before any interface code is written | The approved version is in `mockup/` | 1 |
+| REQ-056 | The design canvas and the design system [stay true](../../../CONTRIBUTING.md#design) as the app changes. Whoever makes the change updates them | Each pull request that changes the screen says which version of the design it matches | 1 to 6 |
 
 ## Speed
 
