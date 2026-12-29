@@ -1,0 +1,57 @@
+# Forever Trade Desk
+
+A small desktop app for **World of Warcraft: Forever** that shows what the auction house is doing:
+what things cost, what they usually cost, and what stands out today. It reads the prices your auction
+addons already save, and it can add history from [Undermine Exchange](https://undermine.exchange).
+Everything stays on your computer.
+
+**Status:** planning. There's nothing to install yet.
+
+## What it will do
+
+- Open straight to a dashboard of the goods people trade most, with a chart, a price and a fair price
+  for each.
+- Pick up new prices by itself after you `/reload` or log out.
+- Work with your addons alone, with an Undermine key alone, or with both.
+- Keep your watchlist. If you turn it on, it will also log your trades and suggest what to buy and
+  sell, with the reasons.
+
+There's no AI in the app. Every number comes from a fixed rule, so the same prices always give the
+same answer.
+
+It's for Windows first. A macOS version will build from the same code.
+
+## Addons it will read
+
+In this order:
+
+1. [ForeverTrading](https://github.com/thewoolfi/ForeverTrading)
+2. [Auctionator](https://www.curseforge.com/wow/addons/auctionator)
+3. [Goonberg Terminal](https://github.com/gusnino123/goonberg)
+
+It only reads the files they save. It never changes anything in the game's folder, and it never
+touches the running game.
+
+## Privacy
+
+- Nothing is uploaded. There are no accounts, servers, ads or usage tracking.
+- If you add an Undermine key, it's kept by Windows Credential Manager or macOS Keychain. It's sent to
+  one place: Undermine, with each request, because Undermine issued it and checks it.
+- The app takes prices from your addon files, not people. It skips character, seller and guild names.
+- It can check GitHub for a new version, but only if you turn that on.
+
+## Undermine Exchange
+
+If you add a key, [Undermine's terms](https://undermine.exchange/terms.html) apply to you. Among other
+things, they allow personal, non-commercial use and one key per person.
+
+Undermine Exchange and Blizzard Entertainment didn't make this app and don't endorse it.
+
+## More
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to change the code, and the security and privacy rules in full
+- [AGENTS.md](AGENTS.md): guidance for coding agents
+
+## License
+
+[MIT](LICENSE)

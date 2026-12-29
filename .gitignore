@@ -1,0 +1,9 @@
+# Private to one computer. tools/check-private.sh fails if git ever tracks one of these.
+CLAUDE.local.md
+AGENTS.local.md
+scratch/
+.claude/worktrees/
+.claude/settings.local.json
+
+# Build output
+target/

@@ -1,0 +1,158 @@
+# Contributing
+
+How changes get made here. If you want to change something, open an Issue first so we can agree on it.
+
+- [Set up](#set-up)
+- [Issues and branches](#issues-and-branches)
+- [Commits](#commits)
+- [Pull requests](#pull-requests)
+- [Code](#code)
+- [Tests](#tests)
+- [Speed](#speed)
+- [Security and privacy rules](#security-and-privacy-rules)
+- [Other people's work](#other-peoples-work)
+- [Guidance files](#guidance-files)
+- [Releasing](#releasing)
+
+## Set up
+
+1. Install [gitleaks](https://github.com/gitleaks/gitleaks/releases), which finds secrets before they're
+   committed.
+2. In your clone, turn on the check that runs before each commit:
+
+   ```
+   git config core.hooksPath .githooks
+   ```
+
+There's no app code yet. Its tools get added here along with it.
+
+## Issues and branches
+
+- One Issue per piece of work, on a branch named `feature/<issue>-<name>`.
+- Nothing goes straight to `main`. It changes only through pull requests.
+
+## Commits
+
+- Commit as you go. Each commit is one complete change that builds and passes the tests.
+- Write messages someone can follow a year from now. Start with a verb, keep the first line under about
+  60 characters, and say what changed.
+- Add a body only when the reason isn't obvious from the change.
+- Good: `Read ForeverTrading daily prices`, `Show saved prices before refreshing`. Bad: `WIP`,
+  `Fix stuff`, `Address feedback`.
+- Tidy the branch before asking for review, so it has no broken or throwaway commits.
+
+## Pull requests
+
+- Keep each one small enough to review in one sitting, and have it close its Issue.
+- Say what changed, why, and how you tested it. Say what you didn't test, too.
+- Add a screenshot for anything visible, and speed numbers when the change could affect them.
+- Update the [guidance files](#guidance-files) in the same pull request when they need it.
+- Then stop and wait. The owner reviews every pull request, and nothing is merged without their OK.
+- Merge with a merge commit. Don't squash or rebase, so the commit history survives.
+
+## Code
+
+- Choose the simplest thing that meets the requirement.
+- Ask before adding a dependency that isn't clearly needed. Say what it's for and what its license is.
+- No `unsafe` in our own code. Every crate starts with `#![forbid(unsafe_code)]`.
+- Do all file, network and database work off the interface thread, and repaint only when something
+  changed.
+- No AI in the app. Numbers and ratings come from fixed rules, and sentences on screen are templates
+  filled with numbers.
+
+## Tests
+
+- Write tests with each piece. The file readers, the fair price and the key rules always need them.
+- Generate all test data. Never use a real saved file, a real name or a price from Undermine.
+- Fuzz the reader for saved addon files.
+
+## Speed
+
+- Keep a benchmark for the saved-file reader, the import and the start of the app.
+- Measure on a release build, and put the numbers in every pull request that touches them.
+
+## Security and privacy rules
+
+**Secrets are never uploaded anywhere. They stay on your computer.** There's one exception, and it can't
+be avoided: the Undermine key goes to Undermine itself with each request, because Undermine issued it
+and checks it.
+
+Each rule gets a test or a CI check where that's possible. Today, the pre-commit hook and CI look for
+secrets, private files, saved addon files and paths that name a person. The rest come with the code
+they're about.
+
+**The Undermine key**
+
+- Save it in Windows Credential Manager or macOS Keychain, so it's pasted once. **Remember on this
+  computer** is on by default. Turning it off keeps the key in memory only, until the app closes.
+  **Forget key** removes it.
+- It must never reach the database, a settings file, a log, an error message, a crash report, a command
+  line, an environment variable or the clipboard.
+- Wrap it in a type that can't be printed or serialized, and that clears its memory when dropped.
+- Never ask anyone to paste a key, password or token into a chat, an Issue or a pull request.
+
+**Network**
+
+- One module makes every request to Undermine. It allows only `https://api.undermine.exchange`, refuses
+  redirects, and always verifies TLS.
+- Checking for updates is a separate setting, off by default. It contacts GitHub only, and it never
+  downloads or installs anything.
+- The app's **Privacy** page lists every address it can contact, what it sends and where data is kept. It
+  has **Export my data** and **Delete everything** buttons.
+
+**Files the app reads**
+
+- Treat saved addon files as untrusted. Parse them as data and never run them as Lua. Limit their size
+  and nesting.
+- Read them as bytes, not text. Some hold binary data.
+- Import only markets, prices, quantities, times, item IDs and item names. Never import character, seller
+  or guild names.
+- Open game files read-only. Never write inside the World of Warcraft folder.
+- Never read the game's memory, send it input or automate it.
+
+**Undermine's data** ([terms](https://undermine.exchange/terms.html), [API terms](https://undermine.exchange/api.html))
+
+- Only the API may be called automatically, never the website.
+- Personal, non-commercial use only. No paid version, ads or donations tied to Undermine's data.
+- One key per person. Never ship, share or pool a key.
+- Never put Undermine's data in the repo, a release or test files.
+- Sharing data between users or hosting anything needs the owner's decision and Undermine's permission.
+
+**The repo**
+
+- It's public, so check every diff for secrets, real saved files, account and character names, and local
+  paths before you push.
+- Pin GitHub Actions to commit hashes, and give workflows the least access that works.
+- Commit the lockfile, and run `cargo audit` and `cargo deny` in CI.
+
+## Other people's work
+
+- **ForeverTrading** is Apache-2.0. Code ported from it keeps that license, in its own file, with the
+  license text, a note that it was changed, and credit in `NOTICE`.
+- **Goonberg Terminal** is GPL-2.0, and current versions of **Auctionator** are all rights reserved. Learn
+  their file formats, but don't copy their code.
+- Bundle fonts with their licenses.
+
+## Guidance files
+
+Each file has one job, and each fact has one home. Link to it from elsewhere instead of copying it.
+
+| File | In git? | For | Holds |
+|---|---|---|---|
+| `README.md` | Yes | People | What the app is, how to set it up and use it, and privacy in plain words |
+| `CONTRIBUTING.md` | Yes | Anyone changing the code | Process and standards |
+| `AGENTS.md` | Yes | Coding agents | What's true on any computer: a map of the code, commands, the few rules never to break, and what to read for what |
+| `CLAUDE.md` | Yes | Claude Code | Imports `AGENTS.md`, plus anything only Claude Code needs |
+| `AGENTS.local.md` | No | Agents on one computer | Folder paths, tools and personal preferences |
+| `CLAUDE.local.md` | No | Claude Code on one computer | Imports `AGENTS.local.md`, plus anything only Claude Code needs |
+| `scratch/` | No | Drafts and experiments | Anything disposable. Nothing in the repo may depend on it, and it never holds a key or password |
+
+- When a change makes a line wrong, fix that line in the same pull request. Remove stale lines as readily
+  as you add new ones.
+- Keep `AGENTS.md` and `CLAUDE.md` well under 200 lines together.
+- Nothing personal, or specific to one computer, goes in a file that's in git. If you're unsure, it goes in
+  `AGENTS.local.md`.
+
+## Releasing
+
+Nothing has been released yet. The steps get written down with the first release.

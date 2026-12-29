@@ -1,0 +1,10 @@
+# gitleaks' own rules, plus the one secret this app handles
+[extend]
+useDefault = true
+
+[[rules]]
+id = "undermine-api-key"
+description = "An Undermine Exchange API key, as sent in the Authorization header"
+regex = '''(?i)\bApiKey\s+([A-Za-z0-9_-]{24,})'''
+secretGroup = 1
+keywords = ["apikey"]
