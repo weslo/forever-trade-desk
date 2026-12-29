@@ -4,7 +4,8 @@ Forever Trade Desk is a small, fast, private desktop app for World of Warcraft: 
 house prices from addon files and the Undermine Exchange API. It's built with Rust, egui and one local
 SQLite file, for Windows first and macOS second.
 
-**Where it stands:** planning. There's no app code yet.
+**Where it stands:** planning. There's no app code yet. The
+[implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
 
 ## What matters, in order
 
@@ -32,6 +33,9 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#security-and-privacy-rul
 
 | For | Read |
 |---|---|
+| What to build, what's decided and what's still open | [Requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md) |
+| Build order, status and evidence | [Implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) |
+| Reading an addon's file, calling Undermine, or matching markets and days | [Data sources](docs/data-sources.md) |
 | Branches, commits, pull requests, code style, tests, speed, security | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | What the app is, in the user's words | [README.md](README.md) |
 | This computer's paths, tools and preferences | `AGENTS.local.md`, if there is one. Git ignores it |

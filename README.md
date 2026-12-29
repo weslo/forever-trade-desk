@@ -49,6 +49,8 @@ Undermine Exchange and Blizzard Entertainment didn't make this app and don't end
 
 ## More
 
+- [Requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md): what it will do, in detail
+- [Implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md): the build order and how far it's got
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to change the code, and the security and privacy rules in full
 - [AGENTS.md](AGENTS.md): guidance for coding agents
 

@@ -1,0 +1,183 @@
+# Requirements
+
+- **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
+- **Updated:** 2026-12-29
+- **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan).
+- **Goal:** one fast, private window that shows what WoW: Forever's auction house is doing and, if wanted, what
+  to buy and sell.
+- **Not in scope:** accounts, servers, syncing, telemetry, ads, crafting profit, sniping, other versions of WoW,
+  and anything that touches the running game.
+
+Related: [build order and evidence](IMPLEMENTATION-MATRIX.md), [data sources](../../data-sources.md),
+[rules and standards](../../../CONTRIBUTING.md), and
+[what matters when two things conflict](../../../AGENTS.md#what-matters-in-order).
+
+## The app
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-001 | A native desktop app for every US and EU market Undermine lists. Windows first, and macOS keeps building | CI builds both | 2 |
+| REQ-002 | Fully useful with addon files and no key, and with a key and no addons | Each set-up fills the dashboard from generated data | 2, 3 |
+| REQ-003 | No AI. The same data always gives the same numbers, ratings and sentences | Two runs over one database match exactly | 2, 5 |
+| REQ-004 | It works from the very first scan, and says when it's early | One generated scan fills the dashboard | 2 |
+
+## Security and privacy
+
+The rules themselves are in [CONTRIBUTING.md](../../../CONTRIBUTING.md#security-and-privacy-rules). This is how we'll
+know they hold.
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-005 | The Undermine key is easy to add and easy to forget. A button opens Undermine's page in the browser, one box takes the key, and a 1-point request checks it. The system's credential store keeps it | It survives a restart. With **Remember on this computer** off, it's gone after closing | 3 |
+| REQ-006 | The key never ends up anywhere else | A test runs every path with a marked key, errors included, then searches everything the app wrote and finds nothing | 3 |
+| REQ-007 | Undermine requests go only to its API, refuse redirects and verify TLS | Another host, a redirect and a bad certificate are each refused in a test | 3 |
+| REQ-008 | The Privacy page lists every address, what's sent and where data is kept, with **Export my data** and **Delete everything** | Delete everything leaves no file and no saved key | 2, 3 |
+| REQ-009 | Saved addon files can't crash or stall the app | Fuzzing finds no crash. A file that's too big or too deep is refused with a plain message | 2, 4 |
+| REQ-010 | No character, seller, guild or account name is stored or shown | Generated files with marked names leave none in the database, the export or the logs | 2, 4 |
+| REQ-011 | Nothing in the game's folder changes | A test compares the folder before and after | 2 |
+| REQ-012 | No secret, real saved file, name, local path or Undermine data in the repo or a release | The commit hook, CI and GitHub's push protection all pass | 0 |
+| REQ-013 | The port that lets test tools drive the app exists only in development builds | CI checks the release build | 2 |
+
+## Data without clicks
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-014 | It finds the game by itself, asks only if that fails, and remembers the answer | It works from Battle.net's records, the registry and the usual folders, each tested alone | 2 |
+| REQ-015 | It imports every supported addon file, for every account, and skips files that haven't changed | A second start with the same files reads none of them again | 2, 4 |
+| REQ-016 | After `/reload`, logout or exit, new prices appear with no clicks | It works while the file is missing or half written, and in the real game | 2 |
+| REQ-017 | It opens with the last saved data, then refreshes, and says quietly what was updated and when | Nothing blocks the screen during an import or a request | 2, 3 |
+| REQ-018 | With a key, it refreshes current prices at most once an hour, and fills in missing days for the items it follows or opens, at most once a day each | Shown by a test that counts requests | 3 |
+| REQ-019 | It counts Undermine points and slows down before the limit. Offline or refused, it carries on with saved data | Tests cover a full budget, no network and a refusal | 3 |
+
+## Prices from several sources
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-020 | Every observation is kept with its market, item, time, price, quantity and source. No source overwrites another. Daily values are worked out from them | Importing in any order gives the same result | 2 |
+| REQ-021 | The current price is the newest observation. If nobody is selling the item now, or its addon doubts the price, it says so and shows the last price with its age | Tested for each source | 2, 3 |
+| REQ-022 | For a past day, addon prices come before Undermine's. Sources are matched by UTC day, and the screen shows local dates and times | Tested on both sides of UTC, and across a clock change | 2, 3 |
+| REQ-023 | Each price is labelled with its source and what that source means by a price | Hovering shows it. ForeverTrading's prices aren't called "your scans", because they can include other players' | 2–4 |
+| REQ-024 | Each addon's market is matched to Undermine's. It asks once, and only when the file can't tell | A market saved as `?` and its real name count as one, with no day counted twice | 2, 4 |
+| REQ-025 | It warns when two sources differ by a median of more than 25% over the same days, because the market or the units are probably wrong | Tested with prices in the wrong unit | 3 |
+| REQ-026 | Undermine's data is fetched again or deleted within 30 days | Tested by moving the clock | 3 |
+| REQ-027 | The fair price is ForeverTrading's formula | It matches the addon's own Lua on generated prices | 2 |
+| REQ-028 | Items are matched by ID. Names come from the addons, then the built-in list. Until one is known, it says "Item 12345" | Two items with one name stay apart | 2 |
+
+## Dashboard
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-029 | One window. The first screen answers, in order: what's the market doing, what stands out, and what do I hold | It matches the approved design | 2, 5 |
+| REQ-030 | **Market:** one sentence from a template, a chart of key commodities against their 30-day normal, and 7, 30 and 90 day views | With less history than the view, it shows the days there are and says when they start | 2 |
+| REQ-031 | **Key commodities:** a compact, sortable table with a small chart, price, fair price, change and quantity listed. The watchlist comes first | It matches the approved design | 2, 5 |
+| REQ-032 | The default is the 24 busiest items: median price × median quantity, listed on most days we have, with at least 30 units listed. Until there are 7 days of prices, they come from the built-in list | Tested with 1, 7 and 30 days | 2 |
+| REQ-033 | Any item can be pinned, hidden, or added by name or ID | The choice survives a restart | 2 |
+| REQ-034 | **Item view:** the full chart, sources, quantity, and price levels when there are any | It matches the approved design | 2 |
+| REQ-035 | Every number shows its source and age on hover | Checked across every screen | 2 |
+| REQ-036 | Every empty, loading, offline, no-key and error state says in plain words what to do next | Each one can be opened in a test | 2, 3 |
+| REQ-037 | It's honest about "normal". Cheaper than normal after a fall isn't a reason to buy, far above normal gets a warning, and it says so when nothing is worth buying | Tested with a falling, a spiking and a flat market | 2, 5 |
+| REQ-038 | **Settings:** watchlist, limits, data sources, key and privacy | It matches the approved design | 2, 3, 5 |
+
+## Watchlist and trades
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-039 | A watchlist, with limits the user sets | It survives a restart | 5 |
+| REQ-040 | **Trades** is off until it's turned on. It gives buy and sell ideas with their reasons, and logs purchases and sales with the real profit after the auction house's cut: 5%, or 15% at Blackwater | Profit is tested for both cuts | 5 |
+| REQ-041 | Ideas use one fixed formula, tested first over Undermine's past prices | The owner has seen how often each rating would have made money. What doesn't hold up is changed or dropped | 5 |
+
+## Look and language
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-042 | It looks like [`revenge`](https://github.com/weslo/revenge/tree/main/docs/plans/revenge/mockup): quiet, dark and close to the game's own panels, with thin grey borders and small corners. Coral is the one loud colour. No gradients or glow | Compared side by side with the approved design | 1, 2 |
+| REQ-043 | Below fair is blue `#8fb8ff` and above fair is coral `#ff8c6e`, always with a sign or a word. Never red and green for prices | Checked for colour-blind readers in Phase 1 | 1, 2 |
+| REQ-044 | Short, plain sentences in sentence case. No hype, no exclamation marks, no scores for their own sake | The owner approves the words with the design | 1, 2 |
+| REQ-045 | Inter for the frame, Alegreya Sans for panels and data, digits that line up in columns, and the app's own simple mark | Fonts ship with their licenses | 1, 2 |
+| REQ-046 | The owner approves the design before any interface code is written | The approved version is in `mockup/` | 1 |
+
+## Speed
+
+Starting targets. We'll measure them on a release build in Phase 2, and say so if one isn't realistic. No market
+has 90 days of history before February 2027, so that test uses generated data.
+
+| ID | What | Target | Phase |
+|---|---|---|---|
+| REQ-047 | Open to a usable dashboard, from saved data | under 300 ms | 2 |
+| REQ-048 | CPU while idle | about 0%, with no repaints | 2 |
+| REQ-049 | Memory with 90 days of history loaded | under 100 MB | 2 |
+| REQ-050 | Reading a 20 MB addon file | under 150 ms | 2 |
+| REQ-051 | New scan saved to new prices on screen | under 1 second once the file is complete | 2 |
+| REQ-052 | Program size | under 15 MB | 2 |
+
+## Process and release
+
+| ID | Requirement | Done when | Phase |
+|---|---|---|---|
+| REQ-053 | After the first commit, every change lands through a pull request the owner has approved, merged without squashing | GitHub refuses a direct push to `main`, and offers only merge commits | 0 |
+| REQ-054 | A first release that anyone can build from the README alone, with a changelog and a version tag | A fresh clone builds on a clean machine | 6 |
+| REQ-055 | The user can turn on a check for new versions | It's off by default, contacts only GitHub, and downloads nothing | 6 |
+
+## Decisions
+
+From the plan:
+
+| ID | Decision |
+|---|---|
+| DEC-001 | The repo, package and program are `forever-trade-desk`. On screen it's "Forever Trade Desk" |
+| DEC-002 | Rust on the stable toolchain, and egui with eframe. No web view |
+| DEC-003 | One SQLite file in the user's app-data folder |
+| DEC-004 | MIT license, public from the start, no hosted service of any kind |
+| DEC-005 | Addon readers come in this order: ForeverTrading, Auctionator, Goonberg Terminal |
+| DEC-006 | The key goes through `keyring-core` with the Windows and macOS stores. The `keyring` package now recommends itself to apps again, so Phase 3 compares the two |
+| DEC-007 | Not in the first version: a tray icon, starting at login, a full item database |
+
+### Changes to the plan
+
+Found in Phase 0, and approved together with this document.
+
+| ID | Decision | Why |
+|---|---|---|
+| DEC-008 | The auction house's cut depends on the market: 5%, or 15% at Blackwater | The plan said 5%. ForeverTrading and Goonberg Terminal both use 15% there |
+| DEC-009 | Match sources by UTC day, and show local dates | Addons and Undermine start their days at different hours. Matching by UTC day halved the gap between them |
+| DEC-010 | "Nobody is selling this now" is its own state | The newest price can be days old, and both kinds of source list items nobody is selling |
+| DEC-011 | Keep Undermine's data for at most 30 days without fetching it again | Blizzard's API terms may cover it. Undermine returns the full daily history each time, so charts stay complete |
+| DEC-012 | For Auctionator, ask once which faction the prices are for | Its file doesn't say |
+| DEC-013 | Import the market with each price, and never store account folder names | The plan's list of what may be imported left out the market. Folder names can identify an account |
+| DEC-014 | Until Trades is on, "what do I hold" shows the watchlist | Nothing else knows. ForeverTrading saves belongings by character, which the app never reads |
+| DEC-015 | Show 24 key commodities, picked from the 30 built-in items at first | The plan gave both numbers |
+| DEC-016 | GitHub requires a pull request and passing checks, but not an approving review | The pull requests come from the owner's own account, and GitHub lets nobody approve their own. The owner's OK still comes first |
+| DEC-017 | Code ported from ForeverTrading keeps its Apache-2.0 license text as well as a `NOTICE` | The license asks for its own text and a note that the code was changed. A `NOTICE` alone isn't enough |
+| DEC-018 | The update check is a separate module, built in Phase 6 | Undermine's module allows one address only, and no phase included the check |
+| DEC-019 | Use `egui_mcp` to test the app, in development builds only | It can read and drive the running app, but it opens a port with no password |
+
+## Open questions
+
+| ID | Question | Affects | Plan until it's answered |
+|---|---|---|---|
+| Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands |
+| Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
+| Q-003 | Which renderer? `wgpu` is egui's default, and `glow` makes a smaller program | REQ-047 to REQ-052 | Measure both at the start of Phase 2 |
+| Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measure the growth in Phase 2, then propose a limit |
+| Q-005 | How do digits line up? egui can't turn on a font's tabular figures yet | REQ-045 | Phase 1 looks for font files that have them on already |
+| Q-006 | Blue is for links and for below fair. Coral is the accent and above fair. Is that clear enough? | REQ-043 | Settle it in the Phase 1 design |
+| Q-007 | Should the watchlist start from ForeverTrading's? | REQ-039 | Proposed: yes, item IDs only. Decide in Phase 5 |
+| Q-008 | To paste the key, the user has to copy it first. Windows can keep a history of what's copied, and can sync it to other devices. What should the app do? | REQ-005, REQ-006 | Proposed: warn about it next to the box, and offer to clear the clipboard after pasting. Decide in Phase 3 |
+
+## Starting point for trade ideas
+
+Untested guesses from a prototype, for REQ-041 to test. A buy idea appears when the price is at least 20% under
+fair. Confidence starts at 1 and is multiplied by each of these that applies:
+
+| Signal | Multiply by |
+|---|---|
+| 7 to 13 days of prices / under 7 days | 0.78 / 0.42 |
+| 100 to 399 usually listed / under 100 | 0.88 / 0.65 |
+| Price swing of 30 to 60% / over 60% | 0.9 / 0.7 |
+| This week 5 to 12% under normal / over 12% under | 0.85 / 0.4 |
+| This week 20 to 40% over normal / over 40% over | 0.85 / 0.55 |
+| Undermine's week within 15% of fair / further away | 1.08 / 0.8 |
+| Not on the watchlist | 0.8 |
+| Price over 12 hours old | 0.5 |
+
+0.75 or more on a watchlist item is **Epic**, 0.45 or more is **Rare**, and anything else is **Uncommon**.
