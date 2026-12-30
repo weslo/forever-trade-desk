@@ -21,6 +21,11 @@ name = "saved_file"
 path = "tools/speed/saved_file.rs"
 harness = false
 
+[[bench]]
+name = "storage"
+path = "tools/speed/storage.rs"
+harness = false
+
 [lints.rust]
 unsafe_code = "forbid"
 
