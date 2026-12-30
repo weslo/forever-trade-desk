@@ -3,10 +3,11 @@
 //! Every price stays as its source gave it. Anything else, such as one price a day, is worked out from them when it's
 //! needed, so it doesn't matter which came first.
 
+use std::cmp::Reverse;
 use std::env;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
@@ -25,12 +26,12 @@ const STEPS: [&str; 1] = ["
         name TEXT NOT NULL UNIQUE
     ) STRICT;
 
-    -- A time when a source saw prices, such as a scan
+    -- A time when a source saw prices, such as a scan. SQLite can't write out a date after the year 9999.
     CREATE TABLE snapshots (
         id INTEGER PRIMARY KEY,
         market INTEGER NOT NULL REFERENCES markets,
         source INTEGER NOT NULL,
-        time INTEGER NOT NULL,
+        time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
         closing INTEGER NOT NULL,
         UNIQUE (market, source, time, closing)
     ) STRICT;
@@ -111,6 +112,8 @@ impl Storage {
         let mut db = Connection::open(file(folder))?;
         // Or SQLite could put prices in the computer's temp folder while it sorts them
         db.pragma_update(None, "temp_store", "memory")?;
+        // Or a power cut could damage the file on a Mac, where a drive has to be told to finish writing
+        db.pragma_update(None, "fullfsync", true)?;
 
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let had: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -135,16 +138,22 @@ impl Storage {
         if old.try_exists()? {
             let aside = (1..)
                 .map(|n| folder.join(format!("{NAME} (set aside {n}).db")))
-                .find(|path| !path.exists())
+                .find(|path| !path.exists() && !journal(path).exists())
                 .expect("there's always another number");
+            // SQLite may need the journal to repair the old file, and finds it by its name. It's copied first, so the
+            // file is never without it.
+            ignore(
+                ErrorKind::NotFound,
+                fs::copy(journal(&old), journal(&aside)).map(drop),
+            )?;
             fs::rename(&old, &aside)?;
-            // SQLite may need this to repair the old file, and finds it by its name
-            unless_missing(fs::rename(journal(&old), journal(&aside)))?;
+            ignore(ErrorKind::NotFound, fs::remove_file(journal(&old)))?;
         }
         Self::open(folder)
     }
 
-    /// Adds prices from one source, all of them or none, and says how many are new.
+    /// Adds prices from one source, all of them or none, and says how many are new. A price of 0 or a time after the
+    /// year 9999 can't be right and keeps the others out, so leave those out first.
     ///
     /// Adding a price again changes nothing. If a source has two prices for an item at the same time, the one with
     /// more listed stays, or else the higher one.
@@ -154,7 +163,9 @@ impl Storage {
         source: Source,
         mut prices: Vec<Price>,
     ) -> Result<usize, Error> {
-        prices.sort_unstable_by_key(|price| (price.time, price.closing, price.item));
+        // If two are for the same item and time, the one that stays comes first, so the other doesn't count as new
+        prices
+            .sort_unstable_by_key(|p| (p.time, p.closing, p.item, Reverse((p.quantity, p.price))));
 
         let tx = self
             .db
@@ -289,17 +300,22 @@ impl Storage {
     /// Saves a copy of the lists, the settings and the addons' prices in a new file, as JSON. Undermine's prices aren't
     /// in it, because a copy could keep them for too long.
     pub fn export(&self, path: &Path) -> Result<(), Error> {
-        let file = File::create_new(path)?;
-        let copied = self.copy_to(file);
+        // It gets its real name when it's whole, because the app could be closed before that
+        let part = path.with_added_extension("part");
+        let copied = self.copy_to(&part).and_then(|()| {
+            if path.try_exists()? {
+                return Err(io::Error::from(ErrorKind::AlreadyExists).into());
+            }
+            Ok(fs::rename(&part, path)?)
+        });
         if copied.is_err() {
-            // Half a copy is worse than none
-            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(part);
         }
         copied
     }
 
-    fn copy_to(&self, file: File) -> Result<(), Error> {
-        let mut file = BufWriter::new(file);
+    fn copy_to(&self, path: &Path) -> Result<(), Error> {
+        let mut file = BufWriter::new(File::create(path)?);
         // Keeps everything as it is until the copy is done
         let tx = self.db.unchecked_transaction()?;
         let (watchlist, hidden, settings): (String, String, String) = tx.query_row(
@@ -341,9 +357,9 @@ impl Storage {
             separator = ",\n";
         }
         writeln!(file, "\n]\n}}")?;
-        file.into_inner()
-            .map_err(|error| error.into_error())?
-            .sync_all()?;
+        let file = file.into_inner().map_err(|error| error.into_error())?;
+        // Not every network drive can say when a file is safe
+        ignore(ErrorKind::Unsupported, file.sync_all())?;
         Ok(())
     }
 
@@ -352,10 +368,11 @@ impl Storage {
     pub fn delete_everything(self) -> Result<(), Error> {
         self.db.close().map_err(|(_, error)| error)?;
         // First, because Windows refuses it while another copy of the app is open, and then nothing is lost
-        unless_missing(fs::remove_file(file(&self.folder)))?;
+        ignore(ErrorKind::NotFound, fs::remove_file(file(&self.folder)))?;
         for entry in fs::read_dir(&self.folder)? {
             let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with(NAME) {
+            let is_ours = entry.file_name().to_string_lossy().starts_with(NAME);
+            if is_ours && entry.file_type()?.is_file() {
                 fs::remove_file(entry.path())?;
             }
         }
@@ -375,9 +392,9 @@ fn journal(file: &Path) -> PathBuf {
     path.into()
 }
 
-fn unless_missing(result: io::Result<()>) -> io::Result<()> {
+fn ignore(kind: ErrorKind, result: io::Result<()>) -> io::Result<()> {
     match result {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == kind => Ok(()),
         result => result,
     }
 }
@@ -498,6 +515,51 @@ mod tests {
     }
 
     #[test]
+    fn the_price_with_more_listed_stays_or_else_the_higher_one() {
+        let folder = Folder::new("two-prices");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        let source = Source::ForeverTrading;
+        // The second of each two stays
+        let pairs = [
+            [(200, None), (100, Some(1))],
+            [(200, Some(4)), (100, Some(5))],
+            [(100, Some(5)), (200, Some(5))],
+            [(100, None), (200, None)],
+        ];
+        for (item, pair) in (1..).zip(pairs) {
+            let [goes, stays] = pair.map(|(copper, listed)| price(item, MIDNIGHT, copper, listed));
+            for (market, batches, new) in [
+                ("together", vec![vec![goes, stays]], 1),
+                ("the other way round", vec![vec![stays, goes]], 1),
+                ("one by one", vec![vec![goes], vec![stays], vec![goes]], 2),
+            ] {
+                let add = |batch| storage.add(market, source, batch).unwrap();
+                assert_eq!(batches.into_iter().map(add).sum::<usize>(), new);
+                let daily = storage.daily(market, &[item], 0).unwrap();
+                assert_eq!(daily, [(source, stays)], "{market}");
+            }
+        }
+    }
+
+    #[test]
+    fn daily_prices_go_by_item_then_day_then_source() {
+        let folder = Folder::new("sorted");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        let mut sorted = vec![];
+        for item in [1, 2] {
+            for time in [MIDNIGHT, MIDNIGHT + DAY] {
+                for source in [Source::Auctionator, Source::Undermine] {
+                    sorted.push((source, price(item, time, 100, 1)));
+                }
+            }
+        }
+        for (source, price) in sorted.iter().rev() {
+            storage.add(MARKET, *source, vec![*price]).unwrap();
+        }
+        assert_eq!(storage.daily(MARKET, &[2, 1], 0).unwrap(), sorted);
+    }
+
+    #[test]
     fn a_day_has_the_last_price_before_midnight_utc() {
         let folder = Folder::new("days");
         let mut storage = Storage::open(&folder.0).unwrap();
@@ -589,10 +651,17 @@ mod tests {
     fn a_price_that_cannot_be_right_keeps_the_others_out() {
         let folder = Folder::new("wrong");
         let mut storage = Storage::open(&folder.0).unwrap();
-        let prices = vec![price(1, MIDNIGHT, 100, 1), price(2, MIDNIGHT, 0, 1)];
         let before = everything(&storage);
-        assert!(storage.add(MARKET, Source::ForeverTrading, prices).is_err());
-        assert_eq!(everything(&storage), before);
+        let right = price(1, MIDNIGHT, 100, 1);
+        for wrong in [
+            price(2, MIDNIGHT + 1, 0, 1),
+            price(2, MIDNIGHT * 1_000, 100, 1), // in milliseconds
+            price(2, -1, 100, 1),
+        ] {
+            let added = storage.add(MARKET, Source::ForeverTrading, vec![right, wrong]);
+            assert!(added.is_err(), "{wrong:?}");
+            assert_eq!(everything(&storage), before);
+        }
     }
 
     #[test]
@@ -684,6 +753,7 @@ mod tests {
         storage.set("market", "us-pvp-horde").unwrap();
         assert!(matches!(storage.export(&path), Err(Error::System(_))));
         assert_eq!(fs::read_to_string(&path).unwrap(), copy);
+        assert_eq!(folder.names(), ["copy.json", "forever-trade-desk.db"]);
     }
 
     #[test]
@@ -700,8 +770,9 @@ mod tests {
         // It's not ours to delete what someone else put there
         let storage = Storage::open(&folder.0).unwrap();
         fs::write(folder.0.join("notes.txt"), "").unwrap();
+        fs::create_dir(folder.0.join("forever-trade-desk backup")).unwrap();
         storage.delete_everything().unwrap();
-        assert_eq!(folder.names(), ["notes.txt"]);
+        assert_eq!(folder.names(), ["forever-trade-desk backup", "notes.txt"]);
     }
 
     #[test]
@@ -777,13 +848,37 @@ mod tests {
             fs::write(journal(&file(&folder.0)), [n]).unwrap();
             let storage = Storage::open_new(&folder.0).unwrap();
             storage.put_on(List::Watchlist, 2589).unwrap();
-            let aside = folder
-                .0
-                .join(format!("forever-trade-desk (set aside {n}).db"));
-            assert_eq!(fs::read(&aside).unwrap(), damaged);
-            assert_eq!(fs::read(journal(&aside)).unwrap(), [n]);
+            assert_eq!(fs::read(folder.aside(n)).unwrap(), damaged);
+            assert_eq!(fs::read(journal(&folder.aside(n))).unwrap(), [n]);
         }
         assert_eq!(folder.names().len(), 5);
+
+        // If someone deletes a file but not its journal, that journal must not end up with another file
+        fs::write(journal(&folder.aside(3)), "").unwrap();
+        Storage::open_new(&folder.0).unwrap();
+        assert!(folder.aside(4).exists() && !folder.aside(3).exists());
+    }
+
+    /// Another program, such as a virus scanner, may have the journal open
+    #[cfg(windows)]
+    #[test]
+    fn a_file_is_never_set_aside_without_its_journal() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let folder = Folder::new("journal");
+        drop(Storage::open(&folder.0).unwrap());
+        let journal_of_old = journal(&file(&folder.0));
+        fs::write(&journal_of_old, "to undo a change").unwrap();
+        let to_read_only = 1;
+        let open = File::options()
+            .read(true)
+            .share_mode(to_read_only)
+            .open(journal_of_old);
+        assert!(Storage::open_new(&folder.0).is_err());
+        drop(open);
+        assert!(folder.aside(1).exists());
+        let journal = fs::read(journal(&folder.aside(1))).unwrap();
+        assert_eq!(journal, b"to undo a change");
     }
 
     #[test]
@@ -829,6 +924,17 @@ mod tests {
         let error = Storage::open(&folder.0).err().unwrap();
         assert!(matches!(error, Error::Newer), "{error:?}");
         assert!(fs::read(file(&folder.0)).unwrap() == before);
+    }
+
+    #[test]
+    fn sqlite_keeps_prices_private_and_waits_for_the_drive() {
+        let folder = Folder::new("settings");
+        let storage = Storage::open(&folder.0).unwrap();
+        // Sorting in memory instead of the temp folder, and full syncs, on a Mac too
+        for (name, value) in [("temp_store", 2), ("synchronous", 2), ("fullfsync", 1)] {
+            let is = storage.db.pragma_query_value(None, name, |row| row.get(0));
+            assert_eq!(is, Ok(value), "{name}");
+        }
     }
 
     #[test]
@@ -885,6 +991,11 @@ mod tests {
             // People's names are in these paths, so not every letter is a plain one
             let name = format!("forever-trade-desk-{}-{test}-é名", std::process::id());
             Self(env::temp_dir().join(name))
+        }
+
+        fn aside(&self, n: u8) -> PathBuf {
+            self.0
+                .join(format!("forever-trade-desk (set aside {n}).db"))
         }
 
         fn names(&self) -> Vec<String> {
