@@ -181,6 +181,8 @@ From Phase 2.
 |---|---|---|
 | DEC-029 | egui draws with `glow`, not `wgpu` | Answers Q-003. The window opens in about 250 ms instead of 400 at best, and the program is smaller and uses less memory (V-018). The drawbacks: `glow` needs a real graphics driver, which a virtual machine may not have, and Apple has marked OpenGL, which it uses, as outdated. As long as the app draws only through egui, changing to `wgpu` later is one line in `Cargo.toml` |
 | DEC-030 | The test port is a build feature, `test-port`, that's off by default. A release build with it doesn't compile, and CI searches the finished program for the port's code | For REQ-013. Code that isn't in the program can't be switched on, and the search would catch it coming in some other way |
+| DEC-031 | The app reads saved files of up to 200 MB, with up to 200 tables inside each other | For REQ-009. The design already says 200 MB. A ForeverTrading file with 110 days of prices is about 20 MB, and one at the limit takes under a second (V-024). Lua itself stops at 200 tables, so the game can't read a deeper file either |
+| DEC-032 | The fuzzer is libFuzzer, through the `libfuzzer-sys` crate. It's a program of its own in `tools/fuzz`, so the app doesn't depend on it. GitHub runs it on Linux, and checks its dependencies for everything but their licenses, because libFuzzer's own, NCSA, isn't on the app's list | For REQ-009. It learns from the code that each try reaches, so it gets deep into the reader within seconds (V-023). On Windows it would need more than Rust |
 
 ## Open questions
 

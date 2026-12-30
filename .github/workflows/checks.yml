@@ -66,6 +66,23 @@ jobs:
         shell: bash
         run: bash tools/checks/check-release.sh
 
+  fuzzing:
+    name: Fuzzing
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: A minute of trying to crash the reader of saved files
+        working-directory: tools/fuzz
+        run: cargo run --locked --release -- -dict=words.dict -timeout=5 -max_total_time=60
+
+      - name: What crashed it, as base64
+        if: failure()
+        working-directory: tools/fuzz
+        run: find . -maxdepth 1 -name '*-*' -type f -print -exec base64 {} \;
+
   dependencies:
     name: Dependencies
     runs-on: ubuntu-24.04
@@ -95,3 +112,6 @@ jobs:
 
       - name: Only allowed licenses and sources
         run: cargo deny check
+
+      - name: The fuzzer's dependencies
+        run: cargo deny --manifest-path tools/fuzz/Cargo.toml check advisories bans sources

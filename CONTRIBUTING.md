@@ -106,14 +106,16 @@ If you can't open the artifacts, say in the pull request what has to change in t
   changed.
 - No AI in the app. Numbers and ratings come from fixed rules, and sentences on screen are templates
   filled with numbers.
-- Put each script in the `tools/` subfolder for its purpose: `checks/` for what passes or fails, `speed/` for what
-  measures. Make a new subfolder for a new purpose.
+- Put each tool in the `tools/` subfolder for its purpose: `checks/` for what passes or fails, `speed/` for what
+  measures, `fuzz/` for what tries to crash the app. Make a new subfolder for a new purpose.
 
 ## Tests
 
 - Write tests with each piece. The file readers, the fair price and the key rules always need them.
 - Generate all test data. Never use a real saved file, a real name or a price from Undermine.
-- Fuzz the reader for saved addon files.
+- Fuzz the reader for saved addon files. [tools/fuzz](tools/fuzz/saved_file.rs) feeds it millions of damaged files, and
+  GitHub runs that for a minute on every pull request. It needs Linux or macOS. If it finds a crash, make a test of the
+  file that caused it.
 - To let a tool read and drive the running app, use [egui_mcp](https://github.com/rerun-io/egui_crates). It needs a
   development build with `--features test-port`, started with `EGUI_INSPECTION=1`. Then anything on the computer
   can connect to the app through port 5719, with no password. So a release build with the port won't compile, and
@@ -122,8 +124,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
 ## Speed
 
 - The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
-- Keep a benchmark for the saved-file reader, the import and the start of the app. `tools/speed/measure.ps1` has the
-  start, and also the idle CPU, memory and size.
+- Keep a benchmark for the saved-file reader, the import and the start of the app. `cargo bench` has the reader.
+  `tools/speed/measure.ps1` has the start, and also the idle CPU, memory and size.
 - Measure on a release build, and put the numbers in every pull request that touches them.
 - Load only the columns and days a view needs.
 
@@ -134,8 +136,9 @@ be avoided: the Undermine key goes to Undermine itself with each request, becaus
 and checks it.
 
 Each rule gets a test or a CI check where that's possible. Today, the pre-commit hook and CI look for
-secrets, private files, saved addon files and paths that name a person. CI also checks the dependencies, and
-that a release build holds no test port and no user folder. The rest come with the code they're about, as the
+secrets, private files, saved addon files and paths that name a person. CI also checks the dependencies, tries to
+crash the reader for saved addon files, and makes sure that a release build holds no test port and no user folder. The
+rest come with the code they're about, as the
 [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#security-and-privacy) list.
 
 **The Undermine key**

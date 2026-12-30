@@ -4,8 +4,8 @@ How Forever Trade Desk looks, what it does on screen and what it says. The owner
 
 ![The dashboard. It says prices are 7% below normal and still falling. Under that are a chart of 24 key commodities, what stands out, and a table of prices with the watchlist first.](pictures/Main.png)
 
-Every price, amount, date and folder here is made up. The item names are real. A few other numbers are only examples
-too, such as the 200 MB limit for a file, and version 1.2.
+Every price, amount, date and folder here is made up, and version 1.2 is only an example. The item names are real, and
+so is the 200 MB limit for a file.
 
 ## What's saved here
 

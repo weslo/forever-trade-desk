@@ -8,6 +8,7 @@ before writing or changing a reader.
 - [Days and times](#days-and-times)
 - [Market names](#market-names)
 - [Finding the game and its files](#finding-the-game-and-its-files)
+- [How the game writes a saved file](#how-the-game-writes-a-saved-file)
 - [ForeverTrading](#forevertrading)
 - [Auctionator](#auctionator)
 - [Goonberg Terminal](#goonberg-terminal)
@@ -98,6 +99,21 @@ A market is a region, a ruleset and a faction. `Neutral` is Blackwater, the auct
 - Saved files are at `_forever_\WTF\Account\<account>\SavedVariables\<addon>.lua`.
 - The game writes them only on `/reload`, logout or exit. It renames the old file to `.lua.bak` and writes a new
   one, so the file is missing for a moment.
+
+## How the game writes a saved file
+
+Counted in 72 real files from Forever on Windows, 30 MB in all.
+
+- It's Lua, with `Name = value` for each name in the addon's `## SavedVariables`. The first line is empty, and every
+  line ends with `\r\n`, the last one too.
+- A value is `nil`, `true`, `false`, a number, text in double quotes, or a table.
+- Each entry in a table has its own line, with a comma at the end: `["key"] = value,`, `[123] = value,` or, in a list,
+  only `value,`. There are no comments and no indents.
+- **Text is bytes.** The only escapes are `\"`, `\\`, `\n` and `\r`. Other control characters are written as they are.
+  No text had a zero byte in it, so we don't know how the game writes one.
+- The biggest file was 14.7 MB, the longest text 2.2 MB, and the most tables inside each other 10.
+- If an addon saves an infinite number, the game writes something it can't read back, and the addon loses the whole
+  file. That's from another addon's notes, and we haven't tried it.
 
 ## ForeverTrading
 
