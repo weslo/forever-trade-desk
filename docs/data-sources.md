@@ -62,9 +62,9 @@ Not checked, because it needs a key: the list of markets (reported as 12 for `us
 | ForeverTrading, `snaps`, `books`, `scans` | | UTC |
 | Goonberg Terminal | | UTC |
 
-So the same date means different hours in different sources. In the Americas, an evening scan already belongs
-to Undermine's next day. On real data, 90 daily closes differed from Undermine by a median of 7.7% when matched
-by date, and by 3.9% when matched by the UTC day they were scanned on.
+So the same date means different hours in different sources, and no file says which time zone its dates are in. In the
+Americas, an evening scan already belongs to Undermine's next day. On real data, 90 daily closes differed from
+Undermine by a median of 7.7% when matched by date, and by 3.9% when matched by the UTC day they were scanned on.
 
 Undermine doesn't document its day. The UTC rule comes from
 [its public collection code](https://github.com/erorus/shatari), and the numbers above agree with it.
@@ -85,8 +85,9 @@ A market is a region, a ruleset and a faction. `Neutral` is Blackwater, the auct
 - **Auctionator's name has no region and no faction**, so its prices can't be matched without asking. If someone
   plays both factions or uses Blackwater, those prices are mixed together and can't be separated.
 - ForeverTrading works its name out from a realm name such as `CAMWOW EU5 Realm 8 PvP`. Older files can say
-  `?-Alliance` instead, from when the game gave no realm name. A newer version moves that data to the real name.
-  For a day that's in both, the real name wins.
+  `?-Alliance` instead, from when the game gave no realm name. **The file can't tell which server that was**, even if
+  it names only one other. Version 1.1.2027.1 finds out when a character from there logs in, and moves the data to the
+  real name. For a day that's in both, the real name wins.
 - A name that doesn't fit any of these patterns is a realm's own name. Ask which market it is.
 
 ## Finding the game and its files
@@ -118,7 +119,7 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
 ## ForeverTrading
 
 [Source](https://github.com/thewoolfi/ForeverTrading), Apache-2.0. Read at version 1.1.2027.1
-(`4f85309`) and checked against a real file.
+(`4f85309`) and checked against a real file, the last time on 2026-12-30.
 
 - The table is `ForeverTradingDB`. `realms["<market>"]` holds `days`, `today`, `snaps` and `books`, each keyed by
   item ID. `names["<language>"][<id>]` holds item names. `watch` is keyed by item ID.
@@ -136,17 +137,28 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
 
 - Times are minutes since 2024-01-01 00:00 UTC (1704067200). Days are counted as under
   [Days and times](#days-and-times).
-- `scans` lists up to 300 scans, with plain Unix times in `t`. `meta.lastFull` is the last complete one. **An item
-  last seen before that isn't for sale now.**
+- `days` and `today` have the most that were listed at once that day. `snaps` has how many were listed at that moment.
+- `scans` lists up to 300 scans, with plain Unix times in `t`. One with `history` stands for a past day from another
+  player, and its time is made up.
+- `meta.lastFull` is when the last complete scan was. Every price it found has that same time, in whole minutes. **An
+  item last seen before that minute isn't for sale now.** An item with only `days` can be from any time of its last day,
+  so the addon goes by the end of that day. A scan that finds under half as many items as usual doesn't count. Read
+  nothing else in `meta`, because it also holds a character's name.
+- A record in `books` with no price levels means that nobody was selling the item when the player looked.
 - The price isn't always the lowest listing. The addon passes over a few very cheap lots.
-- `doubts[<id>]` marks an item whose new price looks too low to believe, so the saved one is older. It holds the Unix
-  time the low price was first seen, not the price. If a scan an hour or more later still shows it, the addon believes
-  it and saves it.
+- `doubts[<id>]` marks an item whose new price looks too low to believe. It holds the Unix time when the addon first saw
+  one so low. **The low price itself isn't saved.** Meanwhile, `today` has the new scan's time with the last price that
+  the addon believed, and `snaps` gets nothing. The doubt ends when a scan an hour or more later still shows a low
+  price, when the player opens the item, or when a complete scan doesn't find it. If the day ends first, that last
+  price is saved as the day's close.
 - Daily records can include prices from Auctionator, from TradeSkillMaster, and from guild or group members who
-  share their scans. They don't say which.
-- `snaps` and `books` cover only some items: ones the player watches, owns, has opened, or uses in recipes.
+  share their scans. They don't say which. After a day from another player, an item can have `days` and no `today`.
+- Each game account has its own file. If someone scans the same market on two, both have prices for the same days.
+- `snaps` and `books` cover only some items: ones the player watches, owns, has opened, or uses in recipes. A setting
+  keeps `snaps` for every item. It has one record for every 10 minutes of the clock at most, and up to 240 for an item.
 - It keeps 90 days, and 45 days of `snaps`, unless the player changes that. The settings go from 30 to 180 days, and
   from 14 to 90 for `snaps`.
+- `version` counts changes to the addon's settings, not to this format.
 - Never read `chars`, `inv`, `owned`, `recipes`, `journal`, `peers` or `sales`. They hold names and belongings.
 
 **Its fair price** is `An.FairNow` in `Analytics.lua`: a weighted median of the last 4 days, leaving out the most

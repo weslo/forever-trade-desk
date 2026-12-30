@@ -74,7 +74,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: A minute of trying to crash the reader of saved files
+      - name: A minute of trying to crash the readers of saved files
         working-directory: tools/fuzz
         run: cargo run --locked --release -- -dict=words.dict -timeout=5 -max_total_time=60
 

@@ -136,6 +136,9 @@ An empty window already takes about 250 of REQ-047's 300 ms (V-018). Nearly all 
 and the graphics driver ready, so the saved data has to load at the same time. It can: 90 days of prices for 50 items
 are ready 40 ms after the program starts, and the window opens as fast as before (V-029).
 
+A new scan is read and saved in about a quarter of a second, from a file with 90 days of prices (V-035). That leaves
+three quarters of REQ-051's second for noticing the file and drawing.
+
 | ID | What | Target | Phase |
 |---|---|---|---|
 | REQ-047 | Open to a usable dashboard, from saved data | under 300 ms | 2 |
@@ -214,8 +217,12 @@ From Phase 2.
 | DEC-032 | The fuzzer is libFuzzer, through the `libfuzzer-sys` crate. It's a program of its own in `tools/fuzz`, so the app doesn't depend on it. GitHub runs it on Linux, and checks its dependencies for everything but their licenses, because libFuzzer's own, NCSA, isn't on the app's list | For REQ-009. It learns from the code that each try reaches, so it gets deep into the reader within seconds (V-023). On Windows it would need more than Rust |
 | DEC-033 | The saved data goes through the `rusqlite` crate, with SQLite built into the app | For DEC-003. Nobody has to install SQLite, and every computer has the same version. The crate is MIT, and SQLite is in the public domain. The program gets 1.7 MB bigger (V-029) |
 | DEC-034 | The file is in `%LOCALAPPDATA%\Forever Trade Desk` on Windows, and in `~/Library/Application Support/Forever Trade Desk` on a Mac | For DEC-003. Windows' other folder for apps, `%APPDATA%`, can be copied to other computers on a work or school network. This one stays on the computer |
-| DEC-035 | Prices are kept together by scan, not by item | For REQ-047 and REQ-051. Saving a scan takes 10 ms and writes 0.2 MB, instead of 280 ms and 60 MB. Reading 50 items takes 30 ms instead of 10, but the window is still opening then |
+| DEC-035 | Prices are kept together by scan, not by item | For REQ-047 and REQ-051. Saving a scan takes 10 ms and writes 0.2 MB, instead of 280 ms and 60 MB. Reading 50 items took 30 ms instead of 10, and takes 18 now (V-035). The window is still opening then |
 | DEC-036 | If a source has two prices for an item at the same time, the one with more listed stays, or else the higher one | For REQ-020. The result can't depend on which came first, and the one with more listed saw more of the market |
+| DEC-042 | A closing price counts for the UTC day of its day's last scan in the same file. Without one, the app goes by 8 p.m. The dates are taken as this computer's. If two accounts have one for the same day, the one with the later scan stays | For REQ-020 and REQ-022. ForeverTrading saves a date, but no time and no time zone, and an evening in America is already the next day in UTC. On a real file, 8 p.m. gives the right day for 3 of the 4 days with a known scan, and noon for 1. The drawbacks: an item that was gone by that last scan can count a day late, and a file from another time zone can be a day off |
+| DEC-043 | Prices that ForeverTrading has under `?` are left out until it has moved them to their real market | For REQ-024. The addon wrote `?` when the game gave no realm name. The file can't tell which server that was, because someone can play on two, and a wrong guess would mix two markets for good. The addon finds out by itself when a character from there logs in. The app then gets the prices with the right name, and counts each day once |
+| DEC-044 | A price that its addon doubts is kept apart from the prices, as when the addon last looked, when it first saw one so low, and how many were listed | For REQ-021 and REQ-037. ForeverTrading never saves the low price itself. Kept apart, a doubt can't get into a chart, a fair price or a daily price by mistake |
+| DEC-045 | Of price levels, only the newest are kept, for each item and source | For REQ-034. They show what's for sale now, and ForeverTrading keeps no older ones either |
 
 ### Signals instead of sentences
 
@@ -238,7 +245,7 @@ Q-009 by DEC-038 and DEC-040.
 |---|---|---|---|
 | Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands |
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
-| Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measured: a scan adds about 0.15 MB, and so does a finished day (V-028). With five scans a day, keeping everything is about 320 MB a year for one source. Proposed: every price for 30 days, then only the last one of each day, which is about 50 MB. Daily values stay the same. REQ-020 and the Privacy page's "Until you delete it" would change with it. Until the owner decides, nothing is deleted |
+| Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measured: a scan adds about 0.15 MB, and a finished day 0.18 MB (V-035). With five scans a day, keeping everything is about 340 MB after a year, for one source. Proposed: every price for 30 days, then only the last one of each day. That's about 90 MB after a year. Daily values stay the same. REQ-020 and the Privacy page's "Until you delete it" would change with it. Until the owner decides, nothing is deleted |
 | Q-010 | Does Trades still need a lower limit for items with under a week of prices? They never get a Buy flag now, so nothing would use it | REQ-039 | Proposed: leave it out, in the design too. Decide before Phase 5 |
 
 ## Starting point for testing Buy and Sell
