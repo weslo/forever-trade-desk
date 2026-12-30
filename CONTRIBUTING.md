@@ -106,6 +106,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
   changed.
 - No AI in the app. Numbers and ratings come from fixed rules, and sentences on screen are templates
   filled with numbers.
+- Put each script in the `tools/` subfolder for its purpose: `checks/` for what passes or fails, `speed/` for what
+  measures. Make a new subfolder for a new purpose.
 
 ## Tests
 
@@ -115,12 +117,12 @@ If you can't open the artifacts, say in the pull request what has to change in t
 - To let a tool read and drive the running app, use [egui_mcp](https://github.com/rerun-io/egui_crates). It needs a
   development build with `--features test-port`, started with `EGUI_INSPECTION=1`. Then anything on the computer
   can connect to the app through port 5719, with no password. So a release build with the port won't compile, and
-  `tools/check-release.sh` proves that ours doesn't have it.
+  `tools/checks/check-release.sh` proves that ours doesn't have it.
 
 ## Speed
 
 - The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
-- Keep a benchmark for the saved-file reader, the import and the start of the app. `tools/measure.ps1` has the
+- Keep a benchmark for the saved-file reader, the import and the start of the app. `tools/speed/measure.ps1` has the
   start, and also the idle CPU, memory and size.
 - Measure on a release build, and put the numbers in every pull request that touches them.
 - Load only the columns and days a view needs.

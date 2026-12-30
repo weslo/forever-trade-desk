@@ -2,8 +2,8 @@
 # Fails if git holds something private: a file meant for one computer, a real saved addon file, or a
 # path that names a person or a game account. It prints where, never the text it found.
 #
-#   tools/check-private.sh            what's tracked or staged (the pre-commit hook runs this)
-#   tools/check-private.sh --history  every commit too (CI runs this): merged commits stay public
+#   tools/checks/check-private.sh            what's tracked or staged (the pre-commit hook runs this)
+#   tools/checks/check-private.sh --history  every commit too (CI runs this): merged commits stay public
 set -euo pipefail
 export LC_ALL=C # match bytes, whatever a file's encoding
 cd "$(git rev-parse --show-toplevel)"

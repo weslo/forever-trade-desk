@@ -56,9 +56,9 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `Cargo.toml`, `rust-toolchain.toml` | What it's built from, and the Rust version everyone uses |
 | `deny.toml` | The licenses and sources a dependency may have |
 | `docs/plans/forever-trade-desk/mockup/` | An exact copy of the approved design: every screen, its picture and the design system |
-| `tools/check-private.sh` | Fails if git holds a private file, a saved addon file or a path that names a person |
-| `tools/check-release.sh` | Fails if a release build holds the test port or a path that names a person |
-| `tools/measure.ps1` | Measures a release build's start, idle CPU, memory and size on Windows, without showing a window |
+| `tools/checks/check-private.sh` | Fails if git holds a private file, a saved addon file or a path that names a person |
+| `tools/checks/check-release.sh` | Fails if a release build holds the test port or a path that names a person |
+| `tools/speed/measure.ps1` | Measures a release build's start, idle CPU, memory and size on Windows, without showing a window |
 | `.githooks/pre-commit` | Runs that check and a secret scan before each commit |
 | `.github/workflows/checks.yml` | Runs both over every commit of a pull request. Builds, tests and lints the app on Windows and macOS, and checks its dependencies |
 
@@ -71,10 +71,10 @@ work, then the saved copy once the owner approves. The app and its design never 
 | Format it | `cargo fmt` |
 | Lint it | `cargo clippy --all-targets --all-features -- --deny warnings` |
 | Build it for release | `cargo build --release` |
-| Measure a release build, on Windows | `powershell -ExecutionPolicy Bypass -File tools/measure.ps1` |
+| Measure a release build, on Windows | `powershell -ExecutionPolicy Bypass -File tools/speed/measure.ps1` |
 | Let [egui_mcp](CONTRIBUTING.md#tests) drive it | `EGUI_INSPECTION=1 cargo run --features test-port` |
 | Check its dependencies | `cargo audit`, then `cargo deny check` |
-| Check for private files and paths | `bash tools/check-private.sh` |
+| Check for private files and paths | `bash tools/checks/check-private.sh` |
 | Check for secrets | `gitleaks git --redact` |
 
 Keep this file true. When a change makes a line here wrong, fix it in the same pull request.

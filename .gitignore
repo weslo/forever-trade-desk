@@ -1,4 +1,4 @@
-# Private to one computer. tools/check-private.sh fails if git ever tracks one of these.
+# Private to one computer. tools/checks/check-private.sh fails if git ever tracks one of these.
 CLAUDE.local.md
 AGENTS.local.md
 scratch/

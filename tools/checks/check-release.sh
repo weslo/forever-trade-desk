@@ -4,7 +4,7 @@
 #
 #   cargo build --features test-port
 #   cargo build --release
-#   bash tools/check-release.sh
+#   bash tools/checks/check-release.sh
 #
 # It looks for text that only those two have. The development build has to hold both, or finding nothing in
 # the release build would prove nothing.

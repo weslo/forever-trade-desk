@@ -1,12 +1,12 @@
 # Measures a release build against the speed targets in docs/plans/forever-trade-desk/REQUIREMENTS.md.
 #
 #   cargo build --release
-#   powershell -ExecutionPolicy Bypass -File tools/measure.ps1
+#   powershell -ExecutionPolicy Bypass -File tools/speed/measure.ps1
 #
 # It takes less than a minute. The app runs on a second desktop that Windows never shows, so nothing pops up over what
 # you're doing, and your mouse doesn't change the numbers.
 param(
-    [string]$Program = "$PSScriptRoot/../target/release/forever-trade-desk.exe",
+    [string]$Program = "$PSScriptRoot/../../target/release/forever-trade-desk.exe",
     [int]$Starts = 20,
     [int]$IdleSeconds = 20
 )

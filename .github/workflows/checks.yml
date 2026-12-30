@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
 
       - name: No private files or paths
-        run: bash tools/check-private.sh --history
+        run: bash tools/checks/check-private.sh --history
 
       - name: No secrets
         env:
@@ -64,7 +64,7 @@ jobs:
 
       - name: No test port or user folder in the release build
         shell: bash
-        run: bash tools/check-release.sh
+        run: bash tools/checks/check-release.sh
 
   dependencies:
     name: Dependencies

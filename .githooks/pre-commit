@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-bash tools/check-private.sh
+bash tools/checks/check-private.sh
 
 if ! command -v gitleaks >/dev/null; then
     echo "gitleaks isn't installed, so this commit can't be checked for secrets." >&2
