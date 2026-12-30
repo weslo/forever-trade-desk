@@ -141,8 +141,9 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
 - `scans` lists up to 300 scans, with plain Unix times in `t`. One with `history` stands for a past day from another
   player, and its time is made up.
 - `meta.lastFull` is when the last complete scan was. Every price it found has that same time, in whole minutes. **An
-  item last seen before that minute isn't for sale now.** A scan that finds under half as many items as usual doesn't
-  count. Read nothing else in `meta`, because it also holds a character's name.
+  item last seen before that minute isn't for sale now.** An item with only `days` can be from any time of its last day,
+  so the addon goes by the end of that day. A scan that finds under half as many items as usual doesn't count. Read
+  nothing else in `meta`, because it also holds a character's name.
 - A record in `books` with no price levels means that nobody was selling the item when the player looked.
 - The price isn't always the lowest listing. The addon passes over a few very cheap lots.
 - `doubts[<id>]` marks an item whose new price looks too low to believe. It holds the Unix time when the addon first saw
