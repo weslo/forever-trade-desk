@@ -5,6 +5,7 @@
 //! It goes on until it finds a crash, or a file that takes over 5 seconds. Add `-max_total_time=60` for one minute.
 //! What it found is in the new `crash-` file: make a test of it in `src/saved_file.rs`.
 
+#![forbid(unsafe_code)]
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
