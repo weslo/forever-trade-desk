@@ -1,0 +1,4 @@
+# Whole words the fuzzer can't guess a letter at a time
+"nil"
+"true"
+"false"

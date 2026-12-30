@@ -1,0 +1,22 @@
+# Tries to crash the app's file readers with millions of damaged files. It isn't part of the app.
+[package]
+name = "fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+
+[[bin]]
+name = "saved_file"
+path = "saved_file.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+debug-assertions = true # a sum that overflows counts as a crash
+
+# Its own, so the app's `Cargo.lock` holds only what the app needs
+[workspace]
