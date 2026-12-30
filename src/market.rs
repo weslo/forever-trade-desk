@@ -96,7 +96,7 @@ pub enum Kind {
     Seen = 1,
     /// It's the last one of a day by this computer's clock, and the source doesn't say when that was. In a report, the
     /// time is midnight UTC on that date. The storage gives it back with the time of that day's last scan in the
-    /// report, or else with a guess, but never from before a newest price of that day.
+    /// report, or else with a guess, but never from before a newest price of that day that wasn't from a scan.
     Closing = 2,
 }
 

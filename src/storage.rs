@@ -4,7 +4,7 @@
 //! needed, so it doesn't matter which came first.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt;
 use std::fs::{self, File};
@@ -309,9 +309,10 @@ impl Storage {
             });
         }
 
+        let scans = self.scans(market)?;
         let mut daily = vec![];
         for ((item, source), mut prices) in all {
-            self.sort(&mut prices);
+            self.sort(&mut prices, |time| scans.contains(&(source, time)));
             let key = (market.name(), source as u8, item);
             let first_look = first_look.query_row(key, |row| row.get(0))?;
             for day in prices.chunk_by(|a, b| a.time / DAY == b.time / DAY) {
@@ -338,6 +339,7 @@ impl Storage {
     pub fn now(&self, market: &Market, items: &[u32]) -> Result<Vec<Now>, Error> {
         let _tx = self.db.unchecked_transaction()?;
         let snapshots = self.snapshots(market)?;
+        let scans = self.scans(market)?;
         let mut is_known = self.db.prepare(
             "SELECT 1 FROM items
              WHERE market = (SELECT id FROM markets WHERE name = ?1) AND source = ?2 AND item = ?3",
@@ -371,7 +373,7 @@ impl Storage {
                 let look = newest(&mut find, item, looks)?;
                 let closing = newest(&mut find, item, closing)?;
                 let mut prices: Vec<_> = look.into_iter().chain(closing).collect();
-                self.sort(&mut prices);
+                self.sort(&mut prices, |time| scans.contains(&(source, time)));
                 let Some(price) = prices.into_iter().reduce(later) else {
                     continue;
                 };
@@ -472,6 +474,15 @@ impl Storage {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// When each source looked at the whole market
+    fn scans(&self, market: &Market) -> Result<BTreeSet<(Source, i64)>, Error> {
+        let mut rows = self.db.prepare(
+            "SELECT source, time FROM scans WHERE market = (SELECT id FROM markets WHERE name = ?1)",
+        )?;
+        let rows = rows.query_map([market.name()], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// When a snapshot's prices are from. For closing prices, it's 8 p.m., a good guess for those that don't say when
     /// their day's last scan was.
     fn time(&self, kind: Kind, saved: i64) -> i64 {
@@ -481,15 +492,15 @@ impl Storage {
         }
     }
 
-    /// Puts an item's prices in order, from old to new. The last scan of a day can be from before its closing price,
-    /// but a newest price of that day can't be from after it.
-    fn sort(&self, prices: &mut [Price]) {
+    /// Puts an item's prices in order, from old to new. If the player browsed after the last scan of a day, its closing
+    /// price isn't from before that. But a newest price from an even later scan is from another account.
+    fn sort(&self, prices: &mut [Price], is_scan: impl Fn(i64) -> bool) {
         let date = |price: &Price| (price.time - self.midnight).div_euclid(DAY);
         let order = |price: &Price| (price.time, price.kind);
         prices.sort_unstable_by_key(order);
         for day in prices.chunk_by_mut(|a, b| date(a) == date(b)) {
-            let newest = day.iter().rfind(|price| price.kind == Kind::Newest);
-            if let Some(Price { time, .. }) = newest.copied() {
+            let browsed = |price: &&Price| price.kind == Kind::Newest && !is_scan(price.time);
+            if let Some(Price { time, .. }) = day.iter().rfind(browsed).copied() {
                 for closing in day.iter_mut().filter(|price| price.kind == Kind::Closing) {
                     closing.time = closing.time.max(time);
                 }
@@ -1340,6 +1351,38 @@ mod tests {
             let days = storage.daily(&here(), &[item], next.time).unwrap();
             assert_eq!(days[0].fair_price, Some(expected.1));
         }
+    }
+
+    #[test]
+    fn another_accounts_scan_can_be_newer_than_a_closing_price() {
+        let folder = Folder::new("account");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        storage.midnight = 0;
+        let source = Source::ForeverTrading;
+        let last = |storage: &Storage| {
+            let now = storage.now(&here(), &[2589]).unwrap()[0].price;
+            let days = storage.daily(&here(), &[2589], 0).unwrap();
+            assert_eq!(days, [daily(source, now)]);
+            now.price
+        };
+        let [morning, evening] = [10, 20].map(|hour| MIDNIGHT + hour * HOUR);
+        let closes = closing(price(2589, MIDNIGHT, 100, 1), [morning]);
+        storage.add(source, closes).unwrap();
+        let newest = Price {
+            kind: Kind::Newest,
+            ..price(2589, evening, 90, 1)
+        };
+        storage.add(source, prices([newest])).unwrap();
+
+        // The player was browsing in the evening, so the closing price is from an even later look
+        let elsewhere = in_the_other_market(scan(evening, true));
+        storage.add(source, elsewhere).unwrap();
+        let another = Source::Auctionator;
+        storage.add(another, scan(evening, true)).unwrap();
+        assert_eq!(last(&storage), 100);
+        // It was a scan, and the file with the closing price would have it if it were from the same account
+        storage.add(source, scan(evening, false)).unwrap();
+        assert_eq!(last(&storage), 90);
     }
 
     #[test]

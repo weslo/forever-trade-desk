@@ -29,9 +29,9 @@ struct Counted<'a> {
 /// The fair price of an item at some time: the middle of its prices from the 4 days before, without the last hour. A
 /// price counts by how many were listed, how long it stood, and how recent it is: half as much for each day.
 ///
-/// The prices are from one source, and go from old to new. A closing price comes after the newest prices of its day.
-/// `midnight` is how many seconds after midnight UTC the days start. `first_look` is when the source first kept a look
-/// at the item, however long ago that is.
+/// The prices are from one source, and go from old to new. A closing price comes after the newest prices of its day,
+/// unless another account saw one later. `midnight` is how many seconds after midnight UTC the days start. `first_look`
+/// is when the source first kept a look at the item, however long ago that is.
 pub fn at(time: i64, prices: &[Price], midnight: i64, first_look: Option<i64>) -> Option<i64> {
     let date = |time: i64| (time - midnight).div_euclid(DAY);
     // Whether a closing price counts depends on the looks of its whole day
