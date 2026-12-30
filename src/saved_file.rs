@@ -12,7 +12,7 @@ use std::path::Path;
 /// The biggest file the app reads, in bytes: 200 MB.
 pub const MAX_SIZE: u64 = 200 * MB;
 
-/// How many tables can be inside each other. Lua's own limit is the same, so the game can't read more either.
+/// How many tables can be inside each other. Lua itself stops at 200, so the game can't read more either.
 pub const MAX_DEPTH: usize = 200;
 
 /// As Windows counts them.
@@ -430,6 +430,16 @@ ForeverTradingOther = nil
                 while let Ok(Some(_)) = file.next_value() {}
             }
             saved[at] = good;
+        }
+    }
+
+    #[test]
+    fn carrying_on_after_an_error_cannot_crash_it() {
+        let saved = saved();
+        for length in 0..saved.len() {
+            let mut file = SavedFile::new(&saved[..length]);
+            while let Ok(Some(_)) = file.next_value() {}
+            let _ = file.next_value();
         }
     }
 
