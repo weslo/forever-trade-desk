@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Which market</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8fb8ff}a:hover{color:#b8d2ff}
+.b:hover{background:#353b45 !important}.bm:hover{background:#ffa189 !important}.br:hover{background:#43231f !important}
+:focus-visible{outline:2px solid #f2f4f6;outline-offset:2px}
+.v:focus-visible,.h:focus-visible,.s:focus-visible,.row:focus-visible,.t:focus-visible,.n:focus-visible{outline-offset:-2px}
+.v:not([aria-pressed=true]):hover{color:#f2f4f6 !important}
+::placeholder{color:#a3acb6;opacity:1}::selection{background:#4b525d;color:#f2f4f6}
+button,input,select{font-variant-numeric:inherit}
+input[type=checkbox]{appearance:none;box-sizing:border-box;background:#15191f;border:1px solid #636b77;border-radius:4px;cursor:pointer}
+input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.2 8.4l3.2 3.2 6.4-7' fill='none' stroke='%230d1014' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+*{scrollbar-width:none}
+</style>
+</helmet>
+<div data-window="" style="position: relative; width: 960px; height: 640px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: #15181c; color: #e6e9ed; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-variant-numeric: lining-nums tabular-nums">
+<header style="display: flex; align-items: center; gap: 24px; flex-shrink: 0; height: 48px; box-sizing: border-box; padding: 0 20px; border-bottom: 1px solid #2c3139; font-size: 14px">
+<div style="display: flex; align-items: center; gap: 9px; flex-shrink: 0; white-space: nowrap; color: #f2f4f6; font-weight: 600"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0"><path d="M10.8 3.6h2.4v15.6h-2.4z" fill="#ff8c6e"></path><path d="M6.5 18.6h11v2.6h-11z" fill="#ff8c6e"></path><path d="M4 9.2 20 5" fill="none" stroke="#ff8c6e" stroke-width="2.4" stroke-linecap="square"></path><path d="M0 13.4h8.4a4.2 4.2 0 0 1-8.4 0z" fill="#ff8c6e"></path><path d="M15.6 9.2H24a4.2 4.2 0 0 1-8.4 0z" fill="#ff8c6e"></path></svg>Forever Trade Desk</div>
+<nav aria-label="Pages" style="display: flex; flex-shrink: 0; gap: 6px; height: 100%"><a class="t" href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; height: 100%; box-sizing: border-box; padding: 2px 10px 0; border-bottom: 2px solid #f2c94c; color: #f2c94c; font-weight: 500; text-decoration: none">Dashboard</a><a class="t" href="Settings.dc.html" style="display: flex; align-items: center; height: 100%; box-sizing: border-box; padding: 2px 10px 0; border-bottom: 2px solid transparent; color: #c9ced6; font-weight: 500; text-decoration: none">Settings</a><a class="t" href="Privacy.dc.html" style="display: flex; align-items: center; height: 100%; box-sizing: border-box; padding: 2px 10px 0; border-bottom: 2px solid transparent; color: #c9ced6; font-weight: 500; text-decoration: none">Privacy</a></nav>
+<div style="flex: 1"></div>
+
+
+</header>
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 30px 40px 24px">
+<h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; color: #f2f4f6">Which market do you play on?</h1>
+<p style="margin: 2px 0 0; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #c9ced6">Your key works. Undermine has every market, so pick yours.</p>
+<section style="box-sizing: border-box; min-width: 0; background: #0d1014; border: 2px solid #3d434d; border-radius: 6px; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #e6e9ed; margin-top: 18px">
+<div style="display: flex; align-items: center; gap: 18px; padding: 12px 18px; border-bottom: 1px solid #1f242b"><div style="width: 130px; flex-shrink: 0; color: #c9ced6">Region</div><div role="group" aria-label="{{region.label}}" style="display: flex; border: 1px solid #4b525d; border-radius: 4px; overflow: hidden">
+<sc-for list="{{region.options}}" as="o" hint-placeholder-count="3">
+<button type="button" class="v" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="height: 30px; padding: 0 14px; border: 0; border-left: {{o.edge}}; background: {{o.bg}}; color: {{o.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; font-weight: {{o.weight}}; cursor: pointer">{{o.name}}</button>
+</sc-for>
+</div></div>
+<div style="display: flex; align-items: center; gap: 18px; padding: 12px 18px; border-bottom: 1px solid #1f242b"><div style="width: 130px; flex-shrink: 0; color: #c9ced6">Realm type</div><div role="group" aria-label="{{rules.label}}" style="display: flex; border: 1px solid #4b525d; border-radius: 4px; overflow: hidden">
+<sc-for list="{{rules.options}}" as="o" hint-placeholder-count="3">
+<button type="button" class="v" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="height: 30px; padding: 0 14px; border: 0; border-left: {{o.edge}}; background: {{o.bg}}; color: {{o.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; font-weight: {{o.weight}}; cursor: pointer">{{o.name}}</button>
+</sc-for>
+</div></div>
+<div style="display: flex; align-items: center; gap: 18px; padding: 12px 18px"><div style="width: 130px; flex-shrink: 0; color: #c9ced6">Auction house</div><div role="group" aria-label="{{house.label}}" style="display: flex; border: 1px solid #4b525d; border-radius: 4px; overflow: hidden">
+<sc-for list="{{house.options}}" as="o" hint-placeholder-count="3">
+<button type="button" class="v" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="height: 30px; padding: 0 14px; border: 0; border-left: {{o.edge}}; background: {{o.bg}}; color: {{o.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; font-weight: {{o.weight}}; cursor: pointer">{{o.name}}</button>
+</sc-for>
+</div></div>
+</section>
+<div style="margin-top: 18px"><button type="button" class="{{go.kind}}" disabled="{{go.off}}" style="flex-shrink: 0; height: 32px; box-sizing: border-box; padding: 0 14px; background: {{go.bg}}; border: 1px solid {{go.border}}; border-radius: 4px; color: {{go.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; font-weight: {{go.weight}}; white-space: nowrap; cursor: pointer">{{go.label}}</button></div>
+<p style="margin: 14px 0 0; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; line-height: 20px; color: #a3acb6">Blackwater is the auction house both factions share. You can change this later at the top of the window.</p>
+<div style="margin-top: auto; padding-top: 12px; border-top: 1px solid #2c3139; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px">
+<sc-if value="{{key.copied}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: flex-start; gap: 10px; color: #c9ced6"><span style="display: flex; padding-top: 2px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M8 2.2l6.4 11.2H1.6z" fill="none" stroke="#e8c25a" stroke-width="1.4" stroke-linejoin="round"></path><path d="M8 6.4v3.4" fill="none" stroke="#e8c25a" stroke-width="1.5" stroke-linecap="round"></path><circle cx="8" cy="11.6" r=".9" fill="#e8c25a"></circle></svg></span><div style="flex: 1; min-width: 0; padding-top: 1px">The key is still on your clipboard, and in its history if Windows keeps one.</div><button type="button" class="b" onClick="{{key.clear}}" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; height: 32px; padding: 0 14px; box-sizing: border-box; border-radius: 4px; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; white-space: nowrap; cursor: pointer; background: #2a2f37; border: 1px solid #4b525d; color: #e6e9ed; margin-top: -3px">Clear it</button></div>
+</sc-if>
+<sc-if value="{{key.cleared}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: flex-start; gap: 10px; color: #c9ced6"><span style="display: flex; padding-top: 2px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M3.2 8.4l3.2 3.2 6.4-7" fill="none" stroke="#f2c94c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><div style="flex: 1; min-width: 0">Cleared from the clipboard and its history.</div></div>
+</sc-if>
+</div>
+</main>
+<footer style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-shrink: 0; height: 28px; box-sizing: border-box; padding: 0 20px; border-top: 1px solid #2c3139; font-size: 12px; color: #a3acb6"><div>Your key works</div><div>Checked Undermine at 14:08</div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":640}}'>
+const CHOICES = { region: ['Region', ['Europe', 'United States']], rules: ['Realm type', ['Normal', 'PvP', 'Roleplay', 'Roleplay PvP']], house: ['Auction house', ['Alliance', 'Horde', 'Blackwater']] };
+const OFF = { off: true, kind: 'bo', bg: '#15181c', border: '#2c3139', color: '#a3acb6', weight: 400 };
+const ON = { off: false, kind: 'b', bg: '#2a2f37', border: '#4b525d', color: '#e6e9ed', weight: 400 };
+const MAIN = { off: false, kind: 'bm', bg: '#ff8c6e', border: '#ff8c6e', color: '#1d0f0a', weight: 700 };
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { region: '', rules: '', house: '', cleared: false }; }
+  renderVals() {
+    const s = this.state, out = {}, all = s.region && s.rules && s.house;
+    for (const [key, [label, names]] of Object.entries(CHOICES)) out[key] = { label, options: names.map((name, k) => { const on = s[key] === name; return { name, on, edge: k ? '1px solid #4b525d' : '0', bg: on ? '#2a2f37' : 'transparent', color: on ? '#f2c94c' : '#c9ced6', weight: on ? 700 : 400, pick: () => this.setState({ [key]: name }) }; }) };
+    return {
+      ...out, go: { ...(all ? MAIN : OFF), label: all ? 'Show prices for ' + (s.region === 'Europe' ? 'EU ' : 'US ') + s.rules + ', ' + s.house : 'Show prices' },
+      key: { copied: !s.cleared, cleared: s.cleared, clear: () => this.setState({ cleared: true }) }
+    };
+  }
+}
+</script>
+</body>
+</html>
