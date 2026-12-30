@@ -1,0 +1,129 @@
+# Measures a release build against the speed targets in docs/plans/forever-trade-desk/REQUIREMENTS.md.
+#
+#   cargo build --release
+#   powershell -ExecutionPolicy Bypass -File tools/speed/measure.ps1
+#
+# It takes less than a minute. The app runs on a second desktop that Windows never shows, so nothing pops up over what
+# you're doing, and your mouse doesn't change the numbers.
+param(
+    [string]$Program = "$PSScriptRoot/../../target/release/forever-trade-desk.exe",
+    [int]$Starts = 20,
+    [int]$IdleSeconds = 20
+)
+$ErrorActionPreference = 'Stop'
+$Program = (Resolve-Path $Program).Path
+
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class HiddenDesktop {
+    const string Name = "forever-trade-desk-measure";
+    const uint AllAccess = 0x10000000;
+    const int CloseMessage = 0x10;
+    static readonly IntPtr desktop = CreateDesktop(Name, IntPtr.Zero, IntPtr.Zero, 0, AllAccess, IntPtr.Zero);
+
+    public static int Start(string program) {
+        var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Desktop = Name };
+        ProcessInfo process;
+        if (desktop == IntPtr.Zero || !CreateProcess(program, null, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref startup, out process))
+            throw new Win32Exception();
+        CloseHandle(process.Thread);
+        CloseHandle(process.Process);
+        return process.ProcessId;
+    }
+
+    // The app has other windows that never show anything. The title tells them apart.
+    public static IntPtr FindVisible(string title) {
+        var found = IntPtr.Zero;
+        EnumDesktopWindows(desktop, (window, _) => {
+            var text = new StringBuilder(100);
+            GetWindowText(window, text, text.Capacity);
+            if (IsWindowVisible(window) && text.ToString() == title) found = window;
+            return found == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    public static void Close(IntPtr window) { PostMessage(window, CloseMessage, IntPtr.Zero, IntPtr.Zero); }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct StartupInfo {
+        public int Size;
+        public string Reserved, Desktop, Title;
+        public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+        public short Show, Reserved2;
+        public IntPtr Reserved3, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInfo { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+    delegate bool Visit(IntPtr window, IntPtr extra);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcess(string program, StringBuilder arguments, IntPtr processSecurity, IntPtr threadSecurity, bool inherit, int flags, IntPtr environment, string folder, ref StartupInfo startup, out ProcessInfo process);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll")]
+    static extern bool EnumDesktopWindows(IntPtr desktop, Visit visit, IntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);
+}
+'@
+
+# eframe shows the window once the first frame is painted, so a visible window is a usable one.
+function Open-App {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $app = $script:running = [Diagnostics.Process]::GetProcessById([HiddenDesktop]::Start($Program))
+    while (($window = [HiddenDesktop]::FindVisible('Forever Trade Desk')) -eq 0) {
+        if ($app.HasExited) { throw "The app closed before its window opened." }
+        if ($clock.Elapsed.TotalSeconds -gt 20) { throw "The window never opened." }
+    }
+    $app | Add-Member @{ StartMs = $clock.Elapsed.TotalMilliseconds; Window = $window } -PassThru
+}
+
+function Close-App($app) {
+    [HiddenDesktop]::Close($app.Window)
+    if (-not $app.WaitForExit(5000)) { throw "The window didn't close." }
+}
+
+try {
+    $first = Open-App
+    Close-App $first
+    $times = @(1..$Starts | ForEach-Object {
+            $app = Open-App
+            Start-Sleep -Milliseconds 300
+            Close-App $app
+            $app.StartMs
+        } | Sort-Object)
+
+    $app = Open-App
+    Start-Sleep -Seconds 5
+    $app.Refresh()
+    $before = $app.TotalProcessorTime
+    Start-Sleep -Seconds $IdleSeconds
+    $app.Refresh()
+    $cpu = ($app.TotalProcessorTime - $before).TotalMilliseconds
+    $private = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $($app.Id)").WorkingSetPrivate
+    $reserved = $app.PrivateMemorySize64
+    Close-App $app
+} finally {
+    # Nobody could see it or close it there
+    if ($running -and -not $running.HasExited) { $running.Kill() }
+}
+
+"Start, first time:      {0:N0} ms" -f $first.StartMs
+"Start, middle of {0}:    {1:N0} ms (fastest {2:N0}, slowest {3:N0})" -f $Starts, $times[[math]::Floor($Starts / 2)], $times[0], $times[-1]
+"CPU while idle:         {0:N0} ms in {1} seconds ({2:N2}% of one core)" -f $cpu, $IdleSeconds, ($cpu / $IdleSeconds / 10)
+"Memory in Task Manager: {0:N1} MB" -f ($private / 1MB)
+"Memory reserved:        {0:N1} MB" -f ($reserved / 1MB)
+"Program size:           {0:N1} MB" -f ((Get-Item $Program).Length / 1MB)

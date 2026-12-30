@@ -5,8 +5,8 @@ what things cost, what they usually cost, and what stands out today. It reads th
 addons already save, and it can add history from [Undermine Exchange](https://undermine.exchange).
 Everything stays on your computer.
 
-**Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app comes next. There's
-nothing to install yet.
+**Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app has been started. So far
+it only opens an empty window.
 
 ## What it will do
 
@@ -21,6 +21,23 @@ There's no AI in the app. Every number comes from a fixed rule, so the same pric
 same answer.
 
 It's for Windows first. A macOS version will build from the same code.
+
+## Build it
+
+There's no download yet. To build the app yourself:
+
+1. Install [Rust](https://rust-lang.org/tools/install/).
+2. Install your system's own build tools:
+   - **Windows:** Microsoft's [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), with
+     the C++ compiler and a Windows SDK. Rust's installer offers to get them for you.
+   - **macOS:** Apple's command line tools, with `xcode-select --install`.
+3. Get a copy of this repo, and run this in its folder:
+
+   ```
+   cargo run --release
+   ```
+
+The first time takes a few minutes.
 
 ## Addons it will read
 

@@ -2,8 +2,8 @@
 
 - **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
 - **Updated:** 2026-12-29
-- **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan) and
-  [what the design settled](#settled-by-the-design).
+- **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan),
+  [what the design settled](#settled-by-the-design) and [what building it settled](#settled-while-building).
 - **Goal:** one fast, private window that shows what WoW: Forever's auction house is doing and, if wanted, what
   to buy and sell.
 - **Not in scope:** accounts, servers, syncing, telemetry, ads, crafting profit, sniping, other versions of WoW,
@@ -104,6 +104,9 @@ know they hold.
 Starting targets. We'll measure them on a release build in Phase 2, and say so if one isn't realistic. No market
 has 90 days of history before February 2027, so that test uses generated data.
 
+An empty window already takes about 250 of REQ-047's 300 ms (V-018). Nearly all of it is Windows getting the window
+and the graphics driver ready, so the saved data has to load at the same time.
+
 | ID | What | Target | Phase |
 |---|---|---|---|
 | REQ-047 | Open to a usable dashboard, from saved data | under 300 ms | 2 |
@@ -170,15 +173,23 @@ From Phase 1. The [design](mockup/README.md) shows most of these on screen.
 | DEC-027 | After **Delete everything**, the app reads nothing until the user picks **Start fresh** or opens it again | Otherwise the addon's prices would be back at once |
 | DEC-028 | If the saved data won't open, the user can start with a new file. The old one is set aside, never deleted | It may be the only copy |
 
+### Settled while building
+
+From Phase 2.
+
+| ID | Decision | Why |
+|---|---|---|
+| DEC-029 | egui draws with `glow`, not `wgpu` | Answers Q-003. The window opens in about 250 ms instead of 400 at best, and the program is smaller and uses less memory (V-018). The drawbacks: `glow` needs a real graphics driver, which a virtual machine may not have, and Apple has marked OpenGL, which it uses, as outdated. As long as the app draws only through egui, changing to `wgpu` later is one line in `Cargo.toml` |
+| DEC-030 | The test port is a build feature, `test-port`, that's off by default. A release build with it doesn't compile, and CI searches the finished program for the port's code | For REQ-013. Code that isn't in the program can't be switched on, and the search would catch it coming in some other way |
+
 ## Open questions
 
-Answered so far: Q-005 by DEC-020, Q-006 by DEC-021, and Q-008 by DEC-022.
+Answered so far: Q-003 by DEC-029, Q-005 by DEC-020, Q-006 by DEC-021, and Q-008 by DEC-022.
 
 | ID | Question | Affects | Plan until it's answered |
 |---|---|---|---|
 | Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands |
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
-| Q-003 | Which renderer? `wgpu` is egui's default, and `glow` makes a smaller program | REQ-047 to REQ-052 | Measure both at the start of Phase 2 |
 | Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measure the growth in Phase 2, then propose a limit |
 | Q-007 | Should the watchlist start from ForeverTrading's? | REQ-039 | Proposed: yes, item IDs only. Decide in Phase 2, because the watchlist now comes then |
 | Q-009 | Which exact rules pick the first sentence, what stands out, the warnings on an item, and when prices count as old? The design shows examples, not the rules | REQ-029, REQ-030, REQ-036, REQ-037 | Write them down with their numbers, and get the owner's OK, before IMP-013 is built |
