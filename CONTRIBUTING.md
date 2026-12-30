@@ -124,8 +124,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
 ## Speed
 
 - The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
-- Keep a benchmark for the saved-file reader, the import and the start of the app. `cargo bench` has the reader.
-  `tools/speed/measure.ps1` has the start, and also the idle CPU, memory and size.
+- Keep a benchmark for the saved-file reader, the import and the start of the app. `cargo bench` has the reader and the
+  storage. `tools/speed/measure.ps1` has the start, and also the idle CPU, memory and size.
 - Measure on a release build, and put the numbers in every pull request that touches them.
 - Load only the columns and days a view needs.
 
