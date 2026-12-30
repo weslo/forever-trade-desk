@@ -13,6 +13,8 @@ test-port = ["eframe/inspection"]
 
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow"] }
+# With SQLite built in, so nobody has to install it
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 
 [[bench]]
 name = "saved_file"

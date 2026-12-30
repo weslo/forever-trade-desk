@@ -3,3 +3,4 @@
 #![forbid(unsafe_code)]
 
 pub mod saved_file;
+pub mod storage;
