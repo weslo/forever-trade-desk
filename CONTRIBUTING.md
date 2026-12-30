@@ -114,7 +114,7 @@ If you can't open the artifacts, say in the pull request what has to change in t
 
 - Write tests with each piece. The file readers, the fair price and the key rules always need them.
 - Generate all test data. Never use a real saved file, a real name or a price from Undermine.
-- Fuzz the reader for saved addon files. [tools/fuzz](tools/fuzz/saved_file.rs) feeds it millions of damaged files, and
+- Fuzz every reader of saved addon files. [tools/fuzz](tools/fuzz/readers.rs) feeds them millions of damaged files, and
   GitHub runs that for a minute on every pull request. It needs Linux or macOS. If it finds a crash, make a test of the
   file that caused it.
 - To let a tool read and drive the running app, use [egui_mcp](https://github.com/rerun-io/egui_crates). It needs a
@@ -125,8 +125,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
 ## Speed
 
 - The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
-- Keep a benchmark for the saved-file reader, the import and the start of the app. `cargo bench` has the reader and the
-  storage. `tools/speed/measure.ps1` has the start, and also the idle CPU, memory and size.
+- Keep a benchmark for the saved-file reader, the import and the start of the app. `cargo bench` has the reader, the
+  storage and the import. `tools/speed/measure.ps1` has the start, and also the idle CPU, memory and size.
 - Measure on a release build, and put the numbers in every pull request that touches them.
 - Load only the columns and days a view needs.
 
@@ -138,7 +138,7 @@ and checks it.
 
 Each rule gets a test or a CI check where that's possible. Today, the pre-commit hook and CI look for
 secrets, private files, saved addon files and paths that name a person. CI also checks the dependencies, tries to
-crash the reader for saved addon files, and makes sure that a release build holds no test port and no user folder. The
+crash the readers of saved addon files, and makes sure that a release build holds no test port and no user folder. The
 rest come with the code they're about, as the
 [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#security-and-privacy) list.
 

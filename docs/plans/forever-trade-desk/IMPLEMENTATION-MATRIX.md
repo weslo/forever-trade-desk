@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-009 is done, and IMP-010 is next
+- **Now:** Phase 2. IMP-010 is done, and IMP-011 is next
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -41,7 +41,7 @@ comparison with the design.
 | IMP-007 | Rust project. CI builds, tests and lints it on Windows and macOS, and checks its dependencies. Pick the renderer | REQ-001, REQ-013 | Verified: V-017 to V-021 |
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-030 |
-| IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Planned |
+| IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
 | IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
@@ -92,7 +92,7 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-033 from Phase 2. V-001 to V-025 were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-039 from Phase 2. V-001 to V-025 were on
 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -130,7 +130,16 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-033
 | V-031 | The changed design works | 43 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, and one that looked for text that's cut off. All three again on a copy, after a last change to two boards | Pass, with no errors. Nobody else has reviewed this version, nothing has been drawn in egui yet, and no screen reader was used |
 | V-032 | Contrast of the flags and the gauges | Worked out for each one | Pass: the words on a flag are 8.2 to 1 or better. A part of a gauge that hasn't been reached is only about 1.6 to 1 against the rest, so there's always a label under it |
 | V-033 | The saved design | Checksums of all 68 files against the live versions, and a look at every new picture | Pass. The files are the same, and nothing private is in them |
+| V-034 | The import, against the addon itself | A throwaway program that ran the addon's own Lua on a real file, outside of the game, and printed only counts. Then that code played on from there, with five made-up scans over 2½ days, and the app read each new file, in four different orders. Then it played 14 days on two made-up accounts with the same market, 24 times | Pass. All 7,729 items in the real file have the same price, time and days, and the same ones are for sale. So are 215 lists of price levels and 7,813 names. After the made-up scans, 277,085 more answers are the same. With days from another player in the file, 14 of 276,987 aren't: the last price of an item with a doubted price is that player's newer one. With two accounts, all 18,586 daily prices are the last ones that the files know, in any order. For 7 of 218 followed items, the addon says that more are listed, because it gives the day's most |
+| V-035 | Speed and size of the import | `cargo bench` for the import and the storage, on the computer from V-018. A real file, by a throwaway program | A made-up 19.3 MB file with 90 days of prices takes 648 ms the first time, 228 ms with nothing new, and 255 ms with a new scan. Its days take 16.0 MB, and each scan 154 KB. What the dashboard needs for 50 items takes 17 ms. The real 1.5 MB file takes 62 ms and 1.1 MB. Not measured on a Mac or a slower computer |
+| V-036 | The import's tests | 101 planted bugs, one at a time | Pass. The tests notice every one, after the gaps this showed were closed |
+| V-037 | The fuzzer, with the new reader | The trial version from V-023, four copies for 75 seconds, and six planted bugs | Pass. No crash in 35.6 million tries, with 34 MB of memory at most. It found every planted bug within 7 seconds |
+| V-038 | Nothing private is saved | A test with marked names in every table that the app must not read. Then a throwaway program that took every text in those tables of a real file, looked for it in the saved data and its copy, and printed only counts | Pass. Of 209 texts, the only ones that turned up are also in an item's name, the server's name or a time |
+| V-039 | The import, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | It found no crash and nothing private. Of its nine findings, five are fixed. The worst two: with two accounts on one market, a day could close with the wrong one's price, and the app guessed which server a `?` market is on. Two are how the addon saves things, and the [data sources](../../data-sources.md) say so now. Two are left: looking for an item that was never seen takes 24 ms after a year of scans, and if two files have names in different languages, the last one read counts. The new version wasn't reviewed again |
 
 ## Next
 
-IMP-010, the ForeverTrading import. The owner decides on the proposal in Q-004.
+IMP-011, the fair price. The owner decides on the proposal in Q-004.
+
+Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
+sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.
