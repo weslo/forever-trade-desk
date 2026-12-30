@@ -11,9 +11,9 @@ use std::hint::black_box;
 use std::path::Path;
 use std::time::Instant;
 
-use forever_trade_desk::storage::{Price, Source, Storage};
+use forever_trade_desk::market::{Kind, Market, MarketReport, Price, Report, Scan, Source};
+use forever_trade_desk::storage::Storage;
 
-const MARKET: &str = "eu-normal-alliance";
 const ITEMS: u32 = 7_700;
 const DAYS: i64 = 90;
 const SCANNED_DAYS: i64 = 30;
@@ -23,6 +23,7 @@ const DAY: i64 = 24 * 60 * 60;
 const START: i64 = 20_000 * DAY;
 
 fn main() {
+    let market = Market::named("eu-normal-alliance").unwrap();
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("storage");
     let _ = fs::remove_dir_all(&folder);
     let size = || {
@@ -31,12 +32,26 @@ fn main() {
     };
 
     let mut storage = Storage::open(&folder).unwrap();
+    let last_scans: Vec<_> = (0..DAYS)
+        .map(|day| Scan {
+            time: START + day * DAY + DAY * 5 / 6,
+            complete: false,
+        })
+        .collect();
     let mut add = |prices: &[Price]| {
-        let prices = prices.to_vec();
-        time(|| storage.add(MARKET, Source::ForeverTrading, prices).unwrap())
+        let prices = MarketReport {
+            prices: prices.to_vec(),
+            scans: last_scans.clone(),
+            ..MarketReport::default()
+        };
+        let report = Report {
+            markets: [(market.clone(), prices)].into(),
+            ..Report::default()
+        };
+        time(|| storage.add(Source::ForeverTrading, report).unwrap())
     };
     let days: Vec<_> = (0..DAYS)
-        .flat_map(|day| snapshot(START + day * DAY + DAY * 5 / 6, true))
+        .flat_map(|day| snapshot(START + day * DAY, Kind::Closing))
         .collect();
     // An addon keeps them by item
     let by_item: Vec<_> = (0..ITEMS as usize)
@@ -53,7 +68,7 @@ fn main() {
     let scans = SCANNED_DAYS * SCANS_A_DAY;
     let first = START + (DAYS - SCANNED_DAYS) * DAY;
     let mut times: Vec<_> = (0..scans)
-        .map(|n| add(&snapshot(first + n * DAY / SCANS_A_DAY, false)))
+        .map(|n| add(&snapshot(first + n * DAY / SCANS_A_DAY, Kind::Seen)))
         .collect();
     let each = (size() - before) / scans as f64 * 1024.0;
     println!("Adding a scan: {:.0} ms, {each:.0} KB", median(&mut times));
@@ -66,8 +81,10 @@ fn main() {
             .map(|_| {
                 time(|| {
                     let storage = Storage::open(&folder).unwrap();
-                    let daily = storage.daily(MARKET, &items, START).unwrap();
-                    assert_eq!(daily.len(), items.len() * DAYS as usize);
+                    let now = storage.now(&market, &items).unwrap();
+                    let daily = storage.daily(&market, &items, START).unwrap();
+                    assert_eq!(now.len(), items.len());
+                    assert!(daily.len() >= items.len() * DAYS as usize);
                 })
             })
             .collect();
@@ -104,14 +121,14 @@ fn median(times: &mut [f64]) -> f64 {
     times[times.len() / 2]
 }
 
-fn snapshot(time: i64, closing: bool) -> Vec<Price> {
+fn snapshot(time: i64, kind: Kind) -> Vec<Price> {
     (0..ITEMS)
         .map(|n| {
             let seed = i64::from(n) * 7_919 + time / 3_600;
             Price {
                 item: item(n),
                 time,
-                closing,
+                kind,
                 price: 100 + seed * 31 % 50_000,
                 quantity: Some((1 + seed * 37 % 3_000) as u32),
             }

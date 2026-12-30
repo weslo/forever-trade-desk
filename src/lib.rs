@@ -2,5 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod forever_trading;
+pub mod items;
+pub mod market;
 pub mod saved_file;
 pub mod storage;
