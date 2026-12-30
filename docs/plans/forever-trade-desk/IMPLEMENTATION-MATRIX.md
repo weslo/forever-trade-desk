@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-010 is done, and IMP-011 is next
+- **Now:** Phase 2. IMP-011 is done, and IMP-012 is next
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -42,7 +42,7 @@ comparison with the design.
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-030 |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
-| IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
+| IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Verified: V-040 to V-043 |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
@@ -88,11 +88,11 @@ Gate: the owner approves the release.
 |---|---|---|---|
 | IMP-025 | Check for a new version | REQ-055 | Planned |
 | IMP-026 | Review against every security and privacy rule | REQ-005 to REQ-013 | Planned |
-| IMP-027 | Changelog, version tag, and a build from a fresh clone. Ask about a ready-made download, with checksums and what code signing costs | REQ-054 | Planned |
+| IMP-027 | Changelog, version tag, and a build from a fresh clone. Ask about a ready-made download, with checksums, `NOTICE` and the licenses, and what code signing costs | REQ-054 | Planned |
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-039 from Phase 2. V-001 to V-025 were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-043 from Phase 2. V-001 to V-025 were on
 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -136,10 +136,14 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-039
 | V-037 | The fuzzer, with the new reader | The trial version from V-023, four copies for 75 seconds, and six planted bugs. Then the first run of the real one on GitHub, for a minute | Pass. No crash in 35.6 million tries here, with 34 MB of memory at most, or in 11.2 million on GitHub. The trial version found every planted bug within 7 seconds |
 | V-038 | Nothing private is saved | A test with marked names in every table that the app must not read. Then a throwaway program that took every text in those tables of a real file, looked for it in the saved data and its copy, and printed only counts | Pass. Of 209 texts with four letters or more, the only ones that turned up are also in an item's name, the server's name or a time |
 | V-039 | The import, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | It found no crash and nothing private. Of its nine findings, five are fixed. The worst two: with two accounts on one market, a day could close with the wrong one's price, and the app guessed which server a `?` market is on. Two are how the addon saves things, and the [data sources](../../data-sources.md) say so now. Two are left: looking for an item that was never seen gets slower with each scan, to 6 ms after 22,000 of them, and if two files have names in different languages, the last one read counts. The new version wasn't reviewed again |
+| V-040 | The fair price, against the addon itself | The addon's own Lua, run outside of the game by throwaway programs that printed only counts. They asked it and the app for every item at each time that a real file has a price from, and then for 300,000 made-up items. Then the addon's code played on from the real file, with 15 made-up scans over 11 days, and the app read each new file. Then it played 12 days from nothing, 226 times, in every time zone, and the app read only some of the files | Pass. In the real file, 37,851 of 38,312 answers are the same, of the made-up items 299,693 of 300,000, after the made-up scans 799,293 of 803,882, and in the 226 runs 257,090 of 295,085. There's a reason for each of the others: one of our own rules (DEC-046 and DEC-048 to DEC-050), or a look that the addon has replaced or dropped and the app still has. Once the app has read all 16 files instead of only the last, 6% of today's fair prices are different, always because it knows more of that day's prices (DEC-050). Of 1.9 million fair prices of past days, 0.3% changed later, as DEC-047 says |
+| V-041 | Speed of the fair price | `cargo bench` for the storage and the import, on the computer from V-018. A throwaway program that made up half a year with five scans a day | What 50 items cost and were worth on each of 90 days takes 29 ms to read, with five scans a day in the last 30. Without fair prices, it was 18. With five scans on all 90 days, it's 83 ms, and 30 ms for the last 30 days. It takes no longer with half a year in the file. An import takes as long as before, and saving a scan 14 ms instead of 10. What 50 items cost now takes 1 ms, and items that were never for sale don't slow it down any more (V-039). One that was last for sale half a year ago adds 10 ms. Not measured on a Mac or a slower computer |
+| V-042 | The fair price's tests | 209 planted bugs, one at a time, over 100 of them new | Pass. The tests notice every one, after the gaps this showed were closed |
+| V-043 | The fair price, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows. From the documents and the addon's code, it wrote its own calculation to compare with | It found no crash, and nothing wrong with the formula. Three mistakes around it are fixed: a day could go by an older price than its closing price, if the player had browsed after the last scan. Within one minute, what an item costs now could be another price than that day's. And reading 50 items got slower with every day, to half a second after a year, if the player had only just begun to follow them. The tests missed 10 of its 58 planted bugs, and they don't any more. Several claims in the documents weren't true, such as when an old day's fair price can change, and they're corrected. The new version wasn't reviewed again. But with the new rules in it, the reviewer's calculation gives what the app does for all of 366,000 values on random days |
 
 ## Next
 
-IMP-011, the fair price. The owner decides on the proposal in Q-004.
+IMP-012: find the game, import on start, and watch the files. The owner decides on the proposal in Q-004.
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.

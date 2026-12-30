@@ -155,7 +155,10 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
   share their scans. They don't say which. After a day from another player, an item can have `days` and no `today`.
 - Each game account has its own file. If someone scans the same market on two, both have prices for the same days.
 - `snaps` and `books` cover only some items: ones the player watches, owns, has opened, or uses in recipes. A setting
-  keeps `snaps` for every item. It has one record for every 10 minutes of the clock at most, and up to 240 for an item.
+  keeps `snaps` for every item. It has up to 240 records for an item, and one for every 10 minutes of the clock at most.
+  A later look in those 10 minutes replaces the one before.
+- When an item isn't one of those any more, its `snaps` get nothing new, and the old ones stay. `days` and `today` go
+  on. In a real file, that's 12 of 218 items.
 - It keeps 90 days, and 45 days of `snaps`, unless the player changes that. The settings go from 30 to 180 days, and
   from 14 to 90 for `snaps`.
 - `version` counts changes to the addon's settings, not to this format.
@@ -164,12 +167,18 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
 **Its fair price** is `An.FairNow` in `Analytics.lua`: a weighted median of the last 4 days, leaving out the most
 recent hour.
 
-- The weight is quantity × how long the price stood × 0.5 for each day of age. If the quantity is unknown, it uses
+- The weight is quantity × how long the price stood × 0.5 for each day of age. If the quantity is unknown or 0, it uses
   the median quantity.
 - A snapshot stands until the next one, for at least 10 minutes and at most 3 hours.
 - A past day's close counts as 12 hours, at noon, and only for time before the first snapshot.
-- An item with no snapshots also uses today's newest price. The addon adds the one before it from memory, which
-  isn't saved, so those items can differ slightly from what the addon shows.
+- An item with no snapshots also uses today's newest price, unless nobody is selling it any more, and the last one from
+  before the newest gap of 30 minutes or more. That one is only in the addon's memory. After a `/reload`, the newest one
+  counts with the most that were listed at once that day.
+- With Auctionator on, days that only Auctionator has count too, at their lowest price.
+- If two prices are equally in the middle, rounding decides between them.
+
+The app's own is `src/fair_price.rs`. DEC-046 to DEC-050 in the
+[requirements](plans/forever-trade-desk/REQUIREMENTS.md#settled-while-building) say what it does differently.
 
 ## Auctionator
 
