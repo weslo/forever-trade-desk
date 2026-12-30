@@ -9,14 +9,15 @@ publish = false
 libfuzzer-sys = "0.4.13"
 
 [[bin]]
-name = "saved_file"
-path = "saved_file.rs"
+name = "readers"
+path = "readers.rs"
 
 [lints.rust]
 unsafe_code = "forbid"
 
 [profile.release]
-debug-assertions = true # a sum that overflows counts as a crash
+debug-assertions = true
+overflow-checks = true # a sum that overflows counts as a crash
 
 # Its own, so the app's `Cargo.lock` holds only what the app needs
 [workspace]

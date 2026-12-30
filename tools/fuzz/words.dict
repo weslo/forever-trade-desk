@@ -2,3 +2,13 @@
 "nil"
 "true"
 "false"
+# ForeverTrading's tables, and the biggest number. A word can't be longer than 64 bytes.
+"[\"snaps\"]={[1]=\"xjgh,2i,28,5,3;xjiu,2n,14,5;\"},"
+"[\"today\"]={[1]=\"1yr,2i,2s,2i,2n,rs,14,xjiu\"},"
+"[\"days\"]={[1]=\"1yp,2s,3c,2i,32,6y,c;1yq,32,32,2i,2i,,;\"},"
+"[\"books\"]={[1]=\"xjiu,8,14,3,full;2n,c,3;2s,s,5;\"},"
+"[\"doubts\"]={[1]=1797964245},"
+"[\"scans\"]={{[\"t\"]=1797959130},{[\"t\"]=1797964245}},"
+"[\"scans\"]={{[\"t\"]=1797940800,[\"history\"]=true}},"
+"[\"meta\"]={[\"lastFull\"]=1797964245},"
+"1y2p0ij32e8e7,"
