@@ -1,0 +1,25 @@
+[package]
+name = "forever-trade-desk"
+version = "0.1.0"
+edition = "2024"
+description = "Shows what World of Warcraft: Forever's auction house is doing"
+repository = "https://github.com/weslo/forever-trade-desk"
+license = "MIT"
+publish = false
+
+[features]
+# Lets egui_mcp read and drive the app, through a port with no password. For development builds only.
+test-port = ["eframe/inspection"]
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+# Panic messages would name the user folder of whoever built it
+trim-paths = "object"
