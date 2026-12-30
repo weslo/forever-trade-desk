@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-29
-- **Now:** Phase 2. IMP-007 is done, and IMP-008 is next
+- **Now:** Phase 2. IMP-008 is done, and IMP-009 is next
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -39,7 +39,7 @@ comparison with the design.
 | ID | Slice | Requirements | Status |
 |---|---|---|---|
 | IMP-007 | Rust project. CI builds, tests and lints it on Windows and macOS, and checks its dependencies. Pick the renderer | REQ-001, REQ-013 | Verified: V-017 to V-021 |
-| IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Planned |
+| IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Planned |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Planned |
 | IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
@@ -91,7 +91,7 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-021 from Phase 2. All of them were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-025 from Phase 2. All of them were on
 2026-12-29. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -117,7 +117,11 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-021
 | V-019 | The test port, and release builds | Port 5719 with each build running. `tools/checks/check-release.sh` on the real builds, on a release with the port made in a throwaway copy, and on eight made-up builds | Pass. Only a development build with the port answers, and only when it's asked to. The check refused the release with the port. The first release build named its builder's user folder 230 times. That's cut out now, and CI checks it |
 | V-020 | What the app depends on | `cargo audit` 0.23.0 and `cargo deny` 0.22.3 | Pass. No known security problems, and only licenses we allow. Three packages are marked as unmaintained, but only Linux builds use them |
 | V-021 | CI on Windows and macOS | The first run on IMP-007's pull request, and its logs | Pass, in 5½ minutes on Windows and 3½ on macOS. The release check ran on both |
+| V-022 | The reader, against Lua | 72 real files, 30 MB in all, read by the reader and by Lua 5.1 in a throwaway program that printed only counts. Then 1.5 million damaged made-up files | Pass. All 173,565 values in the real files are the same. The reader refused most of the damaged files. It read the other 108,471 as Lua does, except where they had something the game never writes, such as a name saved twice |
+| V-023 | The fuzzer | A trial version for Windows, four copies for eight minutes. Then six planted bugs, three times each | Pass. No crash in 739 million tries, with 32 MB of memory at most. It found every planted bug within 5 seconds |
+| V-024 | Speed of the reader | `cargo bench`, and a copy of it with bigger files, on the computer from V-018 | Pass. 20 MB like ForeverTrading's takes 26 ms, and 20 MB of tiny values, the most work a file can be, 74 ms. At the 200 MB limit it's 279 ms and 891 ms. Not measured on a Mac or a slower computer |
+| V-025 | The game's folder | Tests on a made-up one | Pass. Reading changes nothing in it. The game can move a file aside and save a new one while the app has it open |
 
 ## Next
 
-IMP-008, the reader for saved addon files. Before IMP-013, the owner answers Q-007 and Q-009.
+IMP-009, storage with export and delete. Before IMP-013, the owner answers Q-007 and Q-009.
