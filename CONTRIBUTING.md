@@ -18,15 +18,23 @@ How changes get made here. If you want to change something, open an Issue first 
 
 ## Set up
 
-1. Install [gitleaks](https://github.com/gitleaks/gitleaks/releases), which finds secrets before they're
+1. Install what the [README](README.md#build-it) lists for building the app.
+2. Install [gitleaks](https://github.com/gitleaks/gitleaks/releases), which finds secrets before they're
    committed.
-2. In your clone, turn on the check that runs before each commit:
+3. In your clone, turn on the check that runs before each commit:
 
    ```
    git config core.hooksPath .githooks
    ```
 
-There's no app code yet. Its tools get added here along with it.
+4. If you change what the app depends on, install the two checkers too:
+
+   ```
+   cargo install --locked cargo-audit cargo-deny
+   ```
+
+[AGENTS.md](AGENTS.md#commands) lists the commands for building, testing, linting and the rest. On every pull request,
+GitHub builds, tests and lints the app on Windows and macOS.
 
 ## Requirements
 
@@ -104,11 +112,16 @@ If you can't open the artifacts, say in the pull request what has to change in t
 - Write tests with each piece. The file readers, the fair price and the key rules always need them.
 - Generate all test data. Never use a real saved file, a real name or a price from Undermine.
 - Fuzz the reader for saved addon files.
+- To let a tool read and drive the running app, use [egui_mcp](https://github.com/rerun-io/egui_crates). It needs a
+  development build with `--features test-port`, started with `EGUI_INSPECTION=1`. Then anything on the computer
+  can connect to the app through port 5719, with no password. So a release build with the port won't compile, and
+  `tools/check-release.sh` proves that ours doesn't have it.
 
 ## Speed
 
 - The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
-- Keep a benchmark for the saved-file reader, the import and the start of the app.
+- Keep a benchmark for the saved-file reader, the import and the start of the app. `tools/measure.ps1` has the
+  start, and also the idle CPU, memory and size.
 - Measure on a release build, and put the numbers in every pull request that touches them.
 - Load only the columns and days a view needs.
 
@@ -119,8 +132,9 @@ be avoided: the Undermine key goes to Undermine itself with each request, becaus
 and checks it.
 
 Each rule gets a test or a CI check where that's possible. Today, the pre-commit hook and CI look for
-secrets, private files, saved addon files and paths that name a person. The rest come with the code
-they're about, as the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#security-and-privacy) list.
+secrets, private files, saved addon files and paths that name a person. CI also checks the dependencies, and
+that a release build holds no test port and no user folder. The rest come with the code they're about, as the
+[requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#security-and-privacy) list.
 
 **The Undermine key**
 
@@ -164,7 +178,8 @@ they're about, as the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.
 - It's public, so check every diff for secrets, real saved files, account and character names, and local
   paths before you push.
 - Pin GitHub Actions to commit hashes, and give workflows the least access that works.
-- Commit the lockfile, and run `cargo audit` and `cargo deny` in CI.
+- Commit the lockfile, and run `cargo audit` and `cargo deny` in CI. `deny.toml` says which licenses and sources
+  are allowed.
 
 ## Other people's work
 

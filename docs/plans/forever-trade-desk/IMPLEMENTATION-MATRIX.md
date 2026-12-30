@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-29
-- **Now:** Phase 1 is done. Phase 2 is next
+- **Now:** Phase 2. IMP-007 is done, and IMP-008 is next
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -38,7 +38,7 @@ comparison with the design.
 
 | ID | Slice | Requirements | Status |
 |---|---|---|---|
-| IMP-007 | Rust project. CI builds, tests and lints it on Windows and macOS, and checks its dependencies. Pick the renderer | REQ-001, REQ-013 | Planned |
+| IMP-007 | Rust project. CI builds, tests and lints it on Windows and macOS, and checks its dependencies. Pick the renderer | REQ-001, REQ-013 | Verified: V-017 to V-021 |
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Planned |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Planned |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Planned |
@@ -91,8 +91,8 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, and V-012 to V-016 from Phase 1. All of them were on 2026-12-29. Facts and format
-details are in [data sources](../../data-sources.md).
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-021 from Phase 2. All of them were on
+2026-12-29. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
 |---|---|---|---|
@@ -105,15 +105,19 @@ details are in [data sources](../../data-sources.md).
 | V-007 | Goonberg Terminal's saved format | Its source at `28dd45a` | Partly. No real file |
 | V-008 | The check for private files and paths | 34 cases in throwaway repos, with planted files, paths and history | Pass, after fixing five cases the first version missed |
 | V-009 | The secret scan, the commit hook and the CI workflow | gitleaks 8.30.1 over every commit, the hook in a throwaway clone with fake keys planted, and the workflow's first run on `main` | Pass. No secrets found. The hook stopped all five planted cases and let two ordinary files through |
-| V-010 | What `egui_mcp` can do | Its docs: it reads the widgets, clicks, types, resizes and takes screenshots | Not tried yet. Phase 2 will |
+| V-010 | What `egui_mcp` can do | Its docs: it reads the widgets, clicks, types, resizes and takes screenshots. In Phase 2, version 0.4.0 with the app | Pass. It read the window, resized it and took a picture. There's nothing to click or type into yet |
 | V-011 | GitHub's settings for the repo and for `main` | Read back from GitHub after setting them | Pass. Nobody can bypass the rules for `main`, the owner included. A direct push wasn't tried |
 | V-012 | The design works, and the canvas and the system agree | 31 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 16 boards | Pass, with no errors. Nothing has been drawn in egui yet, and no screen reader was used |
 | V-013 | The whole design, by two separate reviewers | Impeccable 4.13.22. One judged the design and the words, and one scanned and measured | 131 findings: 127 changed, 3 kept on purpose, and 1 left for later (DEC-026). The new version wasn't reviewed again |
 | V-014 | Blue and coral for colour-blind readers | A script that simulates red-, green- and blue-blindness, on the panel colour | Pass. The smallest gap is 19.9, and 8 is enough. The script would also like darker colours for charts, but these two are the plan's |
 | V-015 | Contrast | Worked out for every text colour on every background | Pass: 5.9 to 1 or better. Chart lines are 3.5 to 1. The faint edge of a button is 2.4 to 1, as in the plan |
 | V-016 | The saved design | Checksums of all 59 files against the live versions, and a look at every picture | Pass. The files are the same, and nothing private is in them |
+| V-017 | The window | Opened on Windows 11 and pictured. A test that it stays still, which fails when the window is made to redraw | Pass: the app's name, 1280 × 900 and the design's background. It has no text, fonts or icon yet. Nobody has opened it on a Mac |
+| V-018 | `glow` against `wgpu` | Release builds of the same window on one fast Windows 11 computer with an NVIDIA card, while the game ran. Ten starts of each, in turn, on a desktop that isn't shown, then 15 seconds idle. Copies of the app logged every frame | `glow`: opens in 248 ms, uses 34 MB, and is 4.9 MB. `wgpu` with only DirectX 12: 395 ms, 56 MB, 8.7 MB. `wgpu` as it comes: 553 ms, 101 MB, 10.4 MB. All were at about 0% while idle, and neither renderer drew a frame. Not measured on a Mac or a slower computer |
+| V-019 | The test port, and release builds | Port 5719 with each build running. `tools/check-release.sh` on the real builds, on a release with the port made in a throwaway copy, and on eight made-up builds | Pass. Only a development build with the port answers, and only when it's asked to. The check refused the release with the port. The first release build named its builder's user folder 230 times. That's cut out now, and CI checks it |
+| V-020 | What the app depends on | `cargo audit` 0.23.0 and `cargo deny` 0.22.3 | Pass. No known security problems, and only licenses we allow. Three packages are marked as unmaintained, but only Linux builds use them |
+| V-021 | CI on Windows and macOS | The first run on IMP-007's pull request, and its logs | Pass, in 5½ minutes on Windows and 3½ on macOS. The release check ran on both |
 
 ## Next
 
-Phase 2 starts with IMP-007, the Rust project. On Windows it needs Rust and Microsoft's C++ build tools, and the owner
-approves installing them first.
+IMP-008, the reader for saved addon files. Before IMP-013, the owner answers Q-007 and Q-009.
