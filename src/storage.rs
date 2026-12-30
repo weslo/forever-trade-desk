@@ -338,8 +338,9 @@ impl Storage {
                 let key = (market.name(), source as u8, item);
                 let without_levels: Option<i64> =
                     without_levels.query_row(key, |row| row.get(0))?;
-                // A price from the time of a scan is one that it found. But if a look at just this item found nobody
-                // selling it in the same minute, someone had bought the last one.
+                // A price from the time of a scan is one that it found, or a closing price, which can be from after it.
+                // But if a look at just this item found nobody selling it in the same minute, someone had bought the
+                // last one.
                 let gone = complete
                     .filter(|time| *time > price.time)
                     .max(without_levels.filter(|time| *time >= price.time));
@@ -1095,6 +1096,23 @@ mod tests {
             // Nothing in that one is better than what's saved
             assert_eq!(storage.add(source, file(2).1).unwrap(), 0);
         }
+    }
+
+    #[test]
+    fn a_closing_price_can_be_from_after_the_last_scan() {
+        let folder = Folder::new("after");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        storage.midnight = 0;
+        let last = MIDNIGHT + 20 * HOUR;
+        let mut state = |new| {
+            storage.add(Source::ForeverTrading, new).unwrap();
+            storage.now(&here(), &[2589]).unwrap()[0].state
+        };
+        // From another player, for example. The addon's own scan didn't find it, but that may have been too early.
+        let price = closing(price(2589, MIDNIGHT, 100, 1), [last]);
+        assert_eq!(state(price), State::Listed);
+        assert_eq!(state(scan(last, true)), State::Listed);
+        assert_eq!(state(scan(last + MINUTE, true)), State::Gone);
     }
 
     #[test]
