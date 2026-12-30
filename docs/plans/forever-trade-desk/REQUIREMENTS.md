@@ -2,7 +2,8 @@
 
 - **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
 - **Updated:** 2026-12-29
-- **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan).
+- **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan) and
+  [what the design settled](#settled-by-the-design).
 - **Goal:** one fast, private window that shows what WoW: Forever's auction house is doing and, if wanted, what
   to buy and sell.
 - **Not in scope:** accounts, servers, syncing, telemetry, ads, crafting profit, sniping, other versions of WoW,
@@ -46,8 +47,8 @@ know they hold.
 | REQ-015 | It imports every supported addon file, for every account, and skips files that haven't changed | A second start with the same files reads none of them again | 2, 4 |
 | REQ-016 | After `/reload`, logout or exit, new prices appear with no clicks | It works while the file is missing or half written, and in the real game | 2 |
 | REQ-017 | It opens with the last saved data, then refreshes, and says quietly what was updated and when | Nothing blocks the screen during an import or a request | 2, 3 |
-| REQ-018 | With a key, it refreshes current prices at most once an hour, and fills in missing days for the items it follows or opens, at most once a day each | Shown by a test that counts requests | 3 |
-| REQ-019 | It counts Undermine points and slows down before the limit. Offline or refused, it carries on with saved data | Tests cover a full budget, no network and a refusal | 3 |
+| REQ-018 | With a key, it refreshes current prices at most once an hour, and fills in missing days for the items it follows or opens, at most once a day each. Opening an item also gets its price levels, if no addon has them, at most once an hour each | Shown by a test that counts requests | 3 |
+| REQ-019 | It counts Undermine points and slows down before the limit. Offline or refused, it carries on with saved data. When it can't reach Undermine, it [tries again by itself](mockup/design-system/README.md#when-something-goes-wrong) | Tests cover a full budget, no network and a refusal | 3 |
 
 ## Prices from several sources
 
@@ -69,20 +70,20 @@ know they hold.
 |---|---|---|---|
 | REQ-029 | One window. The first screen answers, in order: what's the market doing, what stands out, and what do I hold | It matches the approved design | 2, 5 |
 | REQ-030 | **Market:** one sentence from a template, a chart of key commodities against their 30-day normal, and 7, 30 and 90 day views | With less history than the view, it shows the days there are and says when they start | 2 |
-| REQ-031 | **Key commodities:** a compact, sortable table with a small chart, price, fair price, change and quantity listed. The watchlist comes first | It matches the approved design | 2, 5 |
+| REQ-031 | **Key commodities:** a compact, sortable table with a small chart, price, fair price, change and quantity listed. The watchlist comes first | It matches the approved design | 2 |
 | REQ-032 | The default is the 24 busiest items: median price × median quantity, listed on most days we have, with at least 30 units listed. Until there are 7 days of prices, they come from the built-in list | Tested with 1, 7 and 30 days | 2 |
-| REQ-033 | Any item can be pinned, hidden, or added by name or ID | The choice survives a restart | 2 |
+| REQ-033 | Any item can be added to the watchlist with its star, hidden, or found by name or ID | The choice survives a restart | 2 |
 | REQ-034 | **Item view:** the full chart, sources, quantity, and price levels when there are any | It matches the approved design | 2 |
 | REQ-035 | Every number shows its source and age on hover | Checked across every screen | 2 |
 | REQ-036 | Every empty, loading, offline, no-key and error state says in plain words what to do next | Each one can be opened in a test | 2, 3 |
 | REQ-037 | It's honest about "normal". Cheaper than normal after a fall isn't a reason to buy, far above normal gets a warning, and it says so when nothing is worth buying | Tested with a falling, a spiking and a flat market | 2, 5 |
-| REQ-038 | **Settings:** watchlist, limits, data sources, key and privacy | It matches the approved design | 2, 3, 5 |
+| REQ-038 | **Settings:** watchlist, hidden items, data sources, key and limits. Privacy has its own page | It matches the approved design | 2, 3, 5 |
 
 ## Watchlist and trades
 
 | ID | Requirement | Done when | Phase |
 |---|---|---|---|
-| REQ-039 | A watchlist, with limits the user sets | It survives a restart | 5 |
+| REQ-039 | A watchlist, and limits the user sets for trade ideas | Both survive a restart | 2, 5 |
 | REQ-040 | **Trades** is off until it's turned on. It gives buy and sell ideas with their reasons, and logs purchases and sales with the real profit after the auction house's cut: 5%, or 15% at Blackwater | Profit is tested for both cuts | 5 |
 | REQ-041 | Ideas use one fixed formula, tested first over Undermine's past prices | The owner has seen how often each rating would have made money. What doesn't hold up is changed or dropped | 5 |
 
@@ -95,6 +96,8 @@ know they hold.
 | REQ-044 | Short, plain sentences in sentence case. No hype, no exclamation marks, no scores for their own sake | The owner approves the words with the design | 1, 2 |
 | REQ-045 | Inter for the frame, Alegreya Sans for panels and data, digits that line up in columns, and the app's own simple mark | Fonts ship with their licenses | 1, 2 |
 | REQ-046 | The owner approves the design before any interface code is written | The approved version is in `mockup/` | 1 |
+| REQ-056 | The design canvas and the design system [stay true](../../../CONTRIBUTING.md#design) as the app changes. Whoever makes the change updates them | Each pull request that changes the screen says which version of the design it matches | 1 to 6 |
+| REQ-057 | Everything works without a mouse, with [the keys in the design](mockup/design-system/README.md#pointer-and-keyboard), and every control has a name for screen readers | A test reaches and uses every control from the keyboard, and finds none without a name | 2 to 5 |
 
 ## Speed
 
@@ -116,7 +119,7 @@ has 90 days of history before February 2027, so that test uses generated data.
 |---|---|---|---|
 | REQ-053 | After the first commit, every change lands through a pull request the owner has approved, merged without squashing | GitHub refuses a direct push to `main`, and offers only merge commits | 0 |
 | REQ-054 | A first release that anyone can build from the README alone, with a changelog and a version tag | A fresh clone builds on a clean machine | 6 |
-| REQ-055 | The user can turn on a check for new versions | It's off by default, contacts only GitHub, and downloads nothing | 6 |
+| REQ-055 | The user can turn on a check for new versions | It's off by default, asks only GitHub, once a day, and downloads nothing | 6 |
 
 ## Decisions
 
@@ -151,7 +154,25 @@ Found in Phase 0, and approved together with this document.
 | DEC-018 | The update check is a separate module, built in Phase 6 | Undermine's module allows one address only, and no phase included the check |
 | DEC-019 | Use `egui_mcp` to test the app, in development builds only | It can read and drive the running app, but it opens a port with no password |
 
+### Settled by the design
+
+From Phase 1. The [design](mockup/README.md) shows most of these on screen.
+
+| ID | Decision | Why |
+|---|---|---|
+| DEC-020 | Ship both fonts as copies with lined-up digits already switched on, each with its license. Phase 2 makes them | Answers Q-005. Both fonts have those digits, but they're switched off at first, and egui can't switch them on |
+| DEC-021 | Blue and coral mean below and above only with a sign, a word or a label. Within 5%, a price is grey. Links are blue only inside a sentence, and always underlined. Apart from prices, coral is for the app's mark, and for one main button at most on a screen with no prices | Answers Q-006 |
+| DEC-022 | Settings says that copying a key leaves it on the clipboard. Once a key is saved, the app offers to clear it from there, and from Windows' clipboard history. Phase 3 checks how much Windows lets an app clear | Answers Q-008. The user has to copy the key to paste it, so the app can't prevent this |
+| DEC-023 | The star is the watchlist, and there's no separate pin. So the watchlist comes in Phase 2, and only the limits wait for Phase 5. Hiding an item takes it off the watchlist | The plan had pinned items in Phase 2 and a watchlist in Phase 5, and both kept an item at the top |
+| DEC-024 | Normal is the median of an item's daily prices over the last 30 days, or over the days there are. It's the same in every view. The first sentence gives the median of how far all 24 items are from normal. On screen, a median is "the middle" | The plan used "normal" without saying how it's worked out |
+| DEC-025 | Price levels can come from Undermine, when no addon has them | The plan had them from addons only. This costs 1 point for each item opened |
+| DEC-026 | An exported copy holds the lists, the settings and the addon prices. It leaves out the key and Undermine's prices. The app can't read a copy back in yet | The key is a secret, and a copy could keep Undermine's prices for over 30 days. Reading one back in is a new feature, left for later |
+| DEC-027 | After **Delete everything**, the app reads nothing until the user picks **Start fresh** or opens it again | Otherwise the addon's prices would be back at once |
+| DEC-028 | If the saved data won't open, the user can start with a new file. The old one is set aside, never deleted | It may be the only copy |
+
 ## Open questions
+
+Answered so far: Q-005 by DEC-020, Q-006 by DEC-021, and Q-008 by DEC-022.
 
 | ID | Question | Affects | Plan until it's answered |
 |---|---|---|---|
@@ -159,10 +180,8 @@ Found in Phase 0, and approved together with this document.
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
 | Q-003 | Which renderer? `wgpu` is egui's default, and `glow` makes a smaller program | REQ-047 to REQ-052 | Measure both at the start of Phase 2 |
 | Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measure the growth in Phase 2, then propose a limit |
-| Q-005 | How do digits line up? egui can't turn on a font's tabular figures yet | REQ-045 | Phase 1 looks for font files that have them on already |
-| Q-006 | Blue is for links and for below fair. Coral is the accent and above fair. Is that clear enough? | REQ-043 | Settle it in the Phase 1 design |
-| Q-007 | Should the watchlist start from ForeverTrading's? | REQ-039 | Proposed: yes, item IDs only. Decide in Phase 5 |
-| Q-008 | To paste the key, the user has to copy it first. Windows can keep a history of what's copied, and can sync it to other devices. What should the app do? | REQ-005, REQ-006 | Proposed: warn about it next to the box, and offer to clear the clipboard after pasting. Decide in Phase 3 |
+| Q-007 | Should the watchlist start from ForeverTrading's? | REQ-039 | Proposed: yes, item IDs only. Decide in Phase 2, because the watchlist now comes then |
+| Q-009 | Which exact rules pick the first sentence, what stands out, the warnings on an item, and when prices count as old? The design shows examples, not the rules | REQ-029, REQ-030, REQ-036, REQ-037 | Write them down with their numbers, and get the owner's OK, before IMP-013 is built |
 
 ## Starting point for trade ideas
 

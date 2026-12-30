@@ -7,6 +7,7 @@ How changes get made here. If you want to change something, open an Issue first 
 - [Issues and branches](#issues-and-branches)
 - [Commits](#commits)
 - [Pull requests](#pull-requests)
+- [Design](#design)
 - [Code](#code)
 - [Tests](#tests)
 - [Speed](#speed)
@@ -56,9 +57,37 @@ There's no app code yet. Its tools get added here along with it.
 - Keep each one small enough to review in one sitting, and have it close its Issue.
 - Say what changed, why, and how you tested it. Say what you didn't test, too.
 - Add a screenshot for anything visible, and speed numbers when the change could affect them.
+- If it changes what's on screen, [update the design](#design) too, and say which version the app now matches.
 - Update the [guidance files](#guidance-files) in the same pull request when they need it.
 - Then stop and wait. The owner reviews every pull request, and nothing is merged without their OK.
 - Merge with a merge commit. Don't squash or rebase, so the commit history survives.
+
+## Design
+
+The design says how the app looks, what it does on screen and what it says. It's in two private claude.ai artifacts,
+which only the owner's account can open:
+
+- The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt) has every screen and state.
+- The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB) has the colours, type, parts and words
+  they share.
+
+The repo has [an exact copy of the approved version](docs/plans/forever-trade-desk/mockup/README.md), with a picture of
+each board.
+
+Whoever changes the app keeps both true, as part of the same piece of work. That goes for a change that comes from a
+review, from a requirement, or from something egui can't draw.
+
+1. Read the live versions first. The owner can edit them, and their edits stay.
+2. Draw a new screen or a different layout on the canvas, and get the owner's OK, before writing code for it.
+   Smaller changes can go to review with the code.
+3. Change a colour, a size, a shared part or a wording rule in the design system first, then on every board that
+   uses it.
+4. Look at every board you changed, and check that the canvas and the system still agree.
+5. Once the owner approves, save both in the repo again. Take new pictures of the boards that changed, put both
+   versions in the README there, and check that the files match the live ones. That copy is public, so every price,
+   folder and market in it is made up.
+
+If you can't open the artifacts, say in the pull request what has to change in them. Don't leave it out.
 
 ## Code
 

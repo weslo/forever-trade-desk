@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hover details and menus</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8fb8ff}a:hover{color:#b8d2ff}
+.b:hover{background:#353b45 !important}.bm:hover{background:#ffa189 !important}.br:hover{background:#43231f !important}
+:focus-visible{outline:2px solid #f2f4f6;outline-offset:2px}
+.v:focus-visible,.h:focus-visible,.s:focus-visible,.row:focus-visible,.t:focus-visible,.n:focus-visible{outline-offset:-2px}
+.v:not([aria-pressed=true]):hover{color:#f2f4f6 !important}
+::placeholder{color:#a3acb6;opacity:1}::selection{background:#4b525d;color:#f2f4f6}
+button,input,select{font-variant-numeric:inherit}
+input[type=checkbox]{appearance:none;box-sizing:border-box;background:#15191f;border:1px solid #636b77;border-radius:4px;cursor:pointer}
+input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.2 8.4l3.2 3.2 6.4-7' fill='none' stroke='%230d1014' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+*{scrollbar-width:none}
+</style>
+</helmet>
+<div data-window="" style="width: 1296px; height: 938px; box-sizing: border-box; overflow: hidden; padding: 26px 28px; background: #15181c; color: #e6e9ed; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; font-variant-numeric: lining-nums tabular-nums">
+<h1 style="margin: 0; font-family: Inter, system-ui, sans-serif; font-size: 22px; line-height: 28px; font-weight: 600; color: #f2f4f6">Hover details and menus</h1>
+<p style="margin: 3px 0 20px; font-size: 16px; line-height: 22px; color: #c9ced6">Every number says what it means, where it’s from and how old it is. They open under what they explain, or above it, and never cover it. Try them on the dashboard and the item page.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 18px 13px">
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">Price</span> <span style="font-weight: 700; word-spacing: 2px; color: #f2c94c">5g 62s</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2c94c">5g 62s</div>
+<div>The cheapest real offer. It skips a few very cheap lots, and can include other players’ scans.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, scanned at 13:56 today, 12 minutes ago</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">Fair price</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6">7g 05s</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">Fair price 7g 05s</div>
+<div>The middle price over the last 4 days. Newer prices and bigger amounts count for more.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, 26 to 29 December</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">Compared to fair</span> <span style="font-weight: 700; word-spacing: 2px; color: #8fb8ff">−20%</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #8fb8ff">20% below fair</div>
+<div><span style="word-spacing: 2px; white-space: nowrap">5g 62s</span> now, and a fair price of <span style="word-spacing: 2px; white-space: nowrap">7g 05s</span>.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, scanned at 13:56 today, 12 minutes ago</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">30-day change</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6">−27%</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">−27% since 30 November</div>
+<div><span style="word-spacing: 2px; white-space: nowrap">2g 09s</span> then, <span style="word-spacing: 2px; white-space: nowrap">1g 53s</span> now.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">Then: Undermine. Now: ForeverTrading</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">The first line</span> <span style="font-weight: 400; word-spacing: 2px; color: #8fb8ff">7% below normal</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #8fb8ff">7% below normal</div>
+<div>Half of the 24 key commodities are further down than this, and half aren’t. A week ago it was 2% below normal.<br>Normal is an item’s middle price over the last 30 days.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading and Undermine, 30 November to today</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">A day on the market chart</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6"></span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">22 December</div>
+<div>Dreamfoil: 5% below normal, at <span style="word-spacing: 2px; white-space: nowrap">1g 98s</span><br>Middle of all 24: 2% below normal</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">A past day, Dreamfoil</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6"></span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2c94c">2g 18s on 9 December</div>
+<div>4,437 listed. The fair price that day was <span style="word-spacing: 2px; white-space: nowrap">2g 09s</span>.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">Undermine, when the most were listed that day</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">A price level</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6">1g 60s</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">1g 60s</div>
+<div>410 listed at this price. Buying all 1,391 up to here would cost about 2,180g.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, scanned at 13:56 today, 12 minutes ago</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">Listed</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6">31,408</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">31,408 listed</div>
+<div>Usually about 11,000.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, scanned at 13:56 today, 12 minutes ago</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">Price</span> <span style="font-weight: 700; word-spacing: 2px; color: #a3acb6">None listed</span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">None listed now</div>
+<div>The last price was <span style="word-spacing: 2px; white-space: nowrap">28g 10s</span>, 2 days ago.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, 27 December at 21:15</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">A row, with the keyboard</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6"></span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">Dreamfoil</div>
+<div><span style="word-spacing: 2px; white-space: nowrap">1g 53s</span> now, 7% below its fair price of <span style="word-spacing: 2px; white-space: nowrap">1g 65s</span>.<br>−27% since 30 November. 2,905 listed, usually about 3,600.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">ForeverTrading, scanned at 13:56 today, 12 minutes ago</div>
+</div></div>
+<div style="width: 300px"><div style="height: 28px; font-size: 16px; color: #c9ced6"><span style="color: #a3acb6">The search box</span> <span style="font-weight: 400; word-spacing: 2px; color: #c9ced6"></span></div>
+<div style="box-sizing: border-box; padding: 9px 13px 11px; background: #080a12; border: 2px solid #565c68; border-radius: 6px; font-size: 15px; line-height: 20px; color: #c9ced6">
+<div style="font-size: 17px; line-height: 23px; font-weight: 700; word-spacing: 1.5px; color: #f2f4f6">Find an item</div>
+<div>By name or ID. Or press Ctrl+F.</div>
+<div style="margin-top: 5px; font-size: 14px; line-height: 19px; color: #a3acb6">Every shortcut shows like this, on its own control</div>
+</div></div>
+</div>
+<div style="display: flex; gap: 44px; margin-top: 30px">
+<div><div style="margin: 0 0 6px; font-size: 15px; line-height: 20px; color: #a3acb6">Search</div><div style="position: relative; width: 380px; margin-bottom: 6px"><span style="position: absolute; left: 10px; top: 8px; display: flex"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><circle cx="7" cy="7" r="4.2" fill="none" stroke="#a3acb6" stroke-width="1.5"></circle><path d="M10.2 10.2l3.3 3.3" fill="none" stroke="#a3acb6" stroke-width="1.5" stroke-linecap="round"></path></svg></span><input type="text" aria-label="Find an item by name or ID" value="arcan" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 10px 0 32px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; outline: 2px solid #f2f4f6; outline-offset: 2px; color: #e6e9ed; font-family: Inter, system-ui, sans-serif; font-size: 13px"></div>
+<div style="width: 380px; box-sizing: border-box; padding: 4px 0; background: #080a12; border: 2px solid #565c68; border-radius: 6px"><div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; background: #2a2f37"><span style="font-weight: 500; color: #f2f4f6">Arcanite Bar</span><span style="font-size: 14px; color: #a3acb6">12360</span><span style="flex: 1"></span><span style="font-weight: 700; word-spacing: 2px; color: #f2c94c">35g 00s</span><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style="margin-left: 4px"><path d="M8 1.9l1.85 3.95 4.25.55-3.13 2.95.8 4.25L8 11.5l-3.77 2.1.8-4.25L1.9 6.4l4.25-.55z" fill="#f2c94c" stroke="#f2c94c" stroke-width="1.4" stroke-linejoin="round"></path></svg></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px"><span style="font-weight: 500; color: #f2f4f6">Arcane Crystal</span><span style="font-size: 14px; color: #a3acb6">12363</span><span style="flex: 1"></span><span style="font-weight: 700; word-spacing: 2px; color: #f2c94c">30g 80s</span><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style="margin-left: 4px"><path d="M8 1.9l1.85 3.95 4.25.55-3.13 2.95.8 4.25L8 11.5l-3.77 2.1.8-4.25L1.9 6.4l4.25-.55z" fill="none" stroke="#636b77" stroke-width="1.4" stroke-linejoin="round"></path></svg></div>
+<div style="padding: 7px 12px 5px; font-size: 14px; line-height: 19px; color: #a3acb6; border-top: 1px solid #2c3139">Enter opens it. The star adds it to your watchlist.</div></div></div>
+<div><div style="margin: 0 0 6px; font-size: 15px; line-height: 20px; color: #a3acb6">The market button</div><div style="width: 420px; box-sizing: border-box; padding: 4px 0; background: #080a12; border: 2px solid #565c68; border-radius: 6px"><div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px"><span style="width: 16px; display: flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M3.2 8.4l3.2 3.2 6.4-7" fill="none" stroke="#f2c94c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span style="font-weight: 700; color: #f2c94c">EU Normal, Alliance</span><span style="flex: 1"></span><span style="font-size: 14px; color: #a3acb6">ForeverTrading and Undermine</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px"><span style="width: 16px; display: flex"></span><span style="font-weight: 500; color: #f2f4f6">EU Normal, Horde</span><span style="flex: 1"></span><span style="font-size: 14px; color: #a3acb6">Undermine</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px"><span style="width: 16px; display: flex"></span><span style="font-weight: 500; color: #f2f4f6">EU Normal, Blackwater</span><span style="flex: 1"></span><span style="font-size: 14px; color: #a3acb6">Undermine</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; border-top: 1px solid #2c3139"><span style="width: 16px"></span><span style="color: #f2f4f6">Another market…</span></div></div></div>
+<div><div style="margin: 0 0 6px; font-size: 15px; line-height: 20px; color: #a3acb6">Right-click a row</div><div style="width: 240px; box-sizing: border-box; padding: 4px 0; background: #080a12; border: 2px solid #565c68; border-radius: 6px"><div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; background: #2a2f37">Stop watching</div>
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px">Hide from the dashboard</div>
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px">Copy the name</div></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1296,"height":938}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

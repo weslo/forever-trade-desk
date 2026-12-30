@@ -1,2 +1,7 @@
 # The same line endings everywhere, so the shell scripts also run from a Windows checkout
 * text=auto eol=lf
+
+# Exact copies of the design. GitHub folds them in a pull request, so the pages people read stand out
+docs/plans/forever-trade-desk/mockup/**/*.html linguist-generated
+docs/plans/forever-trade-desk/mockup/**/*.css linguist-generated
+docs/plans/forever-trade-desk/mockup/**/*.json linguist-generated

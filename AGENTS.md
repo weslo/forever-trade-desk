@@ -4,7 +4,7 @@ Forever Trade Desk is a small, fast, private desktop app for World of Warcraft: 
 house prices from addon files and the Undermine Exchange API. It's built with Rust, egui and one local
 SQLite file, for Windows first and macOS second.
 
-**Where it stands:** planning. There's no app code yet. The
+**Where it stands:** the design is approved, and there's no app code yet. The
 [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
 
 ## What matters, in order
@@ -29,12 +29,20 @@ When two of these conflict, the higher one wins.
 
 The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#security-and-privacy-rules).
 
+## Keep the design true
+
+You're responsible for the [design canvas and the design system](CONTRIBUTING.md#design), and nobody has to ask.
+When a change affects how the app looks, what it does on screen or what it says, update them in the same piece of
+work, then the saved copy once the owner approves. The app and its design never disagree on `main`.
+
 ## What to read for what
 
 | For | Read |
 |---|---|
 | What to build, what's decided and what's still open | [Requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md) |
 | Build order, status and evidence | [Implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) |
+| What each screen looks like and says | [The approved design](docs/plans/forever-trade-desk/mockup/README.md), with pictures |
+| How to change the design | [Design](CONTRIBUTING.md#design) |
 | Reading an addon's file, calling Undermine, or matching markets and days | [Data sources](docs/data-sources.md) |
 | Branches, commits, pull requests, code style, tests, speed, security | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | What the app is, in the user's words | [README.md](README.md) |
@@ -44,6 +52,7 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#security-and-privacy-rul
 
 | Path | What it is |
 |---|---|
+| `docs/plans/forever-trade-desk/mockup/` | An exact copy of the approved design: every screen, its picture and the design system |
 | `tools/check-private.sh` | Fails if git holds a private file, a saved addon file or a path that names a person |
 | `.githooks/pre-commit` | Runs that check and a secret scan before each commit |
 | `.github/workflows/checks.yml` | Runs both on every pull request, over every commit |

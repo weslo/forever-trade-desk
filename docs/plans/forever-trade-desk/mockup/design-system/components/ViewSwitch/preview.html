@@ -1,0 +1,9 @@
+<!-- @dsCard group="Controls" height=72 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ViewSwitch</title></head>
+<body>
+<div class="switch" role="group" aria-label="Days shown"><button type="button" aria-pressed="false">7 days</button><button type="button" aria-pressed="true">30 days</button><button type="button" aria-pressed="false">90 days</button></div>
+<script>document.querySelector('.switch').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') for (const b of e.currentTarget.children) b.setAttribute('aria-pressed', b === e.target); });</script>
+</body>
+</html>

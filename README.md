@@ -5,7 +5,8 @@ what things cost, what they usually cost, and what stands out today. It reads th
 addons already save, and it can add history from [Undermine Exchange](https://undermine.exchange).
 Everything stays on your computer.
 
-**Status:** planning. There's nothing to install yet.
+**Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app comes next. There's
+nothing to install yet.
 
 ## What it will do
 
