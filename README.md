@@ -53,6 +53,8 @@ touches the running game.
 ## Privacy
 
 - Nothing is uploaded. There are no accounts, servers, ads or usage tracking.
+- Your prices, lists and settings are in one file on your computer. It's in `%LOCALAPPDATA%\Forever Trade Desk` on
+  Windows, and in `~/Library/Application Support/Forever Trade Desk` on a Mac.
 - If you add an Undermine key, it's kept by Windows Credential Manager or macOS Keychain. It's sent to
   one place: Undermine, with each request, because Undermine issued it and checks it.
 - The app takes prices from your addon files, not people. It skips character, seller and guild names.
