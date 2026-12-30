@@ -3,7 +3,8 @@
 - **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
 - **Updated:** 2026-12-30
 - **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan),
-  [what the design settled](#settled-by-the-design) and [what building it settled](#settled-while-building).
+  [what the design settled](#settled-by-the-design), [what building it settled](#settled-while-building), and the
+  owner's later choice of [signals instead of sentences](#signals-instead-of-sentences).
 - **Goal:** one fast, private window that shows what WoW: Forever's auction house is doing and, if wanted, what
   to buy and sell.
 - **Not in scope:** accounts, servers, syncing, telemetry, ads, crafting profit, sniping, other versions of WoW,
@@ -19,7 +20,7 @@ Related: [build order and evidence](IMPLEMENTATION-MATRIX.md), [data sources](..
 |---|---|---|---|
 | REQ-001 | A native desktop app for every US and EU market Undermine lists. Windows first, and macOS keeps building | CI builds both | 2 |
 | REQ-002 | Fully useful with addon files and no key, and with a key and no addons | Each set-up fills the dashboard from generated data | 2, 3 |
-| REQ-003 | No AI. The same data always gives the same numbers, ratings and sentences | Two runs over one database match exactly | 2, 5 |
+| REQ-003 | No AI. The same data always gives the same numbers and flags | Two runs over one database match exactly | 2, 5 |
 | REQ-004 | It works from the very first scan, and says when it's early | One generated scan fills the dashboard | 2 |
 
 ## Security and privacy
@@ -68,24 +69,51 @@ know they hold.
 
 | ID | Requirement | Done when | Phase |
 |---|---|---|---|
-| REQ-029 | One window. The first screen answers, in order: what's the market doing, what stands out, and what do I hold | It matches the approved design | 2, 5 |
-| REQ-030 | **Market:** one sentence from a template, a chart of key commodities against their 30-day normal, and 7, 30 and 90 day views | With less history than the view, it shows the days there are and says when they start | 2 |
+| REQ-029 | One window. The first screen shows, in order: what the market is doing, which items have a signal, and what I hold | It matches the approved design | 2, 5 |
+| REQ-030 | **Market:** how far the middle of the key commodities is from normal, now and 7 days ago, and how many are below, near and above it. Under that, a chart of them against their 30-day normal, with 7, 30 and 90 day views | With less history than the view, it shows the days there are and says when they start | 2 |
+| REQ-058 | **Signals:** a flag shows when one number passes its threshold. The dashboard lists every item that has a flag, with that number, and an item's page shows how close each number is. The user can change a threshold or turn its flag off | Each flag is tested just before, at and just past its threshold, and with too few days. Changed thresholds survive a restart | 2, 5 |
 | REQ-031 | **Key commodities:** a compact, sortable table with a small chart, price, fair price, change and quantity listed. The watchlist comes first | It matches the approved design | 2 |
 | REQ-032 | The default is the 24 busiest items: median price × median quantity, listed on most days we have, with at least 30 units listed. Until there are 7 days of prices, they come from the built-in list | Tested with 1, 7 and 30 days | 2 |
 | REQ-033 | Any item can be added to the watchlist with its star, hidden, or found by name or ID | The choice survives a restart | 2 |
 | REQ-034 | **Item view:** the full chart, sources, quantity, and price levels when there are any | It matches the approved design | 2 |
-| REQ-035 | Every number shows its source and age on hover | Checked across every screen | 2 |
+| REQ-035 | Every number and flag shows the facts behind it, its source and its age on hover | Checked across every screen | 2 |
 | REQ-036 | Every empty, loading, offline, no-key and error state says in plain words what to do next | Each one can be opened in a test | 2, 3 |
-| REQ-037 | It's honest about "normal". Cheaper than normal after a fall isn't a reason to buy, far above normal gets a warning, and it says so when nothing is worth buying | Tested with a falling, a spiking and a flat market | 2, 5 |
-| REQ-038 | **Settings:** watchlist, hidden items, data sources, key and limits. Privacy has its own page | It matches the approved design | 2, 3, 5 |
+| REQ-037 | It's honest about what it knows. With under 7 days of prices, or a price its addon doubts, an item gets neither Buy nor Sell. While it's Falling, it doesn't get Buy. When nothing has a flag, the list shows what it looks for | Tested with a falling, a spiking and a flat market | 2, 5 |
+| REQ-038 | **Settings:** watchlist, hidden items, thresholds, data sources, key and limits. Privacy has its own page | It matches the approved design | 2, 3, 5 |
+
+### The numbers behind the signals
+
+The design system has
+[the flags, their starting thresholds and their order](mockup/design-system/README.md#numbers-thresholds-and-flags).
+They go by these numbers:
+
+| Number | How it's worked out |
+|---|---|
+| Compared to fair | The current price (REQ-021) against the fair price (REQ-027) |
+| Fair price, 7 days | The fair price now against the one 7 days ago |
+| Listed, compared to usual | How many are listed now against the median of the daily quantities over the last 30 days |
+| Days of prices | How many of the last 30 days have a price, from any source that's turned on |
+| Middle of all 24 | The median of how far each of the 24 is from its normal price (DEC-024), now and 7 days ago. An item within 5% is near normal |
+
+- An item's days are counted back from its own newest price, and the market's from the market's newest. The computer's
+  clock isn't used, so the same data always gives the same flags.
+- "7 days ago" is the end of that day. If it has no prices, it's the closest day that has, at most 3 days away.
+- The fair price and the normal price start on an item's second day of prices.
+- Percentages are rounded to whole numbers, and multiples to one decimal, before they're compared with a threshold.
+- Buy, Sell, Falling, Rising and Many listed need 7 days of prices. If a number can't be worked out, its flags stay off.
+- Buy also stays off when there's no telling whether the item is Falling. If the user turns Falling off, Buy doesn't go
+  by it.
+- The list of signals covers every item in the table, so also a watched one that isn't among the 24. Each counts once,
+  under its first flag. "Doubted" and "1 of 7 days" aren't in the list, because they only say why there's no signal.
+- The market's numbers and its chart are about the 24 alone. On a day without a price, an item counts with its last one.
 
 ## Watchlist and trades
 
 | ID | Requirement | Done when | Phase |
 |---|---|---|---|
-| REQ-039 | A watchlist, and limits the user sets for trade ideas | Both survive a restart | 2, 5 |
-| REQ-040 | **Trades** is off until it's turned on. It gives buy and sell ideas with their reasons, and logs purchases and sales with the real profit after the auction house's cut: 5%, or 15% at Blackwater | Profit is tested for both cuts | 5 |
-| REQ-041 | Ideas use one fixed formula, tested first over Undermine's past prices | The owner has seen how often each rating would have made money. What doesn't hold up is changed or dropped | 5 |
+| REQ-039 | A watchlist, and limits the user sets for trades | Both survive a restart | 2, 5 |
+| REQ-040 | **Trades** is off until it's turned on. For each item with a Buy or Sell flag, it says how many to buy or sell within the user's limits. It logs purchases and sales, with the real profit after the auction house's cut: 5%, or 15% at Blackwater | Profit is tested for both cuts | 5 |
+| REQ-041 | Buy and Sell are tested over Undermine's past prices before the app shows them | The owner has seen how often each would have made money, compared with picking any item. What doesn't hold up is changed or dropped | 5 |
 
 ## Look and language
 
@@ -93,7 +121,7 @@ know they hold.
 |---|---|---|---|
 | REQ-042 | It looks like [`revenge`](https://github.com/weslo/revenge/tree/main/docs/plans/revenge/mockup): quiet, dark and close to the game's own panels, with thin grey borders and small corners. Coral is the one loud colour. No gradients or glow | Compared side by side with the approved design | 1, 2 |
 | REQ-043 | Below fair is blue `#8fb8ff` and above fair is coral `#ff8c6e`, always with a sign or a word. Never red and green for prices | Checked for colour-blind readers in Phase 1 | 1, 2 |
-| REQ-044 | Short, plain sentences in sentence case. No hype, no exclamation marks, no scores for their own sake | The owner approves the words with the design | 1, 2 |
+| REQ-044 | The market is shown in numbers and flags, never explained in sentences. The words that are left are short and plain, in sentence case. No hype, no exclamation marks, no scores for their own sake | The owner approves the words with the design | 1, 2 |
 | REQ-045 | Inter for the frame, Alegreya Sans for panels and data, digits that line up in columns, and the app's own simple mark | Fonts ship with their licenses | 1, 2 |
 | REQ-046 | The owner approves the design before any interface code is written | The approved version is in `mockup/` | 1 |
 | REQ-056 | The design canvas and the design system [stay true](../../../CONTRIBUTING.md#design) as the app changes. Whoever makes the change updates them | Each pull request that changes the screen says which version of the design it matches | 1 to 6 |
@@ -165,10 +193,10 @@ From Phase 1. The [design](mockup/README.md) shows most of these on screen.
 | ID | Decision | Why |
 |---|---|---|
 | DEC-020 | Ship both fonts as copies with lined-up digits already switched on, each with its license. Phase 2 makes them | Answers Q-005. Both fonts have those digits, but they're switched off at first, and egui can't switch them on |
-| DEC-021 | Blue and coral mean below and above only with a sign, a word or a label. Within 5%, a price is grey. Links are blue only inside a sentence, and always underlined. Apart from prices, coral is for the app's mark, and for one main button at most on a screen with no prices | Answers Q-006 |
+| DEC-021 | Blue and coral mean below and above only with a sign, a word or a label. Within 5%, a price is grey. Links are blue only inside a sentence or alone at the end of a panel, and always underlined. Apart from prices, coral is for the app's mark, and for one main button at most on a screen with no prices | Answers Q-006 |
 | DEC-022 | Settings says that copying a key leaves it on the clipboard. Once a key is saved, the app offers to clear it from there, and from Windows' clipboard history. Phase 3 checks how much Windows lets an app clear | Answers Q-008. The user has to copy the key to paste it, so the app can't prevent this |
 | DEC-023 | The star is the watchlist, and there's no separate pin. So the watchlist comes in Phase 2, and only the limits wait for Phase 5. Hiding an item takes it off the watchlist | The plan had pinned items in Phase 2 and a watchlist in Phase 5, and both kept an item at the top |
-| DEC-024 | Normal is the median of an item's daily prices over the last 30 days, or over the days there are. It's the same in every view. The first sentence gives the median of how far all 24 items are from normal. On screen, a median is "the middle" | The plan used "normal" without saying how it's worked out |
+| DEC-024 | Normal is the median of an item's daily prices over the last 30 days, or over the days there are. It's the same in every view. The dashboard's first number is the median of how far all 24 items are from normal. On screen, a median is "the middle" | The plan used "normal" without saying how it's worked out |
 | DEC-025 | Price levels can come from Undermine, when no addon has them | The plan had them from addons only. This costs 1 point for each item opened |
 | DEC-026 | An exported copy holds the lists, the settings and the addon prices. It leaves out the key and Undermine's prices. The app can't read a copy back in yet | The key is a secret, and a copy could keep Undermine's prices for over 30 days. Reading one back in is a new feature, left for later |
 | DEC-027 | After **Delete everything**, the app reads nothing until the user picks **Start fresh** or opens it again | Otherwise the addon's prices would be back at once |
@@ -189,22 +217,35 @@ From Phase 2.
 | DEC-035 | Prices are kept together by scan, not by item | For REQ-047 and REQ-051. Saving a scan takes 10 ms and writes 0.2 MB, instead of 280 ms and 60 MB. Reading 50 items takes 30 ms instead of 10, but the window is still opening then |
 | DEC-036 | If a source has two prices for an item at the same time, the one with more listed stays, or else the higher one | For REQ-020. The result can't depend on which came first, and the one with more listed saw more of the market |
 
+### Signals instead of sentences
+
+The owner's change to the approved design, from 2026-12-30.
+
+| ID | Decision | Why |
+|---|---|---|
+| DEC-037 | The app shows the market as numbers, thresholds and flags, and never explains it in sentences. Words are for labels, steps, notices, settings and Privacy | Facts and clear signals are more use than an explanation. The first design had a summary, reasons and warnings in sentences |
+| DEC-038 | The thresholds start at 20%, and at 3 times the usual number for Many listed. [Fixed rules](#the-numbers-behind-the-signals) work out the numbers they're compared with | Answers Q-009, together with DEC-040. They're a starting point that's easy to remember, and the user can change them |
+| DEC-039 | Buy and Sell come in Phase 5, once REQ-041's test has set their thresholds. Until then, the app leaves out both flags, their lines in Settings, and everything else that marks where they start | The design shows them, but nothing has shown yet that they make money. The other flags only state facts |
+| DEC-040 | The notice about old prices shows once the market's newest price is 48 hours old | Answers the rest of Q-009. Skipping a day of play is normal, and the hover details always say how old a price is |
+| DEC-041 | If the watchlist is empty when the app first reads ForeverTrading, it starts as a copy of the addon's, by item ID. After that, each keeps its own | Answers Q-007. The player has already picked those items, so the app saves them the clicks |
+
 ## Open questions
 
-Answered so far: Q-003 by DEC-029, Q-005 by DEC-020, Q-006 by DEC-021, and Q-008 by DEC-022.
+Answered so far: Q-003 by DEC-029, Q-005 by DEC-020, Q-006 by DEC-021, Q-007 by DEC-041, Q-008 by DEC-022, and
+Q-009 by DEC-038 and DEC-040.
 
 | ID | Question | Affects | Plan until it's answered |
 |---|---|---|---|
 | Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands |
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
 | Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measured: a scan adds about 0.15 MB, and so does a finished day (V-028). With five scans a day, keeping everything is about 320 MB a year for one source. Proposed: every price for 30 days, then only the last one of each day, which is about 50 MB. Daily values stay the same. REQ-020 and the Privacy page's "Until you delete it" would change with it. Until the owner decides, nothing is deleted |
-| Q-007 | Should the watchlist start from ForeverTrading's? | REQ-039 | Proposed: yes, item IDs only. Decide in Phase 2, because the watchlist now comes then |
-| Q-009 | Which exact rules pick the first sentence, what stands out, the warnings on an item, and when prices count as old? The design shows examples, not the rules | REQ-029, REQ-030, REQ-036, REQ-037 | Write them down with their numbers, and get the owner's OK, before IMP-013 is built |
+| Q-010 | Does Trades still need a lower limit for items with under a week of prices? They never get a Buy flag now, so nothing would use it | REQ-039 | Proposed: leave it out, in the design too. Decide before Phase 5 |
 
-## Starting point for trade ideas
+## Starting point for testing Buy and Sell
 
-Untested guesses from a prototype, for REQ-041 to test. A buy idea appears when the price is at least 20% under
-fair. Confidence starts at 1 and is multiplied by each of these that applies:
+REQ-041's test starts from the thresholds in DEC-038. It can also try these untested guesses from a prototype as extra
+conditions for Buy. One case to look at: when a price comes back down after a spike, it's under fair for a few days
+without being cheap. In the prototype, confidence started at 1 and was multiplied by each of these that applied:
 
 | Signal | Multiply by |
 |---|---|
@@ -217,4 +258,5 @@ fair. Confidence starts at 1 and is multiplied by each of these that applies:
 | Not on the watchlist | 0.8 |
 | Price over 12 hours old | 0.5 |
 
-0.75 or more on a watchlist item is **Epic**, 0.45 or more is **Rare**, and anything else is **Uncommon**.
+0.75 or more on a watchlist item was **Epic**, 0.45 or more was **Rare**, and anything else was **Uncommon**. The app
+has flags instead, so it doesn't show these ratings.

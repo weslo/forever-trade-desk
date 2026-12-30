@@ -44,9 +44,10 @@ comparison with the design.
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Planned |
 | IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
-| IMP-013 | Dashboard, item view and watchlist | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057 | Planned: needs Q-007 and Q-009 answered |
-| IMP-014 | Settings and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057 | Planned |
+| IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
+| IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
+| IMP-028 | Signals instead of sentences: the changed design, [saved in the repo](mockup/README.md), and the rules behind each flag | REQ-029, REQ-030, REQ-035, REQ-037, REQ-044, REQ-056, REQ-058 | Verified: V-031 to V-033 |
 
 ### Phase 3: Undermine
 
@@ -71,13 +72,13 @@ Gate: each one imports from a real file and agrees with the other sources.
 
 ### Phase 5: Trades
 
-Gate: the owner agrees the ideas are worth showing.
+Gate: the owner agrees that Buy and Sell are worth showing.
 
 | ID | Slice | Requirements | Status |
 |---|---|---|---|
-| IMP-022 | Limits for trade ideas | REQ-038, REQ-039 | Planned |
-| IMP-023 | A test that runs the formula over past prices and counts how often each rating would have made money | REQ-041 | Planned |
-| IMP-024 | Trade ideas and the trade log | REQ-003, REQ-029, REQ-037, REQ-040, REQ-057 | Planned |
+| IMP-022 | Limits for trades | REQ-038, REQ-039 | Planned |
+| IMP-023 | A test that runs Buy and Sell over past prices, and counts how often each would have made money, compared with picking any item | REQ-041 | Planned |
+| IMP-024 | Buy and Sell, the Trades page and its log | REQ-003, REQ-029, REQ-037, REQ-040, REQ-057, REQ-058 | Planned |
 
 ### Phase 6: First release
 
@@ -91,7 +92,7 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-030 from Phase 2. V-001 to V-025 were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-033 from Phase 2. V-001 to V-025 were on
 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -126,8 +127,10 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-030
 | V-028 | Speed and size of the storage | `cargo bench --bench storage`, with 7,700 made-up items, on the computer from V-018. A real ForeverTrading file, by a throwaway program that printed only counts | 90 days of prices take 504 ms to add, 122 ms when nothing is new, and 12.3 MB. A scan takes 10 ms and 146 KB. The real file's 38,316 prices took 46 ms and 0.6 MB. A copy of 1.8 million prices takes 0.7 seconds and is 33.5 MB. Not measured on a Mac or a slower computer |
 | V-029 | The app with saved data | A throwaway version that reads 90 days of prices for 50 items, from a 34 MB file, while its window opens. `measure.ps1` and `check-release.sh` on it, `cargo audit` and `cargo deny` | Pass. The prices are ready 40 ms after the program starts, and the window opens in 259 ms, against 258 without them. It uses 36.9 MB of memory instead of 34.2, and is 6.6 MB instead of 4.9. It holds no user folder. The new dependencies have no known security problems. Not tried on a Mac |
 | V-030 | The storage, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | It found nothing wrong with how prices are saved or read. Its 8 other findings are fixed. The worst two: a price with an impossible time made every later export fail, and a power cut on a Mac could have damaged the file. Two of the fixes only matter on a Mac, and nobody has tried them there. The new version wasn't reviewed again |
+| V-031 | The changed design works | 43 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, and one that looked for text that's cut off | Pass, with no errors. Nobody else has reviewed this version, nothing has been drawn in egui yet, and no screen reader was used |
+| V-032 | Contrast of the flags and the gauges | Worked out for each one | Pass: the words on a flag are 8.2 to 1 or better. A part of a gauge that hasn't been reached is only about 1.6 to 1 against the rest, so there's always a label under it |
+| V-033 | The saved design | Checksums of all 68 files against the live versions, and a look at every new picture | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 
-IMP-010, the ForeverTrading import. The owner decides on the proposal in Q-004, and answers Q-007 and Q-009 before
-IMP-013.
+IMP-010, the ForeverTrading import. The owner decides on the proposal in Q-004.
