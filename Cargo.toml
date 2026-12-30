@@ -22,6 +22,11 @@ path = "tools/speed/saved_file.rs"
 harness = false
 
 [[bench]]
+name = "import"
+path = "tools/speed/import.rs"
+harness = false
+
+[[bench]]
 name = "storage"
 path = "tools/speed/storage.rs"
 harness = false
