@@ -1,7 +1,7 @@
 # Requirements
 
 - **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
-- **Updated:** 2026-12-29
+- **Updated:** 2026-12-30
 - **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan),
   [what the design settled](#settled-by-the-design) and [what building it settled](#settled-while-building).
 - **Goal:** one fast, private window that shows what WoW: Forever's auction house is doing and, if wanted, what
@@ -105,7 +105,8 @@ Starting targets. We'll measure them on a release build in Phase 2, and say so i
 has 90 days of history before February 2027, so that test uses generated data.
 
 An empty window already takes about 250 of REQ-047's 300 ms (V-018). Nearly all of it is Windows getting the window
-and the graphics driver ready, so the saved data has to load at the same time.
+and the graphics driver ready, so the saved data has to load at the same time. It can: 90 days of prices for 50 items
+are ready 40 ms after the program starts, and the window opens as fast as before (V-029).
 
 | ID | What | Target | Phase |
 |---|---|---|---|
@@ -183,6 +184,10 @@ From Phase 2.
 | DEC-030 | The test port is a build feature, `test-port`, that's off by default. A release build with it doesn't compile, and CI searches the finished program for the port's code | For REQ-013. Code that isn't in the program can't be switched on, and the search would catch it coming in some other way |
 | DEC-031 | The app reads saved files of up to 200 MB, with up to 200 tables inside each other | For REQ-009. The design already says 200 MB. A ForeverTrading file with 110 days of prices is about 20 MB, and one at the limit takes under a second (V-024). Lua itself stops at 200 tables, so the game can't read a deeper file either |
 | DEC-032 | The fuzzer is libFuzzer, through the `libfuzzer-sys` crate. It's a program of its own in `tools/fuzz`, so the app doesn't depend on it. GitHub runs it on Linux, and checks its dependencies for everything but their licenses, because libFuzzer's own, NCSA, isn't on the app's list | For REQ-009. It learns from the code that each try reaches, so it gets deep into the reader within seconds (V-023). On Windows it would need more than Rust |
+| DEC-033 | The saved data goes through the `rusqlite` crate, with SQLite built into the app | For DEC-003. Nobody has to install SQLite, and every computer has the same version. The crate is MIT, and SQLite is in the public domain. The program gets 1.7 MB bigger (V-029) |
+| DEC-034 | The file is in `%LOCALAPPDATA%\Forever Trade Desk` on Windows, and in `~/Library/Application Support/Forever Trade Desk` on a Mac | For DEC-003. Windows' other folder for apps, `%APPDATA%`, can be copied to other computers on a work or school network. This one stays on the computer |
+| DEC-035 | Prices are kept together by scan, not by item | For REQ-047 and REQ-051. Saving a scan takes 10 ms and writes 0.2 MB, instead of 280 ms and 60 MB. Reading 50 items takes 30 ms instead of 10, but the window is still opening then |
+| DEC-036 | If a source has two prices for an item at the same time, the one with more listed stays, or else the higher one | For REQ-020. The result can't depend on which came first, and the one with more listed saw more of the market |
 
 ## Open questions
 
@@ -192,7 +197,7 @@ Answered so far: Q-003 by DEC-029, Q-005 by DEC-020, Q-006 by DEC-021, and Q-008
 |---|---|---|---|
 | Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands |
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
-| Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measure the growth in Phase 2, then propose a limit |
+| Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measured: a scan adds about 0.15 MB (V-028). Keeping them all is about 320 MB a year with five scans a day. Proposed: every price for 30 days, then only the last one of each day from each source, which is about 50 MB a year. Daily values stay the same. REQ-020 and the Privacy page's "Until you delete it" would change with it. Until the owner decides, nothing is deleted |
 | Q-007 | Should the watchlist start from ForeverTrading's? | REQ-039 | Proposed: yes, item IDs only. Decide in Phase 2, because the watchlist now comes then |
 | Q-009 | Which exact rules pick the first sentence, what stands out, the warnings on an item, and when prices count as old? The design shows examples, not the rules | REQ-029, REQ-030, REQ-036, REQ-037 | Write them down with their numbers, and get the owner's OK, before IMP-013 is built |
 

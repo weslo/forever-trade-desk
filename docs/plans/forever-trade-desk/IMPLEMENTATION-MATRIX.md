@@ -1,8 +1,8 @@
 # Implementation matrix
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
-- **Updated:** 2026-12-29
-- **Now:** Phase 2. IMP-008 is done, and IMP-009 is next
+- **Updated:** 2026-12-30
+- **Now:** Phase 2. IMP-009 is done, and IMP-010 is next
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -40,7 +40,7 @@ comparison with the design.
 |---|---|---|---|
 | IMP-007 | Rust project. CI builds, tests and lints it on Windows and macOS, and checks its dependencies. Pick the renderer | REQ-001, REQ-013 | Verified: V-017 to V-021 |
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
-| IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Planned |
+| IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-029 |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Planned |
 | IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
@@ -91,8 +91,8 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-025 from Phase 2. All of them were on
-2026-12-29. Facts and format details are in [data sources](../../data-sources.md).
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-029 from Phase 2. V-001 to V-025 were on
+2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
 |---|---|---|---|
@@ -121,7 +121,12 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-025
 | V-023 | The fuzzer | A trial version for Windows, four copies for eight minutes, and six planted bugs, three times each. Then the first run of the real one on GitHub, for a minute | Pass. No crash in 739 million tries here, with 32 MB of memory at most, or in 16 million on GitHub. The trial version found every planted bug within 5 seconds. Nobody has seen the one on GitHub find something |
 | V-024 | Speed of the reader | `cargo bench`, and a copy of it with bigger files, on the computer from V-018 | Pass. 20 MB like ForeverTrading's takes 26 ms, and 20 MB of tiny values, the most work a file can be, 74 ms. At the 200 MB limit it's 279 ms and 891 ms. Not measured on a Mac or a slower computer |
 | V-025 | The game's folder | Tests on a made-up one | Pass. Reading changes nothing in it. The game can move a file aside and save a new one while the app has it open |
+| V-026 | The storage, against a plain calculation | A throwaway program added 94,315 made-up prices in 150 runs, and worked out each day's last price with simple loops too. Then 24 planted bugs, one at a time | Pass. All 2,675 daily prices are the same. The tests find every planted bug, after four gaps in them were closed |
+| V-027 | Saved data that's damaged, cut short or in use | Tests that overwrite each page of a made-up file in turn, copy one in the middle of a change, and open one twice. Then a look at the computer's temp folder while SQLite sorted 462,000 prices | Pass. A damaged page is refused, or makes no difference to what's read. A change that was cut short is undone. Two copies of the app can use one file. SQLite would have put prices in the temp folder, and the app's setting stops that. No power cut was tried |
+| V-028 | Speed and size of the storage | `cargo bench --bench storage`, with 7,700 made-up items, on the computer from V-018. A real ForeverTrading file, by a throwaway program that printed only counts | 90 days of prices take 504 ms to add, 122 ms when nothing is new, and 12.3 MB. A scan takes 10 ms and 146 KB. The real file's 38,316 prices took 46 ms and 0.6 MB. A copy of 1.8 million prices takes 0.7 seconds and is 33.5 MB. Not measured on a Mac or a slower computer |
+| V-029 | The app with saved data | A throwaway version that reads 90 days of prices for 50 items, from a 34 MB file, while its window opens. `measure.ps1` and `check-release.sh` on it, `cargo audit` and `cargo deny` | Pass. The prices are ready 40 ms after the program starts, and the window opens in 259 ms, against 258 without them. It uses 36.9 MB of memory instead of 34.2, and is 6.6 MB instead of 4.9. It holds no user folder. The new dependencies have no known security problems. Not tried on a Mac |
 
 ## Next
 
-IMP-009, storage with export and delete. Before IMP-013, the owner answers Q-007 and Q-009.
+IMP-010, the ForeverTrading import. The owner decides on the proposal in Q-004, and answers Q-007 and Q-009 before
+IMP-013.
