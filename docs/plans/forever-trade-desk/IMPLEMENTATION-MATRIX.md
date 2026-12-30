@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-29
-- **Now:** Phase 0 is done. Phase 1 is next
+- **Now:** Phase 1 is done. Phase 2 is next
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -27,9 +27,9 @@ Gate: the owner approves the design. No interface code before this.
 
 | ID | Slice | Requirements | Status |
 |---|---|---|---|
-| IMP-004 | Design System artifact, with only what egui can draw | REQ-042 to REQ-045 | Planned |
-| IMP-005 | Design canvas: dashboard, item view, first run, settings and privacy, and the main empty and error states | REQ-005, REQ-008, REQ-029 to REQ-038, REQ-042 to REQ-045 | Planned |
-| IMP-006 | The approved design, saved in `docs/plans/forever-trade-desk/mockup/` | REQ-046 | Planned |
+| IMP-004 | Design System artifact, with only what egui can draw | REQ-042 to REQ-045 | Verified: V-012 to V-015 |
+| IMP-005 | Design canvas: dashboard, item view, first run, settings and privacy, and the main empty and error states | REQ-005, REQ-008, REQ-029 to REQ-038, REQ-042 to REQ-045 | Verified: V-012, V-013 |
+| IMP-006 | The approved design, [saved in the repo](mockup/README.md), and the rule that keeps it true | REQ-046, REQ-056 | Verified: V-016 |
 
 ### Phase 2: First useful version
 
@@ -44,8 +44,8 @@ comparison with the design.
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Planned |
 | IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
-| IMP-013 | Dashboard and item view | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-042 to REQ-045 | Planned |
-| IMP-014 | Settings and the Privacy page | REQ-008, REQ-036, REQ-038 | Planned |
+| IMP-013 | Dashboard, item view and watchlist | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057 | Planned: needs Q-007 and Q-009 answered |
+| IMP-014 | Settings and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
 
 ### Phase 3: Undermine
@@ -69,15 +69,15 @@ Gate: each one imports from a real file and agrees with the other sources.
 | IMP-020 | Auctionator | REQ-009, REQ-010, REQ-015, REQ-023, REQ-024 | Planned: needs a real file |
 | IMP-021 | Goonberg Terminal | REQ-009, REQ-010, REQ-015, REQ-023, REQ-024 | Planned: needs a real file |
 
-### Phase 5: Watchlist and trades
+### Phase 5: Trades
 
 Gate: the owner agrees the ideas are worth showing.
 
 | ID | Slice | Requirements | Status |
 |---|---|---|---|
-| IMP-022 | Watchlist and limits | REQ-029, REQ-031, REQ-038, REQ-039 | Planned |
+| IMP-022 | Limits for trade ideas | REQ-038, REQ-039 | Planned |
 | IMP-023 | A test that runs the formula over past prices and counts how often each rating would have made money | REQ-041 | Planned |
-| IMP-024 | Trade ideas and the trade log | REQ-003, REQ-037, REQ-040 | Planned |
+| IMP-024 | Trade ideas and the trade log | REQ-003, REQ-029, REQ-037, REQ-040, REQ-057 | Planned |
 
 ### Phase 6: First release
 
@@ -91,7 +91,8 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-Phase 0 checks, all on 2026-12-29. Facts and format details are in [data sources](../../data-sources.md).
+V-001 to V-011 are from Phase 0, and V-012 to V-016 from Phase 1. All of them were on 2026-12-29. Facts and format
+details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
 |---|---|---|---|
@@ -106,7 +107,13 @@ Phase 0 checks, all on 2026-12-29. Facts and format details are in [data sources
 | V-009 | The secret scan, the commit hook and the CI workflow | gitleaks 8.30.1 over every commit, the hook in a throwaway clone with fake keys planted, and the workflow's first run on `main` | Pass. No secrets found. The hook stopped all five planted cases and let two ordinary files through |
 | V-010 | What `egui_mcp` can do | Its docs: it reads the widgets, clicks, types, resizes and takes screenshots | Not tried yet. Phase 2 will |
 | V-011 | GitHub's settings for the repo and for `main` | Read back from GitHub after setting them | Pass. Nobody can bypass the rules for `main`, the owner included. A direct push wasn't tried |
+| V-012 | The design works, and the canvas and the system agree | 31 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 16 boards | Pass, with no errors. Nothing has been drawn in egui yet, and no screen reader was used |
+| V-013 | The whole design, by two separate reviewers | Impeccable 4.13.22. One judged the design and the words, and one scanned and measured | 131 findings: 127 changed, 3 kept on purpose, and 1 left for later (DEC-026). The new version wasn't reviewed again |
+| V-014 | Blue and coral for colour-blind readers | A script that simulates red-, green- and blue-blindness, on the panel colour | Pass. The smallest gap is 19.9, and 8 is enough. The script would also like darker colours for charts, but these two are the plan's |
+| V-015 | Contrast | Worked out for every text colour on every background | Pass: 5.9 to 1 or better. Chart lines are 3.5 to 1. The faint edge of a button is 2.4 to 1, as in the plan |
+| V-016 | The saved design | Checksums of all 59 files against the live versions, and a look at every picture | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 
-Phase 1 starts with IMP-004, the Design System artifact.
+Phase 2 starts with IMP-007, the Rust project. On Windows it needs Rust and Microsoft's C++ build tools, and the owner
+approves installing them first.
