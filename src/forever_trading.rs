@@ -191,7 +191,7 @@ fn day(item: u32, record: &str) -> Option<Price> {
 /// `day,open,high,low,close,quantity,auctions,time`
 fn today(item: u32, record: &str) -> Option<Price> {
     let [_, _, _, _, close, quantity, _, time] = fields(record)?;
-    price(item, Kind::Seen, minutes(time)?, close, quantity)
+    price(item, Kind::Newest, minutes(time)?, close, quantity)
 }
 
 fn price(item: u32, kind: Kind, time: i64, price: &str, quantity: &str) -> Option<Price> {
@@ -323,14 +323,14 @@ mod tests {
 },
 "#;
         let (first, last) = (1_797_959_100, 1_797_964_200);
-        let (seen, closing) = (Kind::Seen, Kind::Closing);
+        let (seen, newest, closing) = (Kind::Seen, Kind::Newest, Kind::Closing);
         let prices = [
             // The 20th and the 21st
             (2589, 1_797_724_800, closing, 110, Some(250)),
             (2589, 1_797_811_200, closing, 90, None),
             (2589, first, seen, 90, Some(80)),
             (2589, last, seen, 95, Some(40)),
-            (4306, first, seen, 250, Some(5)),
+            (4306, first, newest, 250, Some(5)),
         ];
         let prices = prices.map(|(item, time, kind, price, quantity)| Price {
             item,

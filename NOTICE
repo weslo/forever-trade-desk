@@ -1,0 +1,6 @@
+Forever Trade Desk is under the MIT license, in LICENSE, except for this file:
+
+src/fair_price.rs
+    From ForeverTrading 1.1.2027.1, https://github.com/thewoolfi/ForeverTrading, where it's `An.FairNow` in
+    Analytics.lua. It was rewritten in Rust and changed, and the file says how.
+    It's under the Apache License 2.0, in LICENSES/Apache-2.0.txt.

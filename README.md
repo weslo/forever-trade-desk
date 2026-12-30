@@ -79,4 +79,4 @@ Undermine Exchange and Blizzard Entertainment didn't make this app and don't end
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for the code that [NOTICE](NOTICE) names

@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod fair_price;
 pub mod forever_trading;
 pub mod items;
 pub mod market;

@@ -87,15 +87,17 @@ pub struct Price {
     pub quantity: Option<u32>,
 }
 
-/// What a price says about its time
+/// What a price says about its time. Of two from the same time, the later one in this list is newer.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Kind {
-    /// The source saw it then.
-    Seen = 0,
+    /// The source saw it then, and it keeps only the newest look. So there can have been others that day.
+    Newest = 0,
+    /// The source saw it then, and it keeps every look at this item.
+    Seen = 1,
     /// It's the last one of a day by this computer's clock, and the source doesn't say when that was. In a report, the
     /// time is midnight UTC on that date. The storage gives it back with the time of that day's last scan in the
-    /// report, or else with a guess.
-    Closing = 1,
+    /// report, or else with a guess, but never from before a newest price of that day.
+    Closing = 2,
 }
 
 /// A price that the source saw and doesn't believe, because it's too low. It doesn't say how low.
