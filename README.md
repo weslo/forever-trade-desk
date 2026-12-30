@@ -14,8 +14,11 @@ it only opens an empty window.
   for each.
 - Pick up new prices by itself after you `/reload` or log out.
 - Work with your addons alone, with an Undermine key alone, or with both.
-- Keep your watchlist. If you turn it on, it will also log your trades and suggest what to buy and
-  sell, with the reasons.
+- Flag what stands out, such as a falling price or an item nobody is selling. Each flag shows the number
+  behind it, and you can change its threshold or turn it off.
+- Flag what to buy and sell too, once that has been tested over past prices.
+- Keep your watchlist. If you turn it on, it will also say how many to buy and sell within your limits,
+  and log your trades.
 
 There's no AI in the app. Every number comes from a fixed rule, so the same prices always give the
 same answer.
