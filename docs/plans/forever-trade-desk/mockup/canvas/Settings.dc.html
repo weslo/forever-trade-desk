@@ -46,7 +46,7 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <div style="display: flex; align-items: center; height: 42px; box-sizing: border-box; padding: 0 18px 0 11px; border-bottom: 1px solid #1f242b"><button type="button" class="s" onClick="{{w.toggle}}" aria-label="{{w.label}}" style="display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; margin-right: 4px; padding: 0; background: none; border: 0; cursor: pointer"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9l1.85 3.95 4.25.55-3.13 2.95.8 4.25L8 11.5l-3.77 2.1.8-4.25L1.9 6.4l4.25-.55z" fill="{{w.fill}}" stroke="{{w.line}}" stroke-width="1.4" stroke-linejoin="round"></path></svg></button><a href="Item.dc.html" class="n" style="flex: 1; min-width: 0; line-height: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: {{w.color}}; text-decoration: none">{{w.name}}</a><span style="padding-left: 14px; font-weight: 700; word-spacing: 2px; color: {{w.priceColor}}">{{w.price}}</span></div>
 </sc-for>
 <sc-if value="{{noWatch}}" hint-placeholder-val="{{ false }}">
-<div style="padding: 9px 18px; color: #c9ced6; border-bottom: 1px solid #1f242b">Nothing on your watchlist. Star an item to keep it at the top.</div>
+<div style="padding: 9px 18px; color: #c9ced6; border-bottom: 1px solid #1f242b">Nothing yet. Star an item, or add one here.</div>
 </sc-if>
 </div>
 <div style="position: relative; padding: 12px 18px 14px"><input id="add" type="text" aria-label="Add an item by name or ID" placeholder="Add an item by name or ID" value="{{add.text}}" onChange="{{add.type}}" onKeyDown="{{add.key}}" autocomplete="off" spellcheck="false" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #e6e9ed; font-family: 'Alegreya Sans', sans-serif; font-size: 16px">
@@ -76,8 +76,8 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <section style="box-sizing: border-box; min-width: 0; background: #0d1014; border: 2px solid #3d434d; border-radius: 6px; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #e6e9ed">
 <div style="padding: 12px 18px 4px"><h2 style="margin: 0; font-family: 'Alegreya Sans', sans-serif; font-size: 17px; line-height: 22px; font-weight: 700; color: #e8c25a">Trades</h2></div>
 <div style="padding: 0 18px 14px">
-<label for="trades" style="display: flex; align-items: center; gap: 10px; min-height: 32px; font-weight: 700; color: #f2f4f6"><input id="trades" type="checkbox" checked="{{trades.on}}" onChange="{{trades.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0">Show buy and sell ideas</label>
-<div style="padding-left: 28px; font-size: 15px; line-height: 20px; color: #c9ced6">Adds a Trades page, with a reason for each idea and a log of what you bought and sold.</div>
+<label for="trades" style="display: flex; align-items: center; gap: 10px; min-height: 32px; font-weight: 700; color: #f2f4f6"><input id="trades" type="checkbox" checked="{{trades.on}}" onChange="{{trades.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0">Trades page</label>
+<div style="padding-left: 28px; font-size: 15px; line-height: 20px; color: #c9ced6">How many to buy and sell within your limits, and a log.</div>
 <sc-if value="{{trades.on}}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; align-items: flex-end; gap: 14px; margin-top: 12px"><div style="flex: 1; min-width: 0"><label for="t1" style="display: block; margin-bottom: 4px; font-size: 15px; line-height: 20px; color: #c9ced6">Gold to trade with</label><div style="position: relative"><input id="t1" type="text" inputmode="numeric" value="{{amount.t1.value}}" onChange="{{amount.t1.set}}" autocomplete="off" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 28px 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #f2c94c; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700"><span style="position: absolute; right: 11px; top: 5px; color: #a3acb6">g</span></div></div><div style="flex: 1; min-width: 0"><label for="t2" style="display: block; margin-bottom: 4px; font-size: 15px; line-height: 20px; color: #c9ced6">Always keep this much of it</label><div style="position: relative"><input id="t2" type="text" inputmode="numeric" value="{{amount.t2.value}}" onChange="{{amount.t2.set}}" autocomplete="off" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 28px 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #f2c94c; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700"><span style="position: absolute; right: 11px; top: 5px; color: #a3acb6">g</span></div></div></div>
 <div style="display: flex; align-items: flex-end; gap: 14px; margin-top: 10px"><div style="flex: 1; min-width: 0"><label for="t3" style="display: block; margin-bottom: 4px; font-size: 15px; line-height: 20px; color: #c9ced6">Most in one item</label><div style="position: relative"><input id="t3" type="text" inputmode="numeric" value="{{amount.t3.value}}" onChange="{{amount.t3.set}}" autocomplete="off" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 28px 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #f2c94c; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700"><span style="position: absolute; right: 11px; top: 5px; color: #a3acb6">g</span></div></div><div style="flex: 1; min-width: 0"><label for="t4" style="display: block; margin-bottom: 4px; font-size: 15px; line-height: 20px; color: #c9ced6">Most in one item with under a week of prices</label><div style="position: relative"><input id="t4" type="text" inputmode="numeric" value="{{amount.t4.value}}" onChange="{{amount.t4.set}}" autocomplete="off" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 28px 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #f2c94c; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700"><span style="position: absolute; right: 11px; top: 5px; color: #a3acb6">g</span></div></div></div>
@@ -105,6 +105,28 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <div style="padding: 9px 18px 10px; font-size: 15px; line-height: 20px; color: #a3acb6; border-bottom: 1px solid #1f242b">Auctionator and Goonberg Terminal work too. Add either one, and its prices come in by themselves.</div>
 </div>
 <div style="display: flex; align-items: center; gap: 14px; padding: 11px 18px 13px"><div style="flex: 1; min-width: 0"><div style="font-size: 15px; line-height: 20px; color: #a3acb6">Game folder, found automatically</div><div style="color: #e6e9ed">D:\Games\World of Warcraft\_forever_</div></div><button type="button" class="b" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; height: 32px; padding: 0 14px; box-sizing: border-box; border-radius: 4px; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; white-space: nowrap; cursor: pointer; background: #2a2f37; border: 1px solid #4b525d; color: #e6e9ed">Change</button></div>
+</section>
+<section style="box-sizing: border-box; min-width: 0; background: #0d1014; border: 2px solid #3d434d; border-radius: 6px; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #e6e9ed">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 12px 18px 8px"><div><h2 style="margin: 0; font-family: 'Alegreya Sans', sans-serif; font-size: 17px; line-height: 22px; font-weight: 700; color: #e8c25a">Signals</h2>
+<div style="font-size: 15px; line-height: 20px; color: #a3acb6">A flag shows when a number passes its threshold.</div></div><button type="button" class="{{sigReset.kind}}" disabled="{{sigReset.off}}" onClick="{{sigReset.go}}" style="flex-shrink: 0; height: 32px; box-sizing: border-box; padding: 0 14px; background: {{sigReset.bg}}; border: 1px solid {{sigReset.border}}; border-radius: 4px; color: {{sigReset.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; font-weight: {{sigReset.weight}}; white-space: nowrap; cursor: pointer; margin-top: 2px">Reset</button></div>
+<div style="border-top: 1px solid #2c3139">
+<div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px; border-bottom: 1px solid #1f242b">
+<label for="buy" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="buy" type="checkbox" aria-label="Buy" checked="{{sig.buy.on}}" onChange="{{sig.buy.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: #8fb8ff; border: 1px solid #8fb8ff; font-weight: 700; color: #0b1426">Buy</span></label>
+<input type="text" inputmode="decimal" aria-label="Buy: percent below fair" value="{{sig.buy.value}}" disabled="{{sig.buy.off}}" onChange="{{sig.buy.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.buy.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<span style="white-space: nowrap; color: #c9ced6">% below fair</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.buy.count}}</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px; border-bottom: 1px solid #1f242b">
+<label for="sell" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="sell" type="checkbox" aria-label="Sell" checked="{{sig.sell.on}}" onChange="{{sig.sell.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: #ff8c6e; border: 1px solid #ff8c6e; font-weight: 700; color: #1d0f0a">Sell</span></label>
+<input type="text" inputmode="decimal" aria-label="Sell: percent above fair" value="{{sig.sell.value}}" disabled="{{sig.sell.off}}" onChange="{{sig.sell.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.sell.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<span style="white-space: nowrap; color: #c9ced6">% above fair</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.sell.count}}</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px; border-bottom: 1px solid #1f242b">
+<label for="trend" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="trend" type="checkbox" aria-label="Falling and Rising" checked="{{sig.trend.on}}" onChange="{{sig.trend.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: transparent; border: 1px solid #636b77; font-weight: 500; color: #e6e9ed">Falling</span><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: transparent; border: 1px solid #636b77; font-weight: 500; color: #e6e9ed">Rising</span></label>
+<input type="text" inputmode="decimal" aria-label="Falling and Rising: percent the fair price moved in 7 days" value="{{sig.trend.value}}" disabled="{{sig.trend.off}}" onChange="{{sig.trend.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.trend.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<span style="white-space: nowrap; color: #c9ced6">% in 7 days</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.trend.count}}</span></div>
+<div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px">
+<label for="many" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="many" type="checkbox" aria-label="Many listed" checked="{{sig.many.on}}" onChange="{{sig.many.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: transparent; border: 1px solid #636b77; font-weight: 500; color: #e6e9ed">Many listed</span></label>
+<input type="text" inputmode="decimal" aria-label="Many listed: times the usual number" value="{{sig.many.value}}" disabled="{{sig.many.off}}" onChange="{{sig.many.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.many.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<span style="white-space: nowrap; color: #c9ced6">× usual</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.many.count}}</span></div>
+</div>
 </section>
 <section style="box-sizing: border-box; min-width: 0; background: #0d1014; border: 2px solid #3d434d; border-radius: 6px; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #e6e9ed">
 <div style="padding: 12px 18px 8px"><h2 style="margin: 0; font-family: 'Alegreya Sans', sans-serif; font-size: 17px; line-height: 22px; font-weight: 700; color: #e8c25a">Undermine key</h2></div>
@@ -149,38 +171,40 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 // Item names and IDs are real. Every price is made up.
+// name, price now, id, watched, % against fair, % the fair price moved in 7 days, times the usual number listed
 const ITEMS = [
-  ['Arcanite Bar', '35g 00s', 12360, 1],
-  ['Black Lotus', '155g', 13468, 1],
-  ['Dreamfoil', '1g 53s', 13463, 1],
-  ['Flask of Supreme Power', '79g 00s', 13512, 1],
-  ['Large Brilliant Shard', '8g 77s', 14344, 1],
-  ['Arcane Crystal', '30g 80s', 12363, 0],
-  ['Heavy Thorium Bar', '3g 97s', 251291, 0],
-  ['Dark Iron Bar', '5g 62s', 11371, 0],
-  ['Gromsblood', '2g 18s', 8846, 0],
-  ['Demonsage', '1g 48s', 248821, 0],
-  ['Marefoil', '87s 40c', 248823, 0],
-  ['Mooncloth', '17g 50s', 14342, 0],
-  ['Runecloth', '8s 40c', 14047, 0],
-  ['Nexus Crystal', '21g 80s', 20725, 0],
-  ['Greater Eternal Essence', '11g 40s', 16203, 0],
-  ['Illusion Dust', '6g 34s', 16204, 0],
-  ['Flask of the Titans', '72g 90s', 13510, 0],
-  ['Flask of Distilled Wisdom', '73g 00s', 13511, 0],
-  ['Flask of Natural Aggression', '51g 90s', 274274, 0],
-  ['Major Mana Potion', '2g 60s', 13444, 0],
-  ['Major Healing Potion', '1g 74s', 13446, 0],
-  ['Righteous Orb', 'None listed', 12811, 0],
-  ['Dark Rune', '3g 34s', 20520, 0],
-  ['Mystic Rugged Armor Kit', '4g 52s', 252487, 0]
+  ['Arcanite Bar', '35g 00s', 12360, 1, -4, -1, 1.0],
+  ['Black Lotus', '155g', 13468, 1, 5, -1, 0.9],
+  ['Dreamfoil', '1g 53s', 13463, 1, -7, -21, 0.8],
+  ['Flask of Supreme Power', '79g 00s', 13512, 1, -3, -5, 1.1],
+  ['Large Brilliant Shard', '8g 77s', 14344, 1, 2, -13, 1.2],
+  ['Arcane Crystal', '30g 80s', 12363, 0, 0, -3, 1.5],
+  ['Heavy Thorium Bar', '3g 97s', 251291, 0, 0, -2, 1.1],
+  ['Dark Iron Bar', '5g 62s', 11371, 0, -20, 2, 0.9],
+  ['Gromsblood', '2g 18s', 8846, 0, 0, -8, 0.8],
+  ['Demonsage', '1g 28s', 248821, 0, -21, -6, 1.2],
+  ['Marefoil', '87s 40c', 248823, 0, -12, -10, 0.8],
+  ['Mooncloth', '17g 50s', 14342, 0, -3, -3, 1.2],
+  ['Runecloth', '8s 40c', 14047, 0, 2, -9, 3.2],
+  ['Nexus Crystal', '21g 80s', 20725, 0, -2, -6, 1.1],
+  ['Greater Eternal Essence', '11g 40s', 16203, 0, 2, -2, 0.7],
+  ['Illusion Dust', '6g 34s', 16204, 0, 54, 30, 1.0],
+  ['Flask of the Titans', '84g 20s', 13510, 0, 24, 1, 1.2],
+  ['Flask of Distilled Wisdom', '73g 00s', 13511, 0, 0, -1, 1.2],
+  ['Flask of Natural Aggression', '51g 90s', 274274, 0, 1, -6, 1.1],
+  ['Major Mana Potion', '2g 60s', 13444, 0, -5, -4, 1.3],
+  ['Major Healing Potion', '1g 74s', 13446, 0, -7, -2, 1.0],
+  ['Righteous Orb', 'None listed', 12811, 0, 0, 2, 0.0],
+  ['Dark Rune', '3g 34s', 20520, 0, 6, -15, 1.0],
+  ['Mystic Rugged Armor Kit', '4g 52s', 252487, 0, -3, -9, 1.0]
 ];
+const START = {"buy":"20","sell":"20","trend":"20","many":"3"};
 const OFF = { off: true, kind: 'bo', bg: '#15181c', border: '#2c3139', color: '#a3acb6', weight: 400 };
 const ON = { off: false, kind: 'b', bg: '#2a2f37', border: '#4b525d', color: '#e6e9ed', weight: 400 };
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { watch: ITEMS.filter((i) => i[3]).map((i) => i[0]), off: [], text: '', sel: 0, hidden: true, trades: false, amounts: { t1: '500', t2: '50', t3: '50', t4: '20' }, src: { s1: true, s4: true }, key: 'saved', result: '', typed: '', copied: false, cleared: false, forgotten: false, keep: true };
+    this.state = { watch: ITEMS.filter((i) => i[3]).map((i) => i[0]), off: [], text: '', sel: 0, hidden: true, trades: false, limit: { ...START }, noFlag: [], amounts: { t1: '500', t2: '50', t3: '50', t4: '20' }, src: { s1: true, s4: true }, key: 'saved', result: '', typed: '', copied: false, cleared: false, forgotten: false, keep: true };
   }
   matches() {
     const t = this.state.text.trim().toLowerCase();
@@ -192,6 +216,16 @@ class Component extends DCLogic {
     const s = this.state, name = item[0];
     this.setState({ watch: s.watch.includes(name) ? s.watch : s.watch.concat(name), off: s.off.filter((n) => n !== name), text: '', sel: 0 });
   }
+  // How many items each signal is on for, with these thresholds. An item counts once, for the first one that fits
+  counts() {
+    const s = this.state, n = { buy: 0, sell: 0, trend: 0, many: 0 }, at = (k) => (s.noFlag.includes(k) ? Infinity : Number(s.limit[k]) || Number(START[k]));
+    for (const [, price, , , fair, move, times] of ITEMS) {
+      if (price === 'None listed') continue;
+      const k = -fair >= at('buy') && -move < at('trend') ? 'buy' : fair >= at('sell') ? 'sell' : Math.abs(move) >= at('trend') ? 'trend' : times >= at('many') ? 'many' : '';
+      if (k) n[k]++;
+    }
+    return n;
+  }
   // Any key works here. Type "wrong" to see a refusal, or "offline" to see that
   save() {
     const typed = this.state.typed.trim().toLowerCase();
@@ -200,7 +234,7 @@ class Component extends DCLogic {
     setTimeout(() => this.setState(typed === 'wrong' ? { result: 'refused' } : typed === 'offline' ? { result: 'offline' } : { key: 'saved', result: '', typed: '', copied: true, cleared: false }), 900);
   }
   renderVals() {
-    const s = this.state, found = this.matches(), saved = s.key === 'saved';
+    const s = this.state, found = this.matches(), saved = s.key === 'saved', counts = this.counts(), changed = s.noFlag.length > 0 || Object.keys(START).some((k) => s.limit[k] !== START[k]);
     // An item you stop watching stays here, with an empty star, until you leave the page
     const watch = s.watch.map((name) => {
       const price = ITEMS.find((i) => i[0] === name)[1], on = !s.off.includes(name);
@@ -228,6 +262,8 @@ class Component extends DCLogic {
       },
       noSource: !s.src.s1 && !(saved && s.src.s4),
       amount: Object.fromEntries(Object.keys(s.amounts).map((k) => [k, { value: s.amounts[k], set: (e) => this.setState({ amounts: { ...s.amounts, [k]: e.target.value.replace(/[^0-9]/g, '') } }) }])),
+      sig: Object.fromEntries(Object.keys(START).map((k) => { const on = !s.noFlag.includes(k); return [k, { on, off: !on, value: s.limit[k], color: on ? '#f2c94c' : '#a3acb6', count: on ? counts[k] + ' now' : 'Off', toggle: () => this.setState({ noFlag: on ? s.noFlag.concat(k) : s.noFlag.filter((n) => n !== k) }), set: (e) => this.setState({ limit: { ...s.limit, [k]: e.target.value.replace(k === 'many' ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 3) } }) }]; })),
+      sigReset: { ...(changed ? ON : OFF), go: () => this.setState({ limit: { ...START }, noFlag: [] }) },
       trades: { on: s.trades, toggle: () => this.setState({ trades: !s.trades }), wrong: message !== '', message },
       key: {
         saved, none: !saved, text: s.typed, type: (e) => this.setState({ typed: e.target.value, result: '' }), button: s.typed.trim() && s.result !== 'checking' ? ON : OFF,

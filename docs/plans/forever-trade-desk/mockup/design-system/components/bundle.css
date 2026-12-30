@@ -26,6 +26,8 @@ body.page{background:var(--page)}
 .panel .part{padding:10px var(--space-panel-x) var(--space-panel-y);border-top:1px solid var(--line);color:var(--text-soft)}
 .tip{box-sizing:border-box;width:300px;padding:9px 13px 11px;background:var(--tooltip);border:var(--panel-stroke) solid var(--tooltip-border);border-radius:var(--radius-panel);font-size:15px;line-height:20px;color:var(--text-soft)}
 .tip b{display:block;font-size:17px;line-height:23px;word-spacing:1.5px;color:var(--text-strong)}
+.tip p{display:flex;justify-content:space-between;gap:14px;margin:0}
+.tip p span:last-child{white-space:nowrap;word-spacing:1.5px;color:var(--text-strong)}
 .tip small{display:block;margin-top:5px;font-size:14px;line-height:19px;color:var(--text-muted)}
 .notice{display:flex;align-items:flex-start;gap:12px;box-sizing:border-box;padding:12px 16px;background:var(--panel);border:1px solid var(--panel-border);border-radius:var(--radius-panel);line-height:21px;color:var(--text-soft)}
 .notice svg{flex-shrink:0;margin-top:2px}
@@ -38,6 +40,12 @@ body.page{background:var(--page)}
 .message .btn{margin-top:-3px}
 .message span{flex:1}
 .message b{color:var(--text-strong)}
+.flag{display:inline-flex;align-items:center;flex-shrink:0;height:var(--flag-height);box-sizing:border-box;padding:0 7px 1px;border:1px solid var(--outline);border-radius:var(--radius-control);color:var(--text);font:500 14px/18px var(--font-data);white-space:nowrap}
+.flag.buy{background:var(--price-below);border-color:var(--price-below);color:var(--on-blue);font-weight:700}
+.flag.sell{background:var(--price-above);border-color:var(--price-above);color:var(--on-coral);font-weight:700}
+.flag.off{border-color:var(--control-border);color:var(--text-muted);font-weight:400}
+.srow{display:flex;align-items:center;height:var(--row-height);box-sizing:border-box;padding:0 var(--space-panel-x);border-top:1px solid var(--row-line);white-space:nowrap}
+.srow:hover{background:var(--field)}
 .price{font-weight:700;word-spacing:2px;color:var(--gold-value)}
 .below{font-weight:700;color:var(--price-below)}
 .above{font-weight:700;color:var(--price-above)}
@@ -71,4 +79,4 @@ a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}a:hover{
 .menu small{font-size:14px;font-weight:400;color:var(--text-muted)}
 .menu .end{margin-left:auto}
 .bar{display:flex;align-items:center;justify-content:space-between;height:var(--status-height);padding:0 var(--space-window);border:1px solid var(--line);font:400 12px/16px var(--font-frame);color:var(--text-muted)}
-.btn,.field,.switch button,.bar,.top,.top *,text{font-variant-numeric:lining-nums tabular-nums !important}
+.btn,.field,.flag,.switch button,.bar,.top,.top *,text{font-variant-numeric:lining-nums tabular-nums !important}

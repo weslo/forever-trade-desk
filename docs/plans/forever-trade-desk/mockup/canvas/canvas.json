@@ -26,8 +26,15 @@
       "title": "Smallest window, offline",
       "is_interactive": true
     },
-    "Item.dc.html": {
+    "Signals.dc.html": {
       "x": 3200,
+      "y": 300,
+      "w": 1280,
+      "h": 916,
+      "title": "Every signal"
+    },
+    "Item.dc.html": {
+      "x": 4960,
       "y": 300,
       "w": 1280,
       "h": 900,
@@ -35,7 +42,7 @@
       "is_interactive": true
     },
     "ItemSmall.dc.html": {
-      "x": 4560,
+      "x": 6320,
       "y": 300,
       "w": 960,
       "h": 640,
@@ -43,36 +50,36 @@
       "is_interactive": true
     },
     "ItemStates.dc.html": {
-      "x": 5600,
+      "x": 7360,
       "y": 300,
       "w": 1280,
-      "h": 1130,
+      "h": 1299,
       "title": "An item with something missing"
     },
     "FirstScan.dc.html": {
       "x": 0,
-      "y": 1890,
+      "y": 2059,
       "w": 1280,
       "h": 900,
       "title": "The first scan"
     },
     "NoPrices.dc.html": {
       "x": 1360,
-      "y": 1890,
+      "y": 2059,
       "w": 960,
       "h": 640,
       "title": "Game found, no prices"
     },
     "NoGame.dc.html": {
       "x": 2400,
-      "y": 1890,
+      "y": 2059,
       "w": 960,
       "h": 640,
       "title": "Game not found"
     },
     "Market.dc.html": {
       "x": 3440,
-      "y": 1890,
+      "y": 2059,
       "w": 960,
       "h": 640,
       "title": "A key and no addon",
@@ -80,14 +87,14 @@
     },
     "Details.dc.html": {
       "x": 5280,
-      "y": 1890,
+      "y": 2059,
       "w": 1296,
-      "h": 938,
+      "h": 979,
       "title": "Hover details and menus"
     },
     "Settings.dc.html": {
       "x": 0,
-      "y": 3288,
+      "y": 3498,
       "w": 1280,
       "h": 900,
       "title": "Settings",
@@ -95,7 +102,7 @@
     },
     "SettingsSmall.dc.html": {
       "x": 1360,
-      "y": 3288,
+      "y": 3498,
       "w": 960,
       "h": 640,
       "title": "Settings, smallest window",
@@ -103,7 +110,7 @@
     },
     "Privacy.dc.html": {
       "x": 2400,
-      "y": 3288,
+      "y": 3498,
       "w": 1280,
       "h": 900,
       "title": "Privacy",
@@ -111,7 +118,7 @@
     },
     "PrivacySmall.dc.html": {
       "x": 3760,
-      "y": 3288,
+      "y": 3498,
       "w": 960,
       "h": 640,
       "title": "Privacy, smallest window",
@@ -119,22 +126,23 @@
     },
     "Notices.dc.html": {
       "x": 5600,
-      "y": 3288,
+      "y": 3498,
       "w": 1280,
-      "h": 1530,
+      "h": 1536,
       "title": "When something goes wrong"
     },
     "Empty.dc.html": {
       "x": 6960,
-      "y": 3288,
+      "y": 3498,
       "w": 1280,
-      "h": 1252,
+      "h": 1037,
       "title": "Little or nothing to show"
     }
   },
   "order": [
     "Main.dc.html",
     "Small.dc.html",
+    "Signals.dc.html",
     "Item.dc.html",
     "ItemSmall.dc.html",
     "ItemStates.dc.html",
@@ -161,11 +169,18 @@
     "note-dash": {
       "x": 2400,
       "y": 300,
-      "text": "Every price, amount and date is made up. The item names are real.\n\nPress Play above the dashboard to use it: the days, the column heads, the stars, and hovering a row, a number or the chart. Click the chart, then use the left and right arrow keys. The other shortcuts are only described here. Every item opens the same example, Dreamfoil.",
+      "text": "Every price, amount and date is made up. The item names are real.\n\nPress Play above the dashboard to use it: the days, the column heads, the stars, and hovering a row, a number, a flag or the chart. Click the chart, then use the left and right arrow keys. The other shortcuts are only described here. Every item opens the same example, Dreamfoil.",
       "w": 340
     },
-    "row-item": {
+    "row-signals": {
       "x": 3200,
+      "y": 0,
+      "text": "Signals",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "row-item": {
+      "x": 4960,
       "y": 0,
       "text": "An item",
       "kind": "title1",
@@ -173,40 +188,40 @@
     },
     "row-first": {
       "x": 0,
-      "y": 1590,
+      "y": 1759,
       "text": "First run",
       "kind": "title1",
       "maxW": 2640
     },
     "note-first": {
       "x": 4480,
-      "y": 1890,
+      "y": 2059,
       "text": "The first scan uses the dashboard’s own table, so sorting, stars and hover details work there too. This one is a picture.\n\nPress Play above the last board to pick a market.",
       "w": 300
     },
     "row-details": {
       "x": 5280,
-      "y": 1590,
+      "y": 1759,
       "text": "Hover details and menus",
       "kind": "title1",
       "maxW": 2640
     },
     "row-settings": {
       "x": 0,
-      "y": 2988,
+      "y": 3198,
       "text": "Settings and privacy",
       "kind": "title1",
       "maxW": 2640
     },
     "note-settings": {
       "x": 4800,
-      "y": 3288,
-      "text": "Press Play to try it. Press Forget key, then type anything as the key. “wrong” shows a key that’s refused, and “offline” shows no internet. On Privacy, try Export my data and Delete everything.\n\nThe Trades page comes in Phase 5. This is only its switch and its amounts.",
+      "y": 3498,
+      "text": "Press Play to try it. Set Buy to 10, and the count beside it goes up.\n\nPress Forget key, then type anything as the key. “wrong” shows a key that’s refused, and “offline” shows no internet. On Privacy, try Export my data and Delete everything.\n\nBuy and Sell come in Phase 5, once they’ve been tested over past prices. So does the Trades page: this is only its switch and its amounts.",
       "w": 320
     },
     "row-states": {
       "x": 5600,
-      "y": 2988,
+      "y": 3198,
       "text": "When something’s wrong or missing",
       "kind": "title1",
       "maxW": 2640
@@ -217,8 +232,8 @@
       "title": "Forever Trade Desk design system",
       "namespace": "forever-trade-desk",
       "artifact": "https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB",
-      "version": "1798580373-b684",
-      "copiedAt": "2026-12-29T21:41:55.815Z"
+      "version": "1798651843-fe1e",
+      "copiedAt": "2026-12-30T17:30:47.299Z"
     }
   ]
 }

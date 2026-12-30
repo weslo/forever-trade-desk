@@ -1,26 +1,51 @@
 Forever Trade Desk is a small desktop window that shows what the auction house in World of Warcraft: Forever is
 doing. It looks quiet, dark and close to the game's own panels: thin grey borders, small corners, one loud colour.
 
+## Numbers, thresholds and flags
+
+- Show the market as numbers, charts and flags. Never write a sentence about it: no summary, no reason, no advice.
+- A flag means that one number passed its threshold. Keep the number and the threshold beside the flag or one hover
+  away, so anyone can check it.
+- Buy, Sell, Falling, Rising and Many listed have a threshold in Settings, where it can be changed or turned off. The
+  other flags are always on.
+- Turning a flag off also takes away what marks where it starts: in the gauges, on the chart and in the price levels.
+- Go by the rounded number on screen, so a flag never disagrees with the number beside it.
+- A list shows an item's first flag, in the order below. The item's own page shows them all.
+- When there's too little to judge by, that's a flag too: "Doubted" or "1 of 7 days". Buy and Sell stay off meanwhile.
+
+| Flag | Shows when, to start with |
+|---|---|
+| Buy | The price is 20% or more below fair, and the item isn't Falling |
+| Sell | The price is 20% or more above fair |
+| None listed | Nobody is selling it |
+| Falling, Rising | The fair price moved 20% or more in 7 days |
+| Many listed | 3 times the usual number are for sale, or more |
+| Doubted | The addon set its newest price aside |
+| 1 of 7 days | There are fewer than 7 days of prices |
+
 ## Words
 
-- Write short, plain sentences in sentence case. Say what happened, what still works, and what to do next.
+- Use words for names, labels and buttons. The label comes first, then the value: "Fair price 7g 05s".
+- Write a sentence only when there's something to do or to choose: a step, a notice, a setting, or a fact on the
+  Privacy page. Keep it short and plain, in sentence case. Say what happened, what still works, and what to do next.
 - State the default: "Off by default."
 - Don't sell, cheer or score. No exclamation marks.
-- Never push anyone to buy. Say what the price is doing, and why.
 
 | Write | Not |
 |---|---|
-| Prices are 7% below normal, and still falling. | Great time to buy! |
-| It has doubled in a week. A bad time to buy. | Price alert: 96/100 |
+| Middle of all 24 −7% | Prices are 7% below normal, and still falling. |
+| Buy at 5g 67s or less | It's cheap now. A good time to buy. |
+| Listed 2,905, usually about 3,600 | Fewer are for sale than usual. |
 | Undermine didn't accept this key. Copy it again. | Error 401 |
-| ForeverTrading, scanned at 13:56 today, 12 minutes ago | Your latest scan |
+| ForeverTrading at 13:56, 12 minutes ago | Your latest scan |
 
 Use one word for one thing:
 
-- **Price** is what an item costs now. **None listed** means nobody is selling it.
+- **Price** is what an item costs now. When nobody is selling it, **Last** is what it cost when someone was.
 - **Fair price** is the middle price over the last 4 days.
 - **Normal** is the middle price over the last 30 days.
 - **Compared to fair** is how far the price is from the fair price.
+- **Buy at** and **Sell at** are the prices where those two flags start.
 - **Listed** is how many are for sale.
 - **Middle of all 24** is the item in the middle of the 24 on the dashboard. Half are above it and half are below.
 - **Watch** is what the star does, and the **watchlist** is what it makes.
@@ -32,20 +57,22 @@ Three times are easy to mix up. A price was *scanned* in the game, its file was 
 
 Write money as `35g 00s`, `155g` or `87s 40c`: gold and silver, gold alone from 100g, silver and copper under 1g.
 Leave 2px more than a normal space inside a price, and never split one over two lines. Use a true minus sign, a comma
-for thousands, and local dates and times.
+for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 
 ## Colour
 
 - Stack three grounds, darkest on top: `page`, then `panel`, then `tooltip`. Separate them with borders, never
   with shadows.
 - Keep `coral` rare. It's the mark, and at most one main button, and only on a screen that shows no prices.
+- Fill only two flags: Buy with `price-below` and Sell with `price-above`. Every other flag is an outline, so the two
+  that suggest a step stand out.
 - Use `gold` for section headings. Use `gold-value` for the price now and for whatever is chosen. Any other price is
   `text-soft`.
-- Use `price-below` and `price-above` only on a number with a sign or a word, or on a chart mark with a label.
+- Anywhere else, use `price-below` and `price-above` only on a number with a sign or a word, or on a mark with a label.
   At 5% or less from fair or normal, use `text-soft`. Go by the rounded number on screen.
 - Never use red and green for prices.
-- Use `blue` for a link only inside a sentence, and always underline it. In a table or next to a price, an item's
-  name is `text-strong`, so blue there always means "below".
+- Use `blue` for a link only inside a sentence or alone at the end of a panel, and always underline it. In a table or
+  next to a price, an item's name is `text-strong`, so blue there always means "below".
 - Use the `remove` colours only on a button that removes or deletes something.
 
 ## Type
@@ -71,8 +98,8 @@ for thousands, and local dates and times.
 
 ## Pointer and keyboard
 
-- Give every number hover details: what it means, where it's from and how old it is. They open under what they explain,
-  or above it when there's no room, and never cover it.
+- Give every number and every flag hover details: the facts behind it, where it's from and how old it is. Each fact is a
+  label and a value. They open under what they explain, or above it when there's no room, and never cover it.
 - A click anywhere on an item's row opens the item. A right-click has the rest.
 - Everything works without a mouse. Tab goes through the controls in reading order, with a ring in `focus`. On an item's
   name, the hover details give the whole row at once.
@@ -106,7 +133,9 @@ for thousands, and local dates and times.
 - Keep the market chart's scale fixed at 30% above and below. A line that goes further gets an arrow where it leaves,
   and dashes along the edge to its name and number.
 - With less history than the view, show the days there are and say when they start.
-- With one day, draw no line. Say that charts start with the second day.
+- With one day, draw no line. Show how many days there are as a bar, with a mark for the day each thing starts.
+- On an item's chart, draw thin lines where Buy and Sell start, named at their right ends, with a `field` fill between
+  them. The price is outside that band when it's far enough from fair for a flag.
 - Under the pointer, show the day's numbers in hover details. The nearest line turns `gold-value` and gets its name. So
   does the line of the table row under the pointer.
 - The left and right arrow keys move along the days, for anyone who doesn't use a mouse.
