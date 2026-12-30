@@ -26,6 +26,8 @@ When two of these conflict, the higher one wins.
   no local paths. Generate test data.
 - Read game files, never write in the game's folder, and never touch the running game.
 - No AI in the app.
+- No sentences on screen about the market. The app shows
+  [numbers, thresholds and flags](docs/plans/forever-trade-desk/mockup/design-system/README.md#numbers-thresholds-and-flags).
 - Never push to `main`, and never merge a pull request without the owner's OK. Merge without squashing.
 
 The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#security-and-privacy-rules).

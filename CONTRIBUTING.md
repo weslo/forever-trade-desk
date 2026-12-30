@@ -104,8 +104,9 @@ If you can't open the artifacts, say in the pull request what has to change in t
 - No `unsafe` in our own code. Every crate starts with `#![forbid(unsafe_code)]`.
 - Do all file, network and database work off the interface thread, and repaint only when something
   changed.
-- No AI in the app. Numbers and ratings come from fixed rules, and sentences on screen are templates
-  filled with numbers.
+- No AI in the app. Numbers and flags come from fixed rules.
+- Show the market in [numbers, thresholds and flags](docs/plans/forever-trade-desk/mockup/design-system/README.md#numbers-thresholds-and-flags).
+  Never explain it in sentences, not even ones filled in from a template.
 - Put each tool in the `tools/` subfolder for its purpose: `checks/` for what passes or fails, `speed/` for what
   measures, `fuzz/` for what tries to crash the app. Make a new subfolder for a new purpose.
 
