@@ -773,9 +773,16 @@ mod tests {
         save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
         save(&folder, "eu-normal-alliance", &[1, 5, 4], LAST_DAY - 1);
         let mut worker = worker(&folder);
+        let waits = Arc::new(AtomicU32::new(0));
+        let count = {
+            let waits = Arc::clone(&waits);
+            move || {
+                waits.fetch_add(1, Ordering::Relaxed);
+            }
+        };
+        worker.storage.as_mut().unwrap().instead_of_waiting(count);
         let other = saved_data(&folder);
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
-        let start = Instant::now();
         let show = Order::Show(market("eu-normal-alliance"));
         worker.work(
             [show, Order::Watch(1), Order::Hide(5)]
@@ -785,9 +792,10 @@ mod tests {
         assert!(worker.view.problem.is_some());
         let dashboard = worker.view.dashboard.as_ref().unwrap();
         assert_eq!(dashboard.market, market("eu-normal-alliance"));
-        // It doesn't wait again for each of them
+        // It waits once each time, and not once for each of them
+        assert_eq!(waits.load(Ordering::Relaxed), 1);
         worker.work([Job::Close].into_iter());
-        assert!(start.elapsed() < Duration::from_secs(14));
+        assert_eq!(waits.load(Ordering::Relaxed), 2);
 
         other.execute_batch("ROLLBACK").unwrap();
         worker.work([].into_iter());

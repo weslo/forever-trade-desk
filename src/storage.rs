@@ -824,6 +824,16 @@ impl Storage {
         let _ = fs::remove_dir(&self.folder);
         Ok(())
     }
+
+    /// Does this instead of waiting for another program, and gives up at once.
+    #[cfg(test)]
+    pub fn instead_of_waiting(&mut self, mut what: impl FnMut() + Send + 'static) {
+        let no_more = move |_| {
+            what();
+            false
+        };
+        self.db.busy_handler(Some(no_more)).unwrap();
+    }
 }
 
 fn file(folder: &Path) -> PathBuf {
