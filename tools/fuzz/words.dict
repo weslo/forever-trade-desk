@@ -12,3 +12,5 @@
 "[\"scans\"]={{[\"t\"]=1797940800,[\"history\"]=true}},"
 "[\"meta\"]={[\"lastFull\"]=1797964245},"
 "1y2p0ij32e8e7,"
+# The watchlist isn't in a market, so this one steps out of it
+"}},[\"watch\"]={[1]={[\"added\"]=1797959130}},[1]={{"
