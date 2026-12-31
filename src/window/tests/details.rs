@@ -84,6 +84,26 @@ fn a_day_has_the_date_of_its_newest_price() {
 }
 
 #[test]
+fn today_is_what_the_clock_says() {
+    // Two days before the newest scan was the last time that someone sold this one
+    let market = dashboard(40, price);
+    let gone = item(&market, GONE);
+    let ages = |now| {
+        let clock = Clock::stopped(now);
+        let source = say(&market, &clock, |facts| facts.normal().source);
+        let ago = say(&market, &clock, |facts| facts.last_listed(gone));
+        (source.replace("Past days: Undermine. ", ""), ago)
+    };
+    let scanned = Clock::stopped(NOW).date(SCANNED);
+    let now = |date: &str, ago| (format!("{date}: ForeverTrading"), Some(ago));
+    assert_eq!(ages(NOW), now("Today", 2));
+    // The app opens again the next morning
+    assert_eq!(ages(NOW + DAY), now(&scanned, 3));
+    // The computer's clock is behind
+    assert_eq!(ages(NOW - 5 * DAY), now(&scanned, 0));
+}
+
+#[test]
 fn two_days_can_have_the_same_date() {
     // A day ends at midnight UTC. That's in the afternoon in California, and in the morning in Sydney.
     let test = "window::tests::details::two_days_can_have_the_same_date";

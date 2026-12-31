@@ -110,11 +110,11 @@ impl Facts<'_> {
         }
     }
 
-    /// How many days ago an item was last listed, counted back from the newest prices, by the dates here
+    /// How many days ago an item was last listed, by the dates here
     pub fn last_listed(&self, item: &Item) -> Option<i64> {
         let last = item.now.as_ref()?.prices[0].dated();
-        let today = self.dated(self.dashboard.today);
-        Some((self.clock.day(today) - self.clock.day(last)).max(0))
+        let today = self.clock.day(self.clock.now());
+        Some((today - self.clock.day(last)).max(0))
     }
 
     /// The time to take a day's date from
@@ -169,7 +169,8 @@ impl Facts<'_> {
         if past.is_empty() || past == now {
             now
         } else {
-            format!("Past days: {past}. Today: {now}")
+            let newest = self.date(self.dated(today));
+            format!("Past days: {past}. {newest}: {now}")
         }
     }
 
