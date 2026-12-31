@@ -210,7 +210,6 @@ fn show_choice(
             About::Item { .. } => WidgetInfo::labeled(Role::MenuItem, true, words),
         }
     });
-    parts::keep_in_sight(&control);
     let was_on = menu.on == n;
     if control.hovered() && !state.hover.by_keyboard {
         menu.on = n;
@@ -227,6 +226,7 @@ fn show_choice(
     }
     if menu.on == n && !(was_on && control.has_focus()) {
         control.request_focus();
+        control.scroll_to_me(None);
     }
 
     let painter = ui.painter();

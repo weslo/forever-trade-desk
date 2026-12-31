@@ -456,7 +456,6 @@ impl<'a> Table<'a> {
             let words = self.facts.row(item).words();
             WidgetInfo::labeled(Role::Label, true, words)
         });
-        parts::keep_in_sight(&name);
         if name.has_focus() && opens_menu(ui) {
             let at = place.left_bottom() + vec2(SPACE, 0.0);
             state.menu = Some(Menu::for_item(item, at, Some(&name)));

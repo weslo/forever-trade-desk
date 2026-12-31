@@ -2,8 +2,8 @@
 //! few prices for that, it says when things start.
 
 use eframe::egui::{
-    Align, Color32, EventFilter, Key, Mesh, Pos2, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui,
-    WidgetInfo, pos2, vec2,
+    Align, Color32, EventFilter, Key, Mesh, Painter, Pos2, Rect, Role, Sense, Shape, Stroke,
+    StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 
 use super::State;
@@ -286,7 +286,6 @@ impl<'a> Chart<'a> {
         let today = self.today();
         let area = Rect::from_min_max(self.plot.min, self.plot.max + vec2(0.0, DAYS_HEIGHT));
         let (day, near) = self.under_pointer(ui, area, state);
-        let on = near.map(|item| item.id).or(state.item);
 
         let mut order: Vec<_> = self.facts.dashboard.key_items().collect();
         order.retain(|item| item.against_normal(today).is_some());
@@ -299,7 +298,8 @@ impl<'a> Chart<'a> {
             [&order[..above], &order[below..]].concat(),
             &order[above..below],
         );
-        let on = order.iter().find(|item| Some(item.id) == on).copied();
+        let mut items = order.iter().copied();
+        let on = items.find(|item| Some(item.id) == state.item);
         let mut picked = named.clone();
         picked.extend(on.filter(|on| !named.iter().any(|item| item.id == on.id)));
 
@@ -395,7 +395,7 @@ impl<'a> Chart<'a> {
     }
 
     /// Fills the space between the middle line and normal.
-    fn wash(&self, painter: &eframe::egui::Painter) {
+    fn wash(&self, painter: &Painter) {
         let normal = self.y(0.0);
         let mut fill = Mesh::default();
         let mut corner = |at: Pos2, color: Color32| {
@@ -453,10 +453,8 @@ impl<'a> Chart<'a> {
         let days = (self.first..self.today()).rev();
         let mut left = self.x(self.first);
         for day in days {
-            let Some(before) = against(day) else {
-                left = self.x(day + 1);
-                break;
-            };
+            // On a day without a price, it can't have been outside
+            let before = against(day).unwrap_or_default();
             if !is_beyond(before) {
                 let after = against(day + 1).unwrap_or(now);
                 let part = (edge - before) / (after - before);
@@ -501,7 +499,7 @@ impl<'a> Chart<'a> {
             names.push(name(None, middle, percent(middle)));
         }
         names.sort_by(|a, b| a.at.total_cmp(&b.at));
-        spread_out(&mut names, self.plot.bottom() - 4.0);
+        spread_out(&mut names, self.plot);
 
         let painter = ui.painter();
         for name in &names {
@@ -591,8 +589,9 @@ impl<'a> Chart<'a> {
     }
 }
 
-/// Moves names apart until none covers another, and up if the last one is too low.
-fn spread_out(names: &mut [Name], lowest: f32) {
+/// Moves names apart until none covers another, and up if the last one is too low. Above the chart are the figures, so
+/// no name goes there.
+fn spread_out(names: &mut [Name], plot: Rect) {
     for _ in 0..40 {
         for n in 1..names.len() {
             let overlap = NAMES_APART - (names[n].y - names[n - 1].y);
@@ -602,8 +601,11 @@ fn spread_out(names: &mut [Name], lowest: f32) {
             }
         }
     }
+    let lowest = plot.bottom() - 4.0;
     let too_low = names.last().map_or(0.0, |last| (last.y - lowest).max(0.0));
+    let mut highest = plot.top() - 5.0;
     for name in names {
-        name.y -= too_low;
+        name.y = (name.y - too_low).max(highest);
+        highest = name.y + NAMES_APART;
     }
 }

@@ -1,14 +1,18 @@
 //! Uses the window like people do, but without a screen: with the pointer, with the keyboard, and through what it tells
 //! a screen reader.
 
+mod details;
+mod drawing;
+
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::thread;
 use std::time::Duration;
 
 use eframe::egui::accesskit::{Action, ActionRequest, NodeId, Toggled, TreeId};
 use eframe::egui::epaint::{ClippedShape, TextShape};
 use eframe::egui::{
-    FullOutput, Modifiers, OutputCommand, PointerButton, Pos2, RawInput, Role, Shape, Vec2,
+    FullOutput, Modifiers, OutputCommand, PointerButton, Pos2, RawInput, Role, Shape, Stroke, Vec2,
     ViewportId,
 };
 
@@ -50,7 +54,7 @@ fn name(item: u32) -> &'static str {
         "Many Buttons",
         "Gone Fishing Rod",
         "Doubtful Gem",
-        "New Hat",
+        "new Hat",
         "Steady Table",
         "Cheap Trick",
         "Watched Pot",
@@ -62,6 +66,7 @@ fn name(item: u32) -> &'static str {
 fn price(item: u32, ago: i64) -> Option<(i64, u32)> {
     let is_last_week = ago < 7;
     Some(match item {
+        FALLING if ago == 0 => (500_000, 400),
         FALLING if is_last_week => (500_000, 100),
         FALLING => (1_000_000, 100),
         RISING if is_last_week => (900_000, 100),
@@ -81,30 +86,39 @@ fn price(item: u32, ago: i64) -> Option<(i64, u32)> {
     })
 }
 
+/// A price from ForeverTrading's scan some days ago
+fn scanned(item: u32, ago: i64, (price, listed): (i64, u32)) -> Saved {
+    Saved {
+        item,
+        time: SCANNED - ago * DAY,
+        kind: Kind::Seen,
+        quantity: Some(listed),
+        price,
+        source: Source::ForeverTrading,
+    }
+}
+
+/// Undermine only says the day
+fn by_day(item: u32, ago: i64, price: (i64, u32)) -> Saved {
+    Saved {
+        time: (TODAY - ago) * DAY + DAY - 1,
+        kind: Kind::Daily,
+        source: Source::Undermine,
+        ..scanned(item, ago, price)
+    }
+}
+
 /// A made-up market with prices from the last days. Undermine has all but the last one.
 fn dashboard(days: i64, price: impl Fn(u32, i64) -> Option<(i64, u32)>) -> Dashboard {
+    dashboard_of(days, |id, ago| {
+        let saved = if ago == 0 { scanned } else { by_day };
+        Some(saved(id, ago, price(id, ago)?))
+    })
+}
+
+fn dashboard_of(days: i64, saved: impl Fn(u32, i64) -> Option<Saved>) -> Dashboard {
     let items = (FALLING..=UNSEEN).map(|id| {
-        let price = |ago| {
-            let (price, listed) = price(id, ago)?;
-            let is_scan = ago == 0;
-            Some(Saved {
-                item: id,
-                time: if is_scan {
-                    SCANNED
-                } else {
-                    (TODAY - ago) * DAY + DAY - 1
-                },
-                kind: if is_scan { Kind::Seen } else { Kind::Daily },
-                quantity: Some(listed),
-                price,
-                source: if is_scan {
-                    Source::ForeverTrading
-                } else {
-                    Source::Undermine
-                },
-            })
-        };
-        let daily: Vec<_> = (0..days).rev().filter_map(price).collect();
+        let daily: Vec<_> = (0..days).rev().filter_map(|ago| saved(id, ago)).collect();
         let now = daily.last().map(|last| Now {
             item: id,
             state: match id {
@@ -162,11 +176,16 @@ fn view_of(dashboard: Dashboard) -> View {
         time: SCANNED + 6 * 60,
         prices: 7412,
     };
+    let older = Update {
+        source: Source::Undermine,
+        time: SCANNED,
+        prices: 100,
+    };
     let status = Status {
         game: found(),
         installed: vec![Source::ForeverTrading],
         files_read: 1,
-        updates: vec![update],
+        updates: vec![update, older],
         ..Status::default()
     };
     View {
@@ -230,7 +249,7 @@ fn bad_file(is_too_big: bool) -> Problem {
     }
 }
 
-/// Everything that the window can show, and some words that have to be there
+/// Everything that the window can show, and some words that have to be there. After a "!", it's words that can't be.
 fn states() -> Vec<(View, &'static [&'static str])> {
     let without_prices = |status| View {
         status,
@@ -267,9 +286,31 @@ fn states() -> Vec<(View, &'static [&'static str])> {
     }
     let mut old = view(40);
     Arc::make_mut(old.dashboard.as_mut().unwrap()).newest = NOW - 3 * DAY;
+    let mut long_names = view(40);
+    for item in &mut Arc::make_mut(long_names.dashboard.as_mut().unwrap()).items {
+        item.name = format!("{} With a Name That Is Too Long for Every Place", item.name);
+    }
+    // Three names are at the top of the chart, and three at its bottom
+    let crowded = view_of(dashboard(40, |item, ago| {
+        let times = [2, 2, 2, 1, 1][(item as usize - 1).min(4)];
+        let price = if ago == 0 { 1000 * times } else { 1000 };
+        Some((
+            if item > 5 && ago == 0 {
+                price / 2
+            } else {
+                price
+            },
+            100,
+        ))
+    }));
+    let without_game = |days| {
+        let mut view = view(days);
+        view.status.game = Game::Missing;
+        view
+    };
     vec![
         // Until the first view is there, and until the app has looked for the game
-        (View::default(), &["Forever Trade Desk"]),
+        (View::default(), &["Forever Trade Desk", "!Can’t find"]),
         (
             without_prices(missing.clone()),
             &[
@@ -317,15 +358,44 @@ fn states() -> Vec<(View, &'static [&'static str])> {
                 "Day 1 of 7",
                 "From day 7",
                 "From day 2",
+                "!Watchlist",
+                "!Busiest items",
             ],
         ),
-        (view(1), &["Watchlist", "Busiest items", "From day 2"]),
+        (
+            view(1),
+            &[
+                "Watchlist",
+                "Busiest items",
+                "From day 2",
+                "!Day on the chart",
+            ],
+        ),
         (
             view(2),
             &["Day 2 of 7", "Days in the normal price: 2 of 30"],
         ),
-        (view(6), &["Day 6 of 7", "From day 7"]),
-        (view(7), &["Signals", "Within 5%: 7", "2 of 10 items"]),
+        (
+            view(6),
+            &[
+                "Day 6 of 7",
+                "From day 7",
+                "Built-in list of 8, until day 7",
+                "!7 days",
+                "!Within 5%",
+                "!From day 2",
+            ],
+        ),
+        (
+            view(7),
+            &[
+                "Within 5%: 7",
+                "3 of 10 items",
+                "8 busiest, busiest first",
+                "!From day",
+                "!Day 7",
+            ],
+        ),
         (view(40), &["Signals", "Middle of all 8: 0%"]),
         (view(400), &["Signals"]),
         (nothing_watched, &["Star an item to add it here."]),
@@ -341,7 +411,7 @@ fn states() -> Vec<(View, &'static [&'static str])> {
         ),
         (
             with(3, vec![no_access(), bad_file(true)]),
-            &["Can’t look in the game’s folder. Access is denied. "],
+            &["Can’t look in the game’s folder. Access is denied. Check that "],
         ),
         (
             with(1, vec![bad_file(true)]),
@@ -356,10 +426,28 @@ fn states() -> Vec<(View, &'static [&'static str])> {
             &[
                 "Can’t open your saved data. It’s damaged. ",
                 "Use a new file",
+                "!No prices yet",
             ],
         ),
-        (cannot_open(full_drive()), &["The drive is full. "]),
+        (
+            cannot_open(full_drive()),
+            &["The drive is full. ", "!No prices yet"],
+        ),
         (old, &["These prices are 3 days old. ", "Not now"]),
+        (long_names, &["Watch Falling Leaf With a Name"]),
+        (crowded, &["Above normal: 3", "Below normal: 3"]),
+        (
+            view(1),
+            &["Found the game and ForeverTrading. Read 7,412 prices"],
+        ),
+        (
+            without_game(1),
+            &[
+                "Read 7,412 prices from ForeverTrading",
+                "Can’t find the game any more",
+            ],
+        ),
+        (without_game(40), &["Can’t find the game any more"]),
     ]
 }
 
@@ -467,6 +555,21 @@ impl Screen {
         self.draw(vec![Event::ModifiersChanged(modifiers), press(true)]);
         let up = Event::ModifiersChanged(Modifiers::NONE);
         self.draw(vec![press(false), up]);
+        self.settle();
+    }
+
+    /// Draws as long as egui wants one more, like the app does.
+    fn settle(&mut self) {
+        let mut times = 0;
+        while !self.is_idle() {
+            self.draw(vec![]);
+            times += 1;
+            assert!(times < 5, "it never stops");
+        }
+    }
+
+    fn is_idle(&self) -> bool {
+        self.output.viewport_output[&ViewportId::ROOT].repaint_delay == Duration::MAX
     }
 
     fn point(&mut self, at: Pos2) {
@@ -540,6 +643,18 @@ impl Screen {
         self.things().into_iter().find(|thing| thing.id == focus)
     }
 
+    /// If there's a ring around this place or just inside, and nothing of it is cut off
+    fn has_ring(&self, place: Rect) -> bool {
+        self.shapes().into_iter().any(|(clip, shape)| match shape {
+            Shape::Rect(ring) if ring.stroke == Stroke::new(2.0, look::FOCUS) => {
+                let is_there = ring.rect == place || ring.rect == place.expand(2.0);
+                let painted = shape.visual_bounding_rect();
+                is_there && clip.expand(0.5).contains_rect(painted)
+            }
+            _ => false,
+        })
+    }
+
     fn focus_on(&mut self, name: &str) {
         let id = self.thing(name).id;
         // The keyboard test shows that people can get there too
@@ -565,23 +680,25 @@ impl Screen {
         panic!("the keyboard can't get to {name:?}");
     }
 
+    /// The star of an item in the table. It says where the row is.
+    fn star(&self, item: u32) -> Option<Rect> {
+        let (watch, stop) = (
+            format!("Watch {}", name(item)),
+            format!("Stop watching {}", name(item)),
+        );
+        let mut things = self.things().into_iter();
+        let star = things.find(|thing| {
+            thing.is_button && (thing.name.starts_with(&watch) || thing.name.starts_with(&stop))
+        });
+        star.map(|star| star.rect)
+    }
+
     /// The items in the table, from top to bottom
     fn items(&self) -> Vec<u32> {
-        let mut found = vec![];
-        for thing in self.things().iter().filter(|thing| thing.is_button) {
-            let star = |id: &u32| {
-                let (watch, stop) = (
-                    format!("Watch {}", name(*id)),
-                    format!("Stop watching {}", name(*id)),
-                );
-                thing.name == watch || thing.name == stop
-            };
-            found.extend(
-                (FALLING..=UNSEEN)
-                    .find(star)
-                    .map(|id| (thing.rect.top() as i32, id)),
-            );
-        }
+        let items = FALLING..=UNSEEN;
+        let mut found: Vec<_> = items
+            .filter_map(|id| Some((self.star(id)?.top() as i32, id)))
+            .collect();
         found.sort_unstable();
         found.into_iter().map(|(_, id)| id).collect()
     }
@@ -589,34 +706,40 @@ impl Screen {
     /// Where an item's number is in the table
     fn cell(&self, item: u32, column: &str) -> Pos2 {
         let (texts, _) = self.layers();
-        let place = |words: &str| {
-            let text = texts.iter().rev().find(|(text, _)| text == words);
-            text.unwrap_or_else(|| panic!("no {words:?} in the table"))
-                .1
-        };
-        pos2(place(column).center().x, place(name(item)).center().y)
+        let head = texts.iter().rev().find(|(text, _)| text == column);
+        let (_, head) = head.unwrap_or_else(|| panic!("no {column:?} in the table"));
+        pos2(head.center().x, self.star(item).unwrap().center().y)
     }
 
-    /// Every text on the screen that isn't cut off, with its place and its order: details and menus come later
-    fn texts(&self) -> Vec<Text> {
-        fn add(shape: &Shape, clip: Rect, texts: &mut Vec<Text>) {
+    /// Everything that's painted, from back to front, and where each is cut off
+    fn shapes(&self) -> Vec<(Rect, &Shape)> {
+        fn add<'a>(clip: Rect, shape: &'a Shape, shapes: &mut Vec<(Rect, &'a Shape)>) {
             match shape {
-                Shape::Vec(shapes) => shapes.iter().for_each(|shape| add(shape, clip, texts)),
-                Shape::Text(TextShape { pos, galley, .. }) => {
-                    let rect = galley.mesh_bounds.translate(pos.to_vec2()).intersect(clip);
-                    if rect.is_positive() {
-                        texts.push((galley.text().into(), rect));
-                    }
-                }
-                _ => {}
+                Shape::Vec(group) => group.iter().for_each(|shape| add(clip, shape, shapes)),
+                _ => shapes.push((clip, shape)),
             }
         }
-        let mut texts = vec![];
+        let mut shapes = vec![];
         for ClippedShape {
             clip_rect, shape, ..
         } in &self.output.shapes
         {
-            add(shape, *clip_rect, &mut texts);
+            add(*clip_rect, shape, &mut shapes);
+        }
+        shapes
+    }
+
+    /// Every text on the screen that isn't cut off, with its place and its order: details and menus come later
+    fn texts(&self) -> Vec<Text> {
+        let mut texts = vec![];
+        for (clip, shape) in self.shapes() {
+            let Shape::Text(TextShape { pos, galley, .. }) = shape else {
+                continue;
+            };
+            let rect = galley.mesh_bounds.translate(pos.to_vec2()).intersect(clip);
+            if rect.is_positive() {
+                texts.push((galley.text().into(), rect));
+            }
         }
         texts
     }
@@ -659,30 +782,52 @@ impl Screen {
     }
 }
 
+/// Checks everything that the window can show, with a few windows at once.
+fn in_every_state(size: Vec2, scale: f32, check: impl Fn(&mut Screen, &[&str]) + Sync) {
+    let (states, check) = (states(), &check);
+    thread::scope(|threads| {
+        for states in states.chunks(7) {
+            threads.spawn(move || {
+                let mut screen = Screen::of_size(size, View::default());
+                screen.scale = scale;
+                for (view, words) in states {
+                    screen.open(view.clone());
+                    check(&mut screen, words);
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn every_state_says_what_it_should() {
     for size in [BIG, SMALL] {
-        let mut screen = Screen::of_size(size, View::default());
-        for (view, words) in states() {
-            screen.open(view);
+        in_every_state(size, 1.0, |screen, words| {
             for words in words {
-                screen.thing(words);
+                match words.strip_prefix('!') {
+                    Some(words) => assert!(!screen.has(words), "{words}"),
+                    None => drop(screen.thing(words)),
+                }
             }
             // The account's name is in the path of its file
             let is_secret = |words: &String| words.contains("secret") || words.contains("account");
             assert!(!screen.things().iter().any(|thing| is_secret(&thing.name)));
             assert!(!screen.texts().iter().any(|(text, _)| is_secret(text)));
-        }
+        });
     }
 }
 
 #[test]
 fn no_text_covers_another() {
-    for size in [BIG, SMALL, vec2(1920.0, 1080.0)] {
+    for (size, scale) in [
+        (BIG, 1.0),
+        (BIG, 1.5),
+        (SMALL, 1.0),
+        (SMALL, 1.25),
+        (vec2(1920.0, 1080.0), 1.0),
+    ] {
         let window = Rect::from_min_size(Pos2::ZERO, size);
-        let mut screen = Screen::of_size(size, View::default());
-        for (view, _) in states() {
-            screen.open(view);
+        in_every_state(size, scale, |screen, _| {
             for key in [Key::Num1, Key::Num2, Key::Num3] {
                 screen.press(key);
                 let texts = screen.texts();
@@ -696,16 +841,14 @@ fn no_text_covers_another() {
                     }
                 }
             }
-        }
+        });
     }
 }
 
 #[test]
 fn the_keyboard_gets_everywhere_and_everything_has_a_name() {
     let window = Rect::from_min_size(Pos2::ZERO, SMALL);
-    let mut screen = Screen::of_size(SMALL, View::default());
-    for (view, _) in states() {
-        screen.open(view);
+    in_every_state(SMALL, 1.0, |screen, _| {
         let mut reached = BTreeSet::new();
         loop {
             screen.press(Key::Tab);
@@ -715,15 +858,23 @@ fn the_keyboard_gets_everywhere_and_everything_has_a_name() {
             if !reached.insert(focus.id) {
                 break;
             }
-            // Lists scroll to it
+            // Lists scroll to it, and it has a ring
             assert!(window.contains_rect(focus.rect), "{focus:?}");
+            assert!(screen.has_ring(focus.rect), "{focus:?}");
         }
         for thing in screen.things() {
             assert!(!thing.name.is_empty(), "{thing:?}");
             let can_be_used = thing.is_reachable || thing.is_button;
             assert_eq!(can_be_used, reached.contains(&thing.id), "{thing:?}");
         }
-    }
+        // It's the same way back
+        for _ in &reached {
+            screen.press_with(Modifiers::SHIFT, Key::Tab);
+            let focus = screen.focus().unwrap();
+            assert!(reached.contains(&focus.id));
+            assert!(screen.has_ring(focus.rect), "{focus:?}");
+        }
+    });
 }
 
 #[test]
@@ -1061,22 +1212,91 @@ fn the_table_can_be_sorted_both_ways() {
                 STEADY, WATCHED, UNSEEN, MANY, FALLING, RISING, DOUBTED, NEW, CHEAP, GONE,
             ],
             [
-                WATCHED, STEADY, UNSEEN, GONE, FALLING, RISING, DOUBTED, NEW, CHEAP, MANY,
+                WATCHED, STEADY, UNSEEN, GONE, RISING, DOUBTED, NEW, CHEAP, FALLING, MANY,
             ],
         ),
     ] {
+        // Names and signals start at the top, and numbers with the largest
+        let ways = (", sorted upwards", ", sorted downwards");
+        let (first, second) = match column {
+            "Item" | "Signal" => ways,
+            _ => (ways.1, ways.0),
+        };
         let clicks = [
-            (order, once.to_vec(), ", sorted "),
-            (order, twice.to_vec(), ", sorted "),
+            (order, once.to_vec(), first),
+            (order, twice.to_vec(), second),
             ("busiest first", busiest.clone(), ""),
         ];
         for (order, items, way) in clicks {
             screen.click_on(column);
             assert_eq!(screen.items(), items, "{column}, {order}");
             assert!(screen.shows(&format!("8 busiest, {order}")), "{order}");
-            assert!(screen.thing(column).name.contains(way));
+            assert_eq!(screen.thing(column).name, format!("{column}{way}"));
         }
     }
+    // Another column starts in its own way
+    screen.click_on("Price");
+    screen.click_on("Item");
+    assert_eq!(screen.thing("Item").name, "Item, sorted upwards");
+}
+
+#[test]
+fn the_table_says_how_many_days_it_is_about() {
+    let mut screen = Screen::new(View::default());
+    for (size, days, key, expected) in [
+        (BIG, 1, Key::Num2, ["Last 30 days", "30-day change"]),
+        (BIG, 2, Key::Num2, ["Last 2 days", "2-day change"]),
+        (BIG, 40, Key::Num1, ["Last 7 days", "7-day change"]),
+        (BIG, 40, Key::Num3, ["Last 40 days", "40-day change"]),
+        (SMALL, 40, Key::Num1, ["Last 7 days", "Change"]),
+    ] {
+        screen.size = size;
+        screen.open(view(days));
+        screen.press(key);
+        for words in expected {
+            assert!(screen.shows(words), "{size:?}, {days}: {words}");
+        }
+    }
+}
+
+#[test]
+fn a_change_is_on_screen_at_once() {
+    let mut screen = Screen::new(view(40));
+    let seen = |screen: &Screen| format!("{:?} {:?}", screen.things(), screen.texts());
+    for name in ["7 days", "Listed", "90 days", "Item"] {
+        let at = screen.thing(name).rect.center();
+        screen.point(at);
+        let before = seen(&screen);
+        for pressed in [true, false] {
+            screen.draw(vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+        let after = seen(&screen);
+        assert_ne!(after, before, "{name}");
+        screen.draw(vec![]);
+        assert_eq!(seen(&screen), after, "{name}");
+    }
+}
+
+#[test]
+fn the_pointer_or_the_keyboard_decides_whichever_was_used_last() {
+    let mut screen = Screen::new(view(40));
+    screen.tab_to("Falling Leaf. Signal: ");
+    assert!(screen.details().starts_with("Falling Leaf, Signal: "));
+    screen.point(screen.cell(CHEAP, "Price"));
+    assert!(screen.details().starts_with("5g 00s, "));
+    screen.point(Pos2::ZERO);
+    assert_eq!(screen.details(), "");
+    // The pointer is still there, but the keyboard is on the next star
+    screen.press(Key::Tab);
+    assert_eq!(screen.focus().unwrap().name, "Watch Rising Bread");
+    assert_eq!(screen.details(), "");
+    screen.press(Key::Tab);
+    assert!(screen.details().starts_with("Rising Bread, Signal: "));
 }
 
 #[test]
@@ -1108,10 +1328,38 @@ fn a_row_has_a_menu() {
             assert!(!screen.has("Copy the name"));
         }
     }
+    // Only the other button opens it
+    screen.click(screen.cell(MANY, "Item"), PointerButton::Primary);
+    assert!(!screen.has("Copy the name"));
     screen.click(screen.cell(MANY, "Item"), PointerButton::Secondary);
     screen.click_on("Copy the name");
     assert_eq!(screen.copied, ["Many Buttons"]);
     assert!(!screen.has("Copy the name"));
+
+    // It's inside the window wherever the click was
+    let window = Rect::from_min_size(Pos2::ZERO, SMALL);
+    let mut screen = Screen::of_size(SMALL, view(40));
+    let lowest_row = pos2(900.0, 590.0);
+    screen.click(lowest_row, PointerButton::Secondary);
+    assert_eq!(screen.on_top().len(), 3);
+    for choice in screen.on_top() {
+        assert!(window.contains_rect(screen.thing(&choice).rect), "{choice}");
+    }
+}
+
+#[test]
+fn a_menu_works_with_the_pointer_and_the_keyboard_at_once() {
+    let mut screen = Screen::new(view(40));
+    screen.click(screen.cell(FALLING, "Listed"), PointerButton::Secondary);
+    let choice = |screen: &Screen| screen.focus().unwrap().name;
+    assert_eq!(choice(&screen), "Watch");
+    screen.point(screen.thing("Copy the name").rect.center());
+    assert_eq!(choice(&screen), "Copy the name");
+    // The pointer stays where it is
+    screen.press(Key::ArrowUp);
+    assert_eq!(choice(&screen), "Hide from the dashboard");
+    screen.point(screen.thing("Watch").rect.center());
+    assert_eq!(choice(&screen), "Watch");
 }
 
 #[test]
@@ -1149,6 +1397,31 @@ fn a_menu_works_with_the_keyboard() {
     screen.press(Key::Enter);
     assert_eq!(screen.asks, [Ask::Order(Order::Hide(FALLING))]);
     is_on(&screen, &row.name);
+}
+
+#[test]
+fn a_long_menu_scrolls_to_the_choice() {
+    let mut view = view(40);
+    let known = view.markets.remove(0);
+    let rulesets = ["normal", "pvp", "roleplay", "hardcore"];
+    let names = rulesets.iter().flat_map(|rules| {
+        let regions = ["us", "eu", "kr", "tw", "cn"];
+        regions.map(|region| format!("{region}-{rules}-horde"))
+    });
+    let markets = names.map(|name| KnownMarket {
+        market: Market::named(&name).unwrap(),
+        ..known.clone()
+    });
+    view.markets = markets.collect();
+    let mut screen = Screen::of_size(SMALL, view);
+    screen.tab_to("Market: ");
+    screen.press(Key::Enter);
+    let menu = Rect::from_min_size(Pos2::ZERO, SMALL).shrink(8.0);
+    for _ in 0..20 {
+        let choice = screen.focus().unwrap();
+        assert!(menu.contains_rect(choice.rect), "{choice:?}");
+        screen.press(Key::ArrowDown);
+    }
 }
 
 #[test]
@@ -1270,37 +1543,38 @@ fn the_chart_shows_the_item_under_the_pointer() {
     }
     // Between the lines, it's only about the day
     screen.point(pos2(chart.right() - 1.0, chart.top() + 40.0));
-    assert!(
-        screen
-            .details()
-            .starts_with("Today, Middle of all 8: 0%, Forever")
-    );
+    let expected = format!("Today, Middle of all 8: 0%, {scan}, 12 minutes ago");
+    assert_eq!(screen.details(), expected);
     assert_eq!(screen.window.state.item, None);
 }
 
 #[test]
 fn the_figures_say_where_the_market_is() {
     let mut screen = Screen::new(View::default());
-    for (name, price, figures) in [
+    for (name, price, figures, month_ago) in [
         (
             "flat",
             (|_| 1000) as fn(i64) -> i64,
             ["0%", "0%", "0", "8", "0"],
+            "0%",
         ),
         (
             "falling",
             |ago| 1000 + 70 * ago,
             ["−50%", "−26%", "8", "0", "0"],
+            "+54%",
         ),
         (
             "rising",
             |ago| 10_000 - 250 * ago,
             ["+57%", "+29%", "0", "0", "8"],
+            "−61%",
         ),
         (
             "spiking",
             |ago| if ago == 0 { 200 } else { 100 },
             ["+100%", "0%", "0", "0", "8"],
+            "0%",
         ),
     ] {
         let price = |_, ago| Some((price(ago), 100));
@@ -1313,17 +1587,18 @@ fn the_figures_say_where_the_market_is() {
             "Above normal",
         ];
         for (label, figure) in labels.into_iter().zip(figures) {
-            assert_eq!(
-                screen.thing(label).name,
-                format!("{label}: {figure}"),
-                "{name}"
-            );
+            let words = format!("{label}: {figure}");
+            assert_eq!(screen.thing(label).name, words, "{name}");
         }
         // The thick line has its name at its end, also if that's outside the scale
         let chart = screen.thing("Day on the chart").rect;
         let texts = screen.texts();
         let line = texts.iter().rfind(|(text, _)| text == labels[0]).unwrap().1;
         assert!(line.left() > chart.right() && chart.y_range().contains(line.center().y));
+
+        screen.point(screen.thing(labels[0]).rect.center());
+        let month_ago = format!("30 days ago: {month_ago}");
+        assert!(screen.details().contains(&month_ago), "{name}");
     }
 }
 
@@ -1397,10 +1672,32 @@ fn the_worst_problem_comes_first() {
         assert!(screen.shows(title), "{title}");
         assert_eq!(screen.shows(&format!("1 of {}", n + 1)), n > 0);
     }
-    // The window's own thread and the one that reads can have the same one
-    view.problem = Some(damaged());
+    // The window's own thread and the one that reads can have the same one, and not notice the same
+    view.problem = Some(full_drive());
     screen.open(view.clone());
     assert!(screen.shows("1 of 4"));
+}
+
+#[test]
+fn a_problem_says_when_the_prices_on_screen_are_from() {
+    let clock = Clock::stopped(NOW);
+    let yesterday = NOW - DAY;
+    let mut screen = Screen::new(View::default());
+    for (newest, when) in [
+        (SCANNED, clock.time(SCANNED)),
+        (yesterday, clock.date(yesterday)),
+    ] {
+        for is_too_big in [true, false] {
+            let mut view = view(40);
+            Arc::make_mut(view.dashboard.as_mut().unwrap()).newest = newest;
+            view.status.problems = vec![bad_file(is_too_big)];
+            screen.open(view);
+            let words = screen.texts().into_iter().map(|(text, _)| text);
+            let sentence = format!(" These prices are from {when}.");
+            let found = words.filter(|words| words.ends_with(&sentence)).count();
+            assert_eq!(found, 1, "{when}");
+        }
+    }
 }
 
 #[test]
@@ -1448,29 +1745,19 @@ fn an_item_that_left_the_table_keeps_its_place() {
 
 #[test]
 fn an_idle_window_is_not_drawn_again() {
-    let mut screen = Screen::new(View::default());
-    let is_idle = |screen: &mut Screen| {
-        // egui draws a few more after something happened
-        for _ in 0..3 {
-            screen.draw(vec![]);
-        }
-        let window = &screen.output.viewport_output[&ViewportId::ROOT];
-        assert_eq!(window.repaint_delay, Duration::MAX);
-    };
-    for (view, _) in states() {
-        let has_prices = view.dashboard.is_some();
-        screen.open(view);
-        is_idle(&mut screen);
+    in_every_state(BIG, 1.0, |screen, _| {
+        screen.settle();
         // Also with the keyboard somewhere, with hover details, and with a menu
         screen.press(Key::Tab);
-        is_idle(&mut screen);
-        if has_prices {
+        if screen.star(CHEAP).is_some() {
             screen.point(screen.cell(CHEAP, "Price"));
-            is_idle(&mut screen);
+            screen.settle();
             screen.click(screen.cell(CHEAP, "Price"), PointerButton::Secondary);
-            is_idle(&mut screen);
+            screen.settle();
         }
-    }
+        screen.draw(vec![]);
+        assert!(screen.is_idle());
+    });
 }
 
 #[test]
@@ -1481,15 +1768,37 @@ fn it_works_at_any_size() {
         (SMALL, 3.0),
         (vec2(5000.0, 3000.0), 0.5),
     ] {
-        let mut screen = Screen::new(View::default());
-        (screen.size, screen.scale) = (size, scale);
-        for (view, _) in states() {
-            screen.open(view);
+        in_every_state(size, scale, |screen, _| {
             screen.press(Key::Num1);
             screen.press(Key::Tab);
             for part in [0.2, 0.8] {
                 screen.click((size * part).to_pos2(), PointerButton::Secondary);
             }
+        });
+    }
+}
+
+#[test]
+fn details_are_never_cut_off() {
+    // The last one is narrower than the window can be, so there the chart is near the right edge
+    for size in [BIG, SMALL, vec2(340.0, 900.0)] {
+        let mut screen = Screen::of_size(size, view(40));
+        let window = Rect::from_min_size(Pos2::ZERO, size);
+        let row = screen.star(FALLING).unwrap().center().y;
+        for y in [200.0, row] {
+            let mut found = 0;
+            for part in 1..20 {
+                screen.point(pos2(size.x * part as f32 / 20.0, y));
+                for (_, shape) in screen.shapes() {
+                    if let Shape::Rect(details) = shape
+                        && details.fill == look::TOOLTIP
+                    {
+                        assert!(window.contains_rect(details.rect), "{details:?}");
+                        found += 1;
+                    }
+                }
+            }
+            assert!(found > 5, "{size:?}, {y}: {found}");
         }
     }
 }

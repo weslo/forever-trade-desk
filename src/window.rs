@@ -19,8 +19,9 @@ use std::path::PathBuf;
 use eframe::egui::{Color32, Context, Event, Key, Rect, Ui, pos2, vec2};
 
 use crate::clock::Clock;
+use crate::dashboard::NEAR;
 use crate::desk::{Order, View};
-use crate::signals::WEEK;
+use crate::signals::{MONTH, WEEK};
 use facts::Facts;
 use frame::{SIDE, STATUS_HEIGHT, TOP_HEIGHT};
 use menu::Menu;
@@ -197,4 +198,7 @@ fn dashboard_in(ui: &mut Ui, space: Rect, view: &View, facts: &Facts, state: &mu
     table::show(ui, below, view, facts, state);
 }
 
-const _: () = assert!(WEEK == 7, "the window says \"7 days\" in a few places");
+const _: () = assert!(
+    WEEK == 7 && MONTH == 30 && NEAR == 5,
+    "the window has these numbers in its words too"
+);

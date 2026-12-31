@@ -70,7 +70,6 @@ fn show_item(
         let words = format!("{}. {}", item.name, facts.flag(item).words());
         WidgetInfo::labeled(Role::Label, true, words)
     });
-    parts::keep_in_sight(&control);
     if state.hover.is_on(ui, row) {
         ui.painter().rect_filled(row, 0.0, look::FIELD);
     }

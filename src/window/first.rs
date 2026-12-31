@@ -1,6 +1,6 @@
 //! What the window shows as long as there are no prices: what to do next.
 
-use eframe::egui::{Align, Painter, Pos2, Rect, Role, Stroke, StrokeKind, Ui, pos2, vec2};
+use eframe::egui::{Align, Color32, Painter, Pos2, Rect, Role, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::look::{self, Type};
 use super::parts::{self, BUTTON_HEIGHT, Button, RADIUS, Sign};
@@ -142,7 +142,7 @@ impl<'a> Page<'a> {
         self.at.y += height;
     }
 
-    fn line(&mut self, style: Type, color: eframe::egui::Color32, words: &str, role: Role) {
+    fn line(&mut self, style: Type, color: Color32, words: &str, role: Role) {
         let at = self.at + vec2(0.0, style.line / 2.0);
         let place = parts::text(self.ui.painter(), at, Align::Min, style, color, words);
         parts::say(self.ui, words, place, role, words);

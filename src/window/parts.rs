@@ -8,9 +8,9 @@ use std::sync::Arc;
 use eframe::egui::emath::GuiRounding as _;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Align, Color32, Context, CursorIcon, Galley, Id, LayerId, Mesh, Order, Painter, Pos2, Rect,
-    Response, Role, Sense, Shape, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, Vec2, WidgetInfo,
-    pos2, vec2,
+    Align, Color32, Context, CursorIcon, Galley, Id, LayerId, Mesh, Order, Painter, Pos2, Rangef,
+    Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use super::frame::STATUS_HEIGHT;
@@ -108,12 +108,12 @@ pub fn width(painter: &Painter, style: Type, text: &str) -> f32 {
 }
 
 /// A line from left to right, 1px high, with its top at `y`
-pub fn line(painter: &Painter, x: impl Into<eframe::egui::Rangef>, y: f32, color: Color32) {
+pub fn line(painter: &Painter, x: impl Into<Rangef>, y: f32, color: Color32) {
     painter.rect_filled(Rect::from_x_y_ranges(x, y..=y + 1.0), 0.0, color);
 }
 
 /// A line from top to bottom, 1px wide, with its left side at `x`
-pub fn upright(painter: &Painter, x: f32, y: impl Into<eframe::egui::Rangef>, color: Color32) {
+pub fn upright(painter: &Painter, x: f32, y: impl Into<Rangef>, color: Color32) {
     painter.rect_filled(Rect::from_x_y_ranges(x..=x + 1.0, y), 0.0, color);
 }
 
@@ -162,35 +162,29 @@ pub fn part_of(ui: &mut Ui, id: &str, rect: Rect) -> Ui {
     part
 }
 
-/// Scrolls to a control when it gets the keyboard.
-pub fn keep_in_sight(control: &Response) {
-    if control.gained_focus() {
-        control.scroll_to_me(None);
-    }
-}
-
 /// Something to press. Its name is for screen readers.
 pub fn control(ui: &Ui, id: Id, rect: Rect, role: Role, name: &str) -> Response {
     let control = ui.interact(rect, id, Sense::click());
     control.widget_info(|| WidgetInfo::labeled(role, true, name));
-    keep_in_sight(&control);
     control.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Shows that a control has the keyboard. The ring goes around it, or just inside where there's no room.
+/// Shows that a control has the keyboard, and scrolls to it in a list. The ring goes around it, or just inside where
+/// there's no room.
 pub fn focus_ring(ui: &Ui, control: &Response, is_inside: bool) {
     if !control.has_focus() {
         return;
     }
     let ring = Stroke::new(2.0, look::FOCUS);
-    if is_inside {
-        let rect = control.rect;
-        ui.painter()
-            .rect_stroke(rect, 0.0, ring, StrokeKind::Inside);
+    let (around, radius, kind) = if is_inside {
+        (0.0, 0.0, StrokeKind::Inside)
     } else {
-        let rect = control.rect.expand(2.0);
-        ui.painter()
-            .rect_stroke(rect, RADIUS + 2.0, ring, StrokeKind::Outside);
+        (2.0, RADIUS + 2.0, StrokeKind::Outside)
+    };
+    let rect = control.rect.expand(around);
+    ui.painter().rect_stroke(rect, radius, ring, kind);
+    if control.gained_focus() {
+        ui.scroll_to_rect(rect.expand(around), None);
     }
 }
 

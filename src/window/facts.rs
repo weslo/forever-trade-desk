@@ -443,9 +443,7 @@ impl Facts<'_> {
         let mut lines = vec![line("Middle of", number_of(items, "item"))];
         let week_ago = self.dashboard.middle_a_week_ago().map(percent);
         lines.extend(week_ago.map(|then| line("7 days ago", change(then))));
-        let first = today - MONTH + 1;
-        let month_ago = self.dashboard.middle(first).map(percent);
-        let month_ago = month_ago.filter(|_| first >= self.dashboard.first_day);
+        let month_ago = self.dashboard.middle(today - MONTH).map(percent);
         lines.extend(month_ago.map(|then| line("30 days ago", change(then))));
         let days = number_of(self.dashboard.days, "day");
         lines.push(line("Normal price", format!("Middle of {days}")));
