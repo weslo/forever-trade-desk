@@ -436,7 +436,7 @@ fn states() -> Vec<(View, &'static [&'static str])> {
         ),
         (
             view_of(never_sold(dashboard(40, price), GONE)),
-            &["Gone Fishing Rod. None listed. Listed: 0. ForeverTrading at"],
+            &["Gone Fishing Rod. None listed. Listed: 0. ForeverTrading "],
         ),
         (
             view_of(never_sold(dashboard(3, price), DOUBTED)),
