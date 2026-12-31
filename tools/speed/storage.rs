@@ -132,7 +132,12 @@ fn main() {
         median(&mut times)
     );
     let mut times: Vec<_> = (0..21)
-        .map(|_| time(|| assert!(storage.now(&market, &[1]).unwrap().is_empty())))
+        .map(|_| {
+            time(|| {
+                let now = storage.now(&market, &[1]).unwrap();
+                assert!(now[0].prices.is_empty());
+            })
+        })
         .collect();
     println!(
         "Looking for an item that was never seen: {:.1} ms",
