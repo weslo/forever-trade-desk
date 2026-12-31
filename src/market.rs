@@ -62,6 +62,8 @@ pub struct Report {
     pub unknown: Vec<String>,
     /// What items are called, by their numbers
     pub names: BTreeMap<u32, String>,
+    /// The items that the player watches there, in the order they were picked
+    pub watched: Vec<u32>,
 }
 
 /// What a source says about one market

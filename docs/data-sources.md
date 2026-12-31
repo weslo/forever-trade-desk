@@ -23,7 +23,7 @@ updated 2026-12-14).
 - Send GET requests to `https://api.undermine.exchange` with `Authorization: ApiKey <key>` and
   `Accept-Encoding: gzip`, which costs fewer points.
 - Say what the app is in each one, which is our own rule (REQ-060):
-  `User-Agent: forever-trade-desk/0.1.0 (+https://github.com/weslo/forever-trade-desk)`.
+  `User-Agent: forever-trade-desk/<version> (+https://github.com/weslo/forever-trade-desk)`.
 - Every answer is wrapped: `{"request": {...}, "result": {...}}`. Prices are in copper. Times are in UTC.
 - The limit is 3,000 points in any hour. The docs don't say what the answer is when you go over it.
 - No key gives 401, and a malformed key gives 403.

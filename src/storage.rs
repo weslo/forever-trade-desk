@@ -127,6 +127,10 @@ const STEPS: [&str; 1] = ["
 /// name in it.
 pub const GAME_FOLDER: &str = "game folder";
 
+/// The setting for when the watchlist started with what was watched in an addon, in seconds since 1970. It's 0 if the
+/// user had already started it.
+const WATCHLIST_STARTED: &str = "watchlist started";
+
 /// The app's saved data. Use it off the interface thread.
 pub struct Storage {
     db: Connection,
@@ -149,6 +153,16 @@ pub struct Saved {
     /// In copper
     pub price: i64,
     pub source: Source,
+}
+
+/// A market that has prices
+#[derive(Clone, Debug, PartialEq)]
+pub struct KnownMarket {
+    pub market: Market,
+    /// Where the prices on its newest day are from
+    pub sources: Vec<Source>,
+    /// When the newest one is from, in seconds since 1970, UTC
+    pub newest: i64,
 }
 
 /// What the app last knew about an item
@@ -276,6 +290,9 @@ impl Storage {
 
     /// Adds what's in an addon's file, and remembers that this version of the app has read it. `time` is when it did,
     /// in seconds since 1970. Files with the same time count as one update.
+    ///
+    /// The first update also starts the watchlist with the items that are watched in the addon, unless something is on
+    /// it already. After that, each keeps its own.
     pub fn add_file(&mut self, file: AddonFile, report: Report, time: i64) -> Result<usize, Error> {
         self.add_from(file.source, Some((file, time)), report)
     }
@@ -350,6 +367,21 @@ impl Storage {
                  ON CONFLICT DO UPDATE SET version = excluded.version",
                 (source as u8, file.modified, file.size, VERSION),
             )?;
+            tx.execute(
+                "INSERT INTO settings (name, value)
+                 VALUES (?1, iif(EXISTS (SELECT 1 FROM lists WHERE list = ?2), '0', ?3))
+                 ON CONFLICT DO NOTHING",
+                (WATCHLIST_STARTED, List::Watchlist as u8, time.to_string()),
+            )?;
+            let mut watch = tx.prepare(
+                "INSERT INTO lists (item, list)
+                 SELECT ?1, ?2 WHERE (SELECT value FROM settings WHERE name = ?3) = ?4
+                 ON CONFLICT DO NOTHING",
+            )?;
+            for item in report.watched {
+                let list = List::Watchlist as u8;
+                watch.execute((item, list, WATCHLIST_STARTED, time.to_string()))?;
+            }
             if new > 0 {
                 tx.execute(
                     "INSERT INTO updates (source, time, prices) VALUES (?1, ?2, ?3)
@@ -409,29 +441,83 @@ impl Storage {
         Ok(updates.collect::<Result<_, _>>()?)
     }
 
+    /// The markets that have prices, by name
+    pub fn markets(&self) -> Result<Vec<KnownMarket>, Error> {
+        let mut rows = self.db.prepare(
+            "SELECT name, source, max(time)
+             FROM (SELECT market, id AS newest, max(day) FROM days GROUP BY market)
+                 JOIN markets ON markets.id = market JOIN prices ON day = newest
+             GROUP BY name, source ORDER BY name, source",
+        )?;
+        let mut rows = rows.query([])?;
+        let mut markets: Vec<KnownMarket> = vec![];
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(0)?;
+            if markets.last().is_none_or(|last| last.market.name() != name) {
+                markets.push(KnownMarket {
+                    market: Market::named(&name).ok_or(Error::Damaged)?,
+                    sources: vec![],
+                    newest: 0,
+                });
+            }
+            if let Some(last) = markets.last_mut() {
+                last.sources.push(row.get(1)?);
+                last.newest = last.newest.max(row.get(2)?);
+            }
+        }
+        Ok(markets)
+    }
+
+    /// The days that a market has prices from, the newest first. They're counted from 1970 in UTC.
+    pub fn days(&self, market: &Market) -> Result<Vec<i64>, Error> {
+        let days = self.day_ids(market, 0)?;
+        Ok(days.into_iter().map(|(day, _)| day).collect())
+    }
+
     /// What items cost on each day from `since` on, by item and then by day. Days are counted from 1970 in UTC. On the
     /// market's newest day, it's the newest price.
     pub fn daily(&self, market: &Market, items: &[u32], since: i64) -> Result<Vec<Saved>, Error> {
         // So it locks the file once, and not for every price
         let _tx = self.db.unchecked_transaction()?;
         let mut find = self.db.prepare(FIND)?;
-        let mut all: Vec<Saved> = vec![];
+        let mut all = vec![];
         // A closing price on the first day could be the same one as the price before it
-        for (_, id) in self.days(market, since - 1)? {
+        for (_, id) in self.day_ids(market, since - 1)? {
             for &item in items {
                 all.extend(prices_on(&mut find, id, item)?.first());
             }
         }
-        all.sort_unstable();
-        all.dedup_by(|price, before| price.may_be(before, self.midnight));
-        all.retain(|price| price.day() >= since);
-        Ok(all)
+        Ok(self.one_a_day(all, since))
+    }
+
+    /// The same for every item of the market
+    pub fn daily_of_all(&self, market: &Market, since: i64) -> Result<Vec<Saved>, Error> {
+        let _tx = self.db.unchecked_transaction()?;
+        let mut find = self.db.prepare(
+            "SELECT item, time, kind, quantity, price, source FROM prices WHERE day = ?1 ORDER BY item",
+        )?;
+        let mut all = vec![];
+        for (_, id) in self.day_ids(market, since - 1)? {
+            let prices = find.query_map([id], Saved::read)?;
+            let prices: Vec<_> = prices.collect::<Result<_, _>>()?;
+            let of_items = prices.chunk_by(|a, b| a.item == b.item);
+            all.extend(of_items.filter_map(|prices| that_count(prices).max()));
+        }
+        Ok(self.one_a_day(all, since))
+    }
+
+    /// Takes out a closing price if it could be the same one as the price before it.
+    fn one_a_day(&self, mut prices: Vec<Saved>, since: i64) -> Vec<Saved> {
+        prices.sort_unstable();
+        prices.dedup_by(|price, before| price.may_be(before, self.midnight));
+        prices.retain(|price| price.day() >= since);
+        prices
     }
 
     /// What the app last knew about these items, in the same order. One that never had a price is left out.
     pub fn now(&self, market: &Market, items: &[u32]) -> Result<Vec<Now>, Error> {
         let _tx = self.db.unchecked_transaction()?;
-        let days = self.days(market, 0)?;
+        let days = self.day_ids(market, 0)?;
         let mut find = self.db.prepare(FIND)?;
         let mut complete = self.db.prepare(
             "SELECT time, source FROM scans
@@ -517,6 +603,13 @@ impl Storage {
         Ok(scans.collect::<Result<_, _>>()?)
     }
 
+    /// If a source has seen a whole market. Then an item without a price wasn't for sale.
+    pub fn was_seen_whole(&self, market: &Market) -> Result<bool, Error> {
+        let scan = "SELECT EXISTS (SELECT 1 FROM scans
+                    WHERE market = (SELECT id FROM markets WHERE name = ?1) AND complete)";
+        Ok(self.db.query_row(scan, [market.name()], |row| row.get(0))?)
+    }
+
     /// The newest price levels that each source has for an item
     pub fn levels(&self, market: &Market, item: u32) -> Result<Vec<(Source, PriceLevels)>, Error> {
         let mut rows = self.db.prepare(
@@ -553,7 +646,7 @@ impl Storage {
     }
 
     /// The days that a market has prices from, `since` or later, and their numbers in the file. The newest comes first.
-    fn days(&self, market: &Market, since: i64) -> Result<Vec<(i64, i64)>, Error> {
+    fn day_ids(&self, market: &Market, since: i64) -> Result<Vec<(i64, i64)>, Error> {
         let mut rows = self.db.prepare(
             "SELECT day, id FROM days
              WHERE market = (SELECT id FROM markets WHERE name = ?1) AND day >= ?2
@@ -920,14 +1013,19 @@ const FIND: &str = "SELECT item, time, kind, quantity, price, source FROM prices
 /// What each source last saw an item for on a day, the newest first
 fn prices_on(find: &mut Statement, day: i64, item: u32) -> Result<Vec<Saved>, Error> {
     let prices = find.query_map((day, item), Saved::read)?;
-    let mut prices: Vec<_> = prices.collect::<Result<_, _>>()?;
-    // If it was also seen that day, the day isn't over, and Undermine's price for all of it has to wait
-    let was_seen = |price: &Saved| price.kind != Kind::Daily && !price.is_guess();
-    if prices.iter().any(was_seen) {
-        prices.retain(|price| price.kind != Kind::Daily);
-    }
+    let prices: Vec<_> = prices.collect::<Result<_, _>>()?;
+    let mut prices: Vec<_> = that_count(&prices).copied().collect();
     prices.sort_unstable_by_key(|price| Reverse(*price));
     Ok(prices)
+}
+
+/// The prices of an item that count on a day. If it was also seen that day, the day isn't over, and Undermine's price
+/// for all of it has to wait.
+fn that_count(prices: &[Saved]) -> impl Iterator<Item = &Saved> {
+    let mut prices_seen = prices.iter().filter(|price| price.kind != Kind::Daily);
+    let was_seen = prices_seen.any(|price| !price.is_guess());
+    let counts = move |price: &&Saved| !was_seen || price.kind != Kind::Daily;
+    prices.iter().filter(counts)
 }
 
 /// What each source last saw an item for, on the newest of these days that has a price. The newest comes first.
@@ -1040,6 +1138,7 @@ impl From<rusqlite::Error> for Error {
 #[cfg(test)]
 mod tests {
     use std::process::Command;
+    use std::slice;
     use std::thread;
     use std::time::Duration;
 
@@ -1870,6 +1969,61 @@ mod tests {
     }
 
     #[test]
+    fn a_market_was_only_seen_whole_if_a_source_says_so() {
+        let folder = Folder::new("whole");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        for (complete, expected) in [(false, false), (true, true), (false, true)] {
+            let source = Source::ForeverTrading;
+            storage.add(source, scan(MIDNIGHT, complete)).unwrap();
+            assert_eq!(storage.was_seen_whole(&here()).unwrap(), expected);
+            assert!(!storage.was_seen_whole(&elsewhere()).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_market_has_the_days_and_sources_of_its_prices() {
+        let folder = Folder::new("markets");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        assert_eq!(storage.markets().unwrap(), []);
+        let (addon, undermine) = (Source::ForeverTrading, Source::Undermine);
+        let at = |hour| MIDNIGHT + hour * HOUR;
+        // The older day doesn't count, and neither does a market without a price
+        let old = price(1, at(1), 100, 1);
+        let new = [
+            price(1, at(50), 100, 1),
+            price(2, at(51), 100, 1),
+            price(3, at(49), 100, 1),
+        ];
+        storage.add(Source::Auctionator, prices([old])).unwrap();
+        storage.add(addon, prices(new)).unwrap();
+        storage.add(undermine, prices([new[0]])).unwrap();
+        let mut other = scan(at(90), true);
+        let empty = other.markets.remove(&here()).unwrap();
+        other.markets.insert(elsewhere(), empty);
+        storage.add(addon, other).unwrap();
+        let known = KnownMarket {
+            market: here(),
+            sources: vec![addon, undermine],
+            newest: at(51),
+        };
+        assert_eq!(storage.markets().unwrap(), slice::from_ref(&known));
+        let days = [MIDNIGHT / DAY + 2, MIDNIGHT / DAY];
+        assert_eq!(storage.days(&here()).unwrap(), days);
+        assert_eq!(storage.days(&elsewhere()).unwrap(), []);
+
+        let mut other = prices([old]);
+        let price = other.markets.remove(&here()).unwrap();
+        other.markets.insert(elsewhere(), price);
+        storage.add(undermine, other).unwrap();
+        let other = KnownMarket {
+            market: elsewhere(),
+            sources: vec![undermine],
+            newest: at(1),
+        };
+        assert_eq!(storage.markets().unwrap(), [known, other]);
+    }
+
+    #[test]
     fn only_the_newest_price_levels_stay() {
         let folder = Folder::new("levels");
         let mut storage = Storage::open(&folder.0).unwrap();
@@ -2054,6 +2208,10 @@ mod tests {
                     let items = [1, 2, 3];
                     let levels = items.map(|item| storage.levels(&market, item).unwrap());
                     let daily = storage.daily(&market, &items, 0).unwrap();
+                    for since in [0, MIDNIGHT / DAY + 1] {
+                        let some = storage.daily(&market, &items, since).unwrap();
+                        assert_eq!(storage.daily_of_all(&market, since).unwrap(), some);
+                    }
                     (daily, storage.now(&market, &items).unwrap(), levels)
                 });
                 (everything(&storage), markets)
@@ -2225,6 +2383,52 @@ mod tests {
         let left = "SELECT count(*) FROM files";
         let left: u8 = storage.db.query_row(left, [], |row| row.get(0)).unwrap();
         assert_eq!(left, 1);
+    }
+
+    #[test]
+    fn the_watchlist_starts_with_what_the_addon_has() {
+        let folder = Folder::new("watched");
+        let watched = |items: &[u32]| Report {
+            watched: items.to_vec(),
+            ..Report::default()
+        };
+        let file = |size| AddonFile {
+            source: Source::ForeverTrading,
+            modified: 0,
+            size,
+        };
+        let on = |storage: &Storage| storage.items_on(List::Watchlist).unwrap();
+
+        let mut storage = Storage::open(&folder.0.join("1")).unwrap();
+        storage.put_on(List::Hidden, 7).unwrap();
+        // Two accounts' files, in one update
+        storage.add_file(file(1), watched(&[5, 7, 3]), 100).unwrap();
+        storage.add_file(file(2), watched(&[3, 9]), 100).unwrap();
+        assert_eq!(on(&storage), [5, 3, 9]);
+        // After that, each keeps its own
+        storage.take_off(3).unwrap();
+        storage.add_file(file(3), watched(&[3, 1]), 200).unwrap();
+        assert_eq!(on(&storage), [5, 9]);
+        for item in [5, 9] {
+            storage.take_off(item).unwrap();
+        }
+        storage.add_file(file(4), watched(&[3, 1]), 300).unwrap();
+        assert_eq!(on(&storage), []);
+
+        // The addon had none at first
+        let mut storage = Storage::open(&folder.0.join("2")).unwrap();
+        storage.add_file(file(1), watched(&[]), 100).unwrap();
+        storage.add_file(file(2), watched(&[1]), 200).unwrap();
+        assert_eq!(on(&storage), []);
+
+        // The user had already started one, and then took it all off
+        let mut storage = Storage::open(&folder.0.join("3")).unwrap();
+        storage.put_on(List::Watchlist, 2).unwrap();
+        storage.add_file(file(1), watched(&[1]), 100).unwrap();
+        assert_eq!(on(&storage), [2]);
+        storage.take_off(2).unwrap();
+        storage.add_file(file(2), watched(&[1]), 100).unwrap();
+        assert_eq!(on(&storage), []);
     }
 
     #[test]
