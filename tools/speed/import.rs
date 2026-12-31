@@ -53,7 +53,7 @@ fn main() {
     let first = median(5, || {
         run += 1;
         let mut storage = Storage::open(&folder.join(run.to_string())).unwrap();
-        time(|| assert!(import(&mut storage, START) > 700_000))
+        time(|| assert!(import(&mut storage, START) >= (ITEMS * DAYS) as usize))
     });
     println!("The first time: {first:.0} ms");
 
@@ -73,7 +73,7 @@ fn main() {
     let show = median(21, || {
         time(|| {
             assert_eq!(storage.now(&market, &items).unwrap().len(), 50);
-            let since = now - DAYS * DAY;
+            let since = now / DAY - DAYS;
             assert!(storage.daily(&market, &items, since).unwrap().len() > 4_000);
         })
     });
