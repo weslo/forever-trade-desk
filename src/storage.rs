@@ -841,6 +841,7 @@ mod tests {
     use std::thread;
 
     use super::*;
+    use crate::fair_price;
     use crate::forever_trading;
     use crate::market::MarketReport;
 
@@ -1162,6 +1163,27 @@ mod tests {
             assert_eq!(days.len(), n as usize + 1);
             assert_eq!(days.last(), Some(&daily(source, seen)));
         }
+    }
+
+    #[test]
+    fn a_day_with_ten_scans_counts_once_in_the_fair_price() {
+        let folder = Folder::new("ten-scans");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        // The days are worth 50, 70 and 60, and today is 500. If each scan counted, it would be 70.
+        let scans = [10, 90, 20, 90, 30, 90, 40, 90, 90, 70];
+        let scans = (0..)
+            .zip(scans)
+            .map(|(hour, copper)| (DAY + hour * HOUR, copper));
+        let days = [(0, 50), (2 * DAY, 60), (3 * DAY, 500)];
+        let looks = scans
+            .chain(days)
+            .map(|(time, copper)| price(2589, MIDNIGHT + time, copper, 1));
+        let looks: Vec<_> = looks.collect();
+        storage.add(Source::ForeverTrading, prices(looks)).unwrap();
+        let days = storage.daily(&here(), &[2589], 0).unwrap();
+        let days: Vec<_> = days.iter().map(|day| (day.day, day.price)).collect();
+        let today = days.last().unwrap().0;
+        assert_eq!(fair_price::on(today, &days), Some(60));
     }
 
     #[test]
