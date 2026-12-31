@@ -116,6 +116,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
 
 - Write tests with each piece. The file readers, the fair price and the key rules always need them.
 - Generate all test data. Never use a real saved file, a real name or a price from Undermine.
+- A test never depends on how fast the computer is, because GitHub's can be ten times slower. Count what happens
+  instead of timing it, like `Storage::instead_of_waiting` does, or wait for it for up to a minute.
 - Test the window without a screen. [Its tests](src/window/tests.rs) point, press keys and draw in memory. Then they
   read what it told a screen reader, and what it painted. Add each new state to `states()` there. The tests for names,
   the keyboard, and text that's cut off or covered go through all of them.
