@@ -34,6 +34,7 @@ know they hold.
 | REQ-005 | The Undermine key is easy to add and easy to forget. A button opens Undermine's page in the browser, one box takes the key, and a 1-point request checks it. The system's credential store keeps it | It survives a restart. With **Remember on this computer** off, it's gone after closing | 3 |
 | REQ-006 | The key never ends up anywhere else | A test runs every path with a marked key, errors included, then searches everything the app wrote and finds nothing | 3 |
 | REQ-007 | Undermine requests go only to its API, refuse redirects and verify TLS | Another host, a redirect and a bad certificate are each refused in a test | 3 |
+| REQ-060 | Every request says what the app is: its name, its version and a link to its GitHub page | A test reads whole requests. They have all three, and nothing that the Privacy page doesn't list | 3, 6 |
 | REQ-008 | The Privacy page lists every address, what's sent and where data is kept, with **Export my data** and **Delete everything** | Delete everything leaves no file and no saved key | 2, 3 |
 | REQ-009 | Saved addon files can't crash or stall the app | Fuzzing finds no crash. A file that's too big or too deep is refused with a plain message | 2, 4 |
 | REQ-010 | No character, seller, guild or account name is stored or shown | Generated files with marked names leave none in the database, the export or the logs | 2, 4 |
@@ -50,7 +51,7 @@ know they hold.
 | REQ-016 | After `/reload`, logout or exit, new prices appear with no clicks | It works while the file is missing or half written, and in the real game | 2 |
 | REQ-017 | It opens with the last saved data, then refreshes, and says quietly what was updated and when | Nothing blocks the screen during an import or a request | 2, 3 |
 | REQ-018 | With a key, it collects from Undermine by itself while it's open: every item's newest price once an hour, and the whole daily history of each item it follows once a day. An item that's opened or starred gets its history at once. An opened one also gets its price levels, unless the app has some from the last hour | A test counts a day's requests. After a week with the app closed, no day is missing | 3 |
-| REQ-019 | It counts Undermine points and slows down before the limit. Offline or refused, it carries on with saved data. When it can't reach Undermine, it [tries again by itself](mockup/design-system/README.md#when-something-goes-wrong) | Tests cover a full budget, no network and a refusal | 3 |
+| REQ-019 | It counts Undermine points and slows down before the limit. Offline or refused, it carries on with saved data. When it can't reach Undermine, it [tries again by itself](mockup/design-system/README.md#when-something-goes-wrong). When Undermine refuses the key, it sends nothing more until the user adds a key or starts the app again | Tests cover a full budget, no network and a refusal | 3 |
 
 ## Prices from several sources
 
@@ -63,7 +64,7 @@ know they hold.
 | REQ-024 | Each addon's market is matched to Undermine's. It asks once, and only when the file can't tell | A market saved as `?` and its real name count as one, with no day counted twice | 2, 4 |
 | REQ-025 | It warns when an addon's scan and Undermine's prices from the same day differ by a median of more than 25%, over every item both have, because the market or the units are probably wrong. Until the user has chosen, it goes by Undermine | Tested with prices in the wrong unit | 3 |
 | REQ-026 | Undermine's data is fetched again or deleted within 30 days | Tested by moving the clock | 3 |
-| REQ-059 | If Undermine's prices go, because the key is forgotten or Undermine is left out, the app reads the addon files again. That brings back the days they still have | Tested for both | 3 |
+| REQ-059 | If Undermine's prices go, because the key is forgotten, Undermine is left out or nothing has come from it for 30 days, the app reads the addon files again. That brings back the days they still have | Tested for all three | 3 |
 | REQ-027 | The fair price is our own: [the middle one of the last 3 daily prices, not counting today](#the-fair-price) | It matches examples worked out by hand: an odd day, missing days, a new item, and a day with ten scans | 2 |
 | REQ-028 | Items are matched by ID. Names come from the addons, then the built-in list. Until one is known, it says "Item 12345" | Two items with one name stay apart | 2 |
 
@@ -295,15 +296,15 @@ The owner's change from 2026-12-30, once the first addon could be imported.
 | DEC-048 | Of each day, the app keeps only an item's newest price from each source. Once the day is over, only one of them is left: Undermine's daily price, or else the newest | Answers Q-004. No screen, flag or comparison needs two prices from the same source and day. One price for each item and day is about 73 MB a year at most (V-043), and much less with a key |
 | DEC-049 | The app only collects while it's open | DEC-007 leaves out a tray icon and starting at login. Nothing is lost, because Undermine keeps every day |
 | DEC-050 | Two sources are compared on one day's prices for the whole market, instead of over the same 7 days | After that day, only one of them is left |
+| DEC-057 | Neither Phase 3 nor the first release waits for Undermine's OK. The app keeps to Undermine's terms, and every request says what the app is (REQ-060). If they object, work on that part stops until the owner decides | Answers Q-001. We may never hear from them. Their terms allow personal use with your own key, and they can end anyone's access without notice. So a refused key may be the only sign we get. The app stops asking then (REQ-019), and it works without Undermine (REQ-059). The 30-day rule stays either way (DEC-011) |
 
 ## Open questions
 
-Answered so far: Q-003 by DEC-029, Q-004 by DEC-048, Q-005 by DEC-020, Q-006 by DEC-021, Q-007 by DEC-041, Q-008 by
-DEC-022, and Q-009 by DEC-038 and DEC-040.
+Answered so far: Q-001 by DEC-057, Q-003 by DEC-029, Q-004 by DEC-048, Q-005 by DEC-020, Q-006 by DEC-021, Q-007 by
+DEC-041, Q-008 by DEC-022, and Q-009 by DEC-038 and DEC-040.
 
 | ID | Question | Affects | Plan until it's answered |
 |---|---|---|---|
-| Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands. The answer matters more now that the history comes from there (DEC-046) |
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
 | Q-010 | Does Trades still need a lower limit for items with under a week of prices? They never get a Buy flag now, so nothing would use it | REQ-039 | Proposed: leave it out, in the design too. Decide before Phase 5 |
 
