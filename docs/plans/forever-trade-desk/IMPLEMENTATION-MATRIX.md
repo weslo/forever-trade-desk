@@ -2,7 +2,8 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-010, IMP-029 and IMP-030 are done. Next is IMP-011, our own fair price
+- **Now:** Phase 2. IMP-010, IMP-011, IMP-029 and IMP-030 are done. Next is IMP-012, finding the game and watching the
+  files
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -42,7 +43,7 @@ comparison with the design.
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-030 |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
-| IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Planned |
+| IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Verified: V-046 |
 | IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Verified: V-042 to V-045 |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
@@ -94,7 +95,7 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-045 from Phase 2. V-001 to V-025 were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-046 from Phase 2. V-001 to V-025 were on
 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -144,10 +145,11 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-045
 | V-043 | Speed and size with one price a day | `cargo bench` for the storage and the import, on the computer from V-018 | A year of prices for 7,700 items is 73.0 MB and takes 2.5 seconds to add. After that, a scan takes 17 ms, a year of Undermine's prices for one item 29 ms, and opening the file to read 50 items 13 ms. The made-up file from V-035 takes 0.68 seconds the first time, 0.33 with nothing new, and 0.35 with a new scan. What the dashboard needs for 50 items takes 11 ms, and looking for an item that was never seen 2.3 ms. Not measured on a Mac or a slower computer |
 | V-044 | The storage's tests | 111 planted bugs, one at a time | Pass. The tests notice 110 of them, after the gaps this showed were closed. The other one only makes it slower |
 | V-045 | One price a day, by a separate reviewer | An agent that hadn't seen how it was made read the code, wrote its own version of the rules, and compared the two over made-up files from all four sources, on Windows | Pass, after fixes. It found two slow spots and four rare cases with a wrong answer, and its version then showed one more. One thing stays: once Undermine's price for a finished day is in, nothing says any more whether the item was gone that evening. With that and DEC-042's drawbacks in its version too, both give the same 1,296,128 answers about 10,600 sets of files, each in two orders. Not looked at: a Mac, memory, real files, and a computer that changes its time zone between imports |
+| V-046 | Our own fair price | Examples worked out by hand, and 27 planted bugs. A second version of the rule, written in Python from the words in the requirements. The 53 made-up days on the design's item page. A throwaway program for the speed, on the computer from V-018 | Pass. The tests notice every planted bug. All 687,207 fair prices from 18,724 made-up items are the same in both versions, with the days behind them and the week before. 51 of the design's 53 days are too: one is rounded to whole silver there, and one is the item's first day, which has no fair price by the rule. Every day of a 90-day chart for 50 items takes 0.26 ms |
 
 ## Next
 
-IMP-011, our own fair price. IMP-012, finding the game and watching the files, doesn't depend on it.
+IMP-012, finding the game and watching the files.
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.

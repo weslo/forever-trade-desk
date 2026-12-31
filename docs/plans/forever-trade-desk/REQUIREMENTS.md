@@ -270,6 +270,7 @@ From Phase 2.
 | DEC-043 | Prices that ForeverTrading has under `?` are left out until it has moved them to their real market | For REQ-024. The addon wrote `?` when the game gave no realm name. The file can't tell which server that was, because someone can play on two, and a wrong guess would mix two markets for good. The addon finds out by itself when a character from there logs in. The app then gets the prices with the right name, and counts each day once |
 | DEC-044 | A price that its addon doubts is kept apart from the prices, as when the addon last looked, when it first saw one so low, and how many were listed | For REQ-021 and REQ-037. ForeverTrading never saves the low price itself. Kept apart, a doubt can't get into a chart, a fair price or a daily price by mistake |
 | DEC-045 | Of price levels, only the newest are kept, for each item and source | For REQ-034. They show what's for sale now, and ForeverTrading keeps no older ones either |
+| DEC-051 | A fair price is in whole copper, rounded down. A day can have one without a price of its own. If two days are as close to 7 days ago, the later one counts | For REQ-027. Halfway between two prices can be half a copper. The rule only needs the days before, so there's nearly always a fair price from 7 days ago |
 
 ### Signals instead of sentences
 
