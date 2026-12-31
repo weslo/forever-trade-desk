@@ -136,7 +136,10 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
 (`4f85309`) and checked against a real file, the last time on 2026-12-30.
 
 - The table is `ForeverTradingDB`. `realms["<market>"]` holds `days`, `today`, `snaps` and `books`, each keyed by
-  item ID. `names["<language>"][<id>]` holds item names. `watch` is keyed by item ID.
+  item ID. `names["<language>"][<id>]` holds item names. The app takes the English one
+  if it's there, and only names of up to 100 Latin or Cyrillic letters, because its fonts have no others.
+- `watch[<id>]` is an item on the player's watchlist. `added` is the Unix time when they picked it. The addon's own
+  alerts for it, `above`, `below`, `belowQty` and `state`, can be there too.
 - **Skip negative item keys.** They're versions of one piece of gear.
 - Each value is a string. Records are separated by `;`, fields by `,`, and numbers are base 36. A field can be
   empty.

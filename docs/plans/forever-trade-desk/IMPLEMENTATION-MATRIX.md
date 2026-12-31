@@ -1,8 +1,8 @@
 # Implementation matrix
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
-- **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-010 to IMP-012 and IMP-029 to IMP-031 are done. Next is IMP-013, the dashboard and the item view
+- **Updated:** 2026-12-31
+- **Now:** Phase 2. IMP-010 to IMP-013 and IMP-029 to IMP-031 are done. Next is IMP-032, an item's page and the search
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -45,7 +45,8 @@ comparison with the design.
 | IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Verified: V-046 |
 | IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Verified: V-042 to V-045 |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Verified: V-047 to V-052 |
-| IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
+| IMP-013 | Dashboard, watchlist, and every signal but Buy and Sell | REQ-002 to REQ-004, REQ-014, REQ-022, REQ-029 to REQ-033, REQ-035 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Verified: V-055 to V-065 |
+| IMP-032 | An item's page, and finding an item by name or ID. It was a part of IMP-013, which got too big for one review | REQ-033 to REQ-036, REQ-042 to REQ-044, REQ-057, REQ-058 | Planned |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
 | IMP-030 | Undermine for history, and our own fair price: the changed rules and design | REQ-018, REQ-020 to REQ-022, REQ-025, REQ-027, REQ-056, REQ-059 | Verified: V-040, V-041 |
@@ -96,7 +97,8 @@ Gate: the owner approves the release.
 ## Evidence
 
 V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and the ones from V-017 on from Phase 2. V-001 to V-025
-were on 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
+were on 2026-12-29, V-026 to V-054 on 2026-12-30, and the rest on 2026-12-31. Facts and format details are in
+[data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
 |---|---|---|---|
@@ -154,13 +156,21 @@ were on 2026-12-29, and the rest on 2026-12-30. Facts and format details are in 
 | V-052 | Both, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | Pass, after fixes. It found no wrong price, and no name that leaked. It found ten smaller things. The two that kept new prices out: once the app had fallen back to another copy of the game, it stayed there, and a file that was read while the computer's clock was over a day behind counted as read. The others were about what the window hears, stopping, a full drive, Macs and the tests. All ten are fixed, and tested. Then the reviewer's own random model, with all the rules in it, agreed with the app on 36,000 looks. The fixes themselves weren't reviewed again |
 | V-053 | The design with IMP-031's changes: what the Privacy page says is sent, no more requests after a refused key, and no fair price on an item's first day | 43 checks on the live canvas. A script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at the four boards that changed | Pass, with no errors. Nobody else has reviewed this version, and nothing has been drawn in egui yet |
 | V-054 | The saved design, with IMP-031's changes | Checksums of all 68 files against the live versions, a look at every picture that changed, and a search for private words and names | Pass. The files are the same, and nothing private is in them |
+| V-055 | The design's two fonts, with digits that line up | A script that compared each copy with its original from Google's collection, table by table, and made the copies again | Pass. Each font's digits have one width now, and nothing else about its letters changed. Alegreya lost its signature, which no longer fits. The script made the same files again, byte for byte |
+| V-056 | The tests of the dashboard | 479 planted bugs, one at a time: in the numbers, the flags, the dates, the words, the thread behind the window, and everything the window draws | Pass. The tests notice every one, after the gaps this showed were closed |
+| V-057 | The window, next to the design | A throwaway program that drew the app's own window with the design's made-up prices, on a desktop that isn't shown. A script that compared where 159 texts are on five boards | Pass. 116 are in the same place, 42 are 1 pixel off, and one is 2. The buttons for the days are 1 to 2 pixels wider, so that their words fit. "7 days ago" says −1% and not −2%, because the design rounds its normal prices. What belongs to later slices isn't there yet |
+| V-058 | Every state of the window | Tests that use the window without a screen, like people and screen readers do: its 33 states in both of the design's sizes, and larger, smaller and zoomed in. A script that read the running app through UI Automation, as Windows' screen readers do | Pass. No text covers another one or leaves the window. The keyboard gets to everything that can be used, and all of it has a name. The window stays still while nothing happens. Ctrl and + makes everything larger, up to where there's no more room. The script got the names and the numbers, and could press a star. Narrator itself wasn't used, and nobody has seen the app on a Mac |
+| V-059 | Dates in other time zones | The tests of the window and its words, in seven time zones from UTC−12 to UTC+14 | Pass, after a fix. In America, two days in a row can be from the same date, and the app called both of them "Today" (DEC-061) |
+| V-060 | The app with a real game | A throwaway program that ran the app's own code with a real game's files, drew the window in memory, and printed only counts. The window for picking a folder, in a throwaway copy that finds no game, on a desktop that isn't shown. The commands that open a page and show a file, with a stand-in for Explorer | Pass. It found the game, and read its file without a problem. No text left the window, everything had a name, and nothing in the game's folder changed. After a made-up game's folder was picked, the app read its prices. After the picker was closed without one, the app went on. Explorer gets the right page and the right file |
+| V-061 | Speed | `measure.ps1` on a release build, twice, with a made-up game and 90 days of prices. `cargo bench` for the import, the storage and the reader. All on the computer from V-018 | Pass. The whole dashboard opens in 259 ms, and in 269 at most. An empty window took as long (V-051). While idle, the app uses 0.12% of one core. It uses 42 MB of memory, and the program is 9.4 MB. From a 19.3 MB file with 90 days of prices, a new scan is on screen 675 ms after the game wrote it, and 894 ms at most. Drawing the window again takes 0.6 ms. The first start of a new build took 426 ms, probably because Windows checks a program that it doesn't know. The next first start, without saved data either, took 262. Not measured on a Mac or a slower computer |
+| V-062 | What the app depends on | `cargo audit` and `cargo deny` | Pass. No known security problems. Two new packages have the Boost license (DEC-063). The three unmaintained ones from V-020 are the same |
+| V-063 | The numbers, and the thread behind the window, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | Pass, after fixes. Its own model of the rules agreed with the app over 7,000 made-up markets in seven time zones, but for two ways of rounding. Names it had marked, of characters, sellers, guilds and accounts, turned up nowhere. It found 11 things to fix, in rare cases. For example, a watched item that nobody had ever sold was missing, and a star was lost if another program was using the saved data. All are fixed, with tests |
+| V-064 | The window against the design, by a separate reviewer | Another one that compared every screen and every word with the design, and used the window without a screen | Pass, after fixes. In 14 sizes and scales, nothing was covered or cut off, and 105,000 random steps never stopped it. It found 25 things to fix, most of them small. For example, item names in Korean and Chinese were empty boxes (DEC-064), the keyboard lost its place when an item left the table, and nothing on the first six days said that a price was doubted. All are fixed, with tests |
+| V-065 | The design with IMP-013's changes | 43 checks on a copy of the canvas, a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at everything that changed | Pass, with no errors. Checksums show that the live files are the ones that were checked. The owner hasn't approved this version yet |
 
 ## Next
 
-IMP-013, the dashboard, the item view and the watchlist.
+IMP-032, an item's page and the search.
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.
-
-Still to design too: what the app says when the drive is full, and when the system doesn't let it read the game's
-folder. It can tell both apart from the other problems.

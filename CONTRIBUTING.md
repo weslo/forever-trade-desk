@@ -116,6 +116,9 @@ If you can't open the artifacts, say in the pull request what has to change in t
 
 - Write tests with each piece. The file readers, the fair price and the key rules always need them.
 - Generate all test data. Never use a real saved file, a real name or a price from Undermine.
+- Test the window without a screen. [Its tests](src/window/tests.rs) point, press keys and draw in memory. Then they
+  read what it told a screen reader, and what it painted. Add each new state to `states()` there. The tests for names,
+  the keyboard, and text that's cut off or covered go through all of them.
 - Fuzz every reader of a file that something else wrote. [tools/fuzz](tools/fuzz/readers.rs) feeds them millions of
   damaged files, and GitHub runs that for a minute on every pull request. It needs Linux or macOS. If it finds a crash,
   make a test of the file that caused it.
@@ -128,7 +131,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
 
 - The targets are in the [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#speed).
 - Keep a benchmark for the saved-file reader, the import and the start of the app. `cargo bench` has the reader, the
-  storage and the import. `tools/speed/measure.ps1` has the start, and also the idle CPU, memory and size.
+  storage, and the import all the way to the screen. `tools/speed/measure.ps1` has the start, and also the idle CPU,
+  memory and size.
 - Measure on a release build, and put the numbers in every pull request that touches them.
 - Load only the columns and days a view needs.
 
