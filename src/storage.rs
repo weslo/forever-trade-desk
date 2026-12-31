@@ -1,7 +1,7 @@
 //! Keeps what the app knows in one SQLite file: prices, item names, lists and settings.
 //!
-//! Every price stays as its source gave it. Anything else, such as one price a day, is worked out from them when it's
-//! needed, so it doesn't matter which came first.
+//! On a market's newest day, an item keeps its newest price from each source. Once there's a price from a later day,
+//! one is left: Undermine's daily price, or else the newest. It doesn't matter which came first.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -13,17 +13,16 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{
-    Connection, ErrorCode, OptionalExtension, Statement, Transaction, TransactionBehavior, ffi,
+    Connection, ErrorCode, OptionalExtension, Row, Statement, Transaction, TransactionBehavior, ffi,
 };
 
 use crate::items;
-use crate::market::{Doubt, Kind, Market, Price, PriceLevels, Report, Scan, Source};
+use crate::market::{Doubt, Kind, Market, PriceLevels, Report, Scan, Source};
 
 /// The name of every file the app makes in its folder starts with this.
 const NAME: &str = "forever-trade-desk";
 
-const HOUR: i64 = 60 * 60;
-const DAY: i64 = 24 * HOUR;
+const DAY: i64 = 24 * 60 * 60;
 
 /// What makes the tables. The file counts the steps it has had, in `user_version`. To change a table, add a step at the
 /// end and leave the others as they are.
@@ -33,26 +32,25 @@ const STEPS: [&str; 1] = ["
         name TEXT NOT NULL UNIQUE
     ) STRICT;
 
-    -- A time when a source saw prices, such as a scan. `kind` is a `Kind`. Closing prices have their date, at midnight
-    -- UTC. SQLite can't write out a date after the year 9999.
-    CREATE TABLE snapshots (
+    -- The days that a market has prices from, counted from 1970 in UTC
+    CREATE TABLE days (
         id INTEGER PRIMARY KEY,
         market INTEGER NOT NULL REFERENCES markets,
-        source INTEGER NOT NULL,
-        time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
-        kind INTEGER NOT NULL,
-        UNIQUE (market, source, time, kind)
+        day INTEGER NOT NULL,
+        UNIQUE (market, day)
     ) STRICT;
 
-    -- What it saw. The key keeps a snapshot's prices together, so a new one changes little of the file. For a closing
-    -- price, `scan` is when the last scan of that day was, if the file it's from says so.
+    -- What items cost on those days. `kind` is a `Kind`. The key keeps a day's prices together, so a scan changes
+    -- little of the file. SQLite can't write out a date after the year 9999.
     CREATE TABLE prices (
-        snapshot INTEGER NOT NULL REFERENCES snapshots,
+        day INTEGER NOT NULL REFERENCES days,
         item INTEGER NOT NULL,
+        source INTEGER NOT NULL,
+        kind INTEGER NOT NULL,
+        time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
         price INTEGER NOT NULL CHECK (price > 0),
         quantity INTEGER,
-        scan INTEGER,
-        PRIMARY KEY (snapshot, item)
+        PRIMARY KEY (day, item, source, kind)
     ) STRICT, WITHOUT ROWID;
 
     -- The newest price of an item that a source doesn't believe: when it last looked, and when it first saw one so low.
@@ -64,16 +62,16 @@ const STEPS: [&str; 1] = ["
         time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
         since INTEGER NOT NULL CHECK (since BETWEEN 0 AND 253402300799),
         quantity INTEGER,
-        PRIMARY KEY (market, source, item)
+        PRIMARY KEY (market, item, source)
     ) STRICT, WITHOUT ROWID;
 
-    -- When a source looked at a whole market. If a scan is `complete`, an item that it didn't find wasn't for sale.
+    -- When a source last scanned a market. If that scan was `complete`, an item that it didn't find wasn't for sale.
     CREATE TABLE scans (
         market INTEGER NOT NULL REFERENCES markets,
         source INTEGER NOT NULL,
-        time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
         complete INTEGER NOT NULL,
-        PRIMARY KEY (market, source, time)
+        time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
+        PRIMARY KEY (market, source, complete)
     ) STRICT, WITHOUT ROWID;
 
     -- The newest price levels of an item, as JSON: [[price, how many cost that], ...]. It's [] if nobody was selling
@@ -84,7 +82,7 @@ const STEPS: [&str; 1] = ["
         item INTEGER NOT NULL,
         time INTEGER NOT NULL CHECK (time BETWEEN 0 AND 253402300799),
         levels TEXT NOT NULL,
-        PRIMARY KEY (market, source, item)
+        PRIMARY KEY (market, item, source)
     ) STRICT, WITHOUT ROWID;
 
     CREATE TABLE names (
@@ -114,30 +112,34 @@ pub struct Storage {
     midnight: i64,
 }
 
-/// What an item last cost on a day
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Daily {
+/// A saved price. If an item has several from one day, the greatest is the one that stays. That's why the fields are in
+/// this order.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Saved {
     pub item: u32,
-    /// Counted from 1970, in UTC
-    pub day: i64,
-    pub source: Source,
-    /// In copper
-    pub price: i64,
+    /// In seconds since 1970, UTC
+    pub time: i64,
+    pub kind: Kind,
     /// How many were listed, if the source says
     pub quantity: Option<u32>,
+    /// In copper
+    pub price: i64,
+    pub source: Source,
 }
 
-/// What a source last knew about an item
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What the app last knew about an item
+#[derive(Clone, Debug, PartialEq)]
 pub struct Now {
-    pub source: Source,
-    /// When it last looked
-    pub time: i64,
+    pub item: u32,
+    /// What the newest look at it found, whichever source made it
     pub state: State,
+    pub source: Source,
+    pub time: i64,
     /// How many were listed then, if the source says
     pub quantity: Option<u32>,
-    /// The last price that it believes, which can be older. A closing price can be from some hours before its time.
-    pub price: Price,
+    /// What each source last saw it for, on the newest day that has a price. The first is the price now, or the last
+    /// one if nobody is selling the item. It can be from another source than the newest look.
+    pub prices: Vec<Saved>,
 }
 
 /// What a source saw when it last looked for an item
@@ -222,29 +224,42 @@ impl Storage {
     /// Adds what a source says, all of it or nothing, and says how many prices are new. A price of 0 or a time after
     /// the year 9999 can't be right and keeps the rest out, so leave those out first.
     ///
-    /// Adding something again changes nothing. If a source has two prices for an item at the same time, the one with
-    /// more listed stays, or else the higher one. For two closing prices of a day, it's first of all the one from the
-    /// file with the later scan. An item keeps only its newest doubt and its newest price levels, and the last name it
-    /// was given.
+    /// Adding something again changes nothing. An item keeps only its newest doubt and its newest price levels, and the
+    /// last name it was given.
     pub fn add(&mut self, source: Source, report: Report) -> Result<usize, Error> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut new = 0;
-        for (market, report) in report.markets {
+        for (market, mut report) in report.markets {
             tx.execute(
                 "INSERT INTO markets (name) VALUES (?1) ON CONFLICT DO NOTHING",
                 [market.name()],
             )?;
             let id = "SELECT id FROM markets WHERE name = ?1";
             let market = tx.query_row(id, [market.name()], |row| row.get(0))?;
-            let mut last_scans = BTreeMap::new();
-            for scan in &report.scans {
-                let date = (scan.time - self.midnight).div_euclid(DAY) * DAY;
-                let last = last_scans.entry(date).or_insert(scan.time);
-                *last = scan.time.max(*last);
-            }
-            new += add_prices(&tx, market, source, report.prices, &last_scans)?;
+            // The last one of each day by this computer's clock
+            report.scans.sort_unstable_by_key(|scan| scan.time);
+            let scans = report.scans.iter().map(|scan| scan.time);
+            let last_scans: BTreeMap<_, _> = scans.map(|t| (date(t, self.midnight), t)).collect();
+            let prices = report.prices.iter().map(|price| Saved {
+                item: price.item,
+                time: match (price.kind, price.time.div_euclid(DAY)) {
+                    (Kind::Seen, _) => price.time,
+                    (Kind::Closing, date) => match last_scans.get(&date) {
+                        Some(scan) => *scan,
+                        // The guess is midnight UTC on that date. In America, that's at the start of the next one.
+                        None if self.midnight > 0 => (date + 1) * DAY,
+                        None => date * DAY,
+                    },
+                    (Kind::Daily, day) => (day + 1) * DAY - 1,
+                },
+                kind: price.kind,
+                quantity: price.quantity,
+                price: price.price,
+                source,
+            });
+            new += add_prices(&tx, market, prices.collect())?;
             add_doubts(&tx, market, source, &report.doubts)?;
             add_levels(&tx, market, source, &report.levels)?;
             add_scans(&tx, market, source, &report.scans)?;
@@ -262,113 +277,106 @@ impl Storage {
         Ok(new)
     }
 
-    /// The last price of each day since a time, from every source that has one. Days are in UTC. It goes by item, then
-    /// by day, then by source.
-    pub fn daily(&self, market: &Market, items: &[u32], since: i64) -> Result<Vec<Daily>, Error> {
+    /// What items cost on each day from `since` on, by item and then by day. Days are counted from 1970 in UTC. On the
+    /// market's newest day, it's the newest price.
+    pub fn daily(&self, market: &Market, items: &[u32], since: i64) -> Result<Vec<Saved>, Error> {
         // So it locks the file once, and not for every price
         let _tx = self.db.unchecked_transaction()?;
-        let mut snapshots = self.snapshots(market)?;
-        // A closing price can be from a few hours after its snapshot's time
-        snapshots.retain(|snapshot| snapshot.time >= since - DAY);
         let mut find = self.db.prepare(FIND)?;
-        let mut last: BTreeMap<_, Price> = BTreeMap::new();
-        let day = |snapshot: &Snapshot| (snapshot.source, snapshot.kind, snapshot.time / DAY);
-        for snapshots in snapshots.chunk_by(|a, b| day(a) == day(b)) {
-            let source = snapshots[0].source;
+        let mut all: Vec<Saved> = vec![];
+        // A closing price on the first day could be the same one as the price before it
+        for day in self.days(market, since - 1)? {
             for &item in items {
-                if let Some(price) = newest(&mut find, item, snapshots)?
-                    && price.time >= since
-                {
-                    let last = last
-                        .entry((item, price.time / DAY, source))
-                        .or_insert(price);
-                    *last = later(*last, price);
-                }
+                all.extend(prices_on(&mut find, day, item)?.first());
             }
         }
-        let daily = last.into_iter().map(|((item, day, source), price)| Daily {
-            item,
-            day,
-            source,
-            price: price.price,
-            quantity: price.quantity,
-        });
-        Ok(daily.collect())
+        all.sort_unstable();
+        all.dedup_by(|price, before| price.may_be(before, self.midnight));
+        all.retain(|price| price.day() >= since);
+        Ok(all)
     }
 
-    /// What each source last knew about these items, if it has a price. It goes by item, and the source that looked
-    /// last comes first.
+    /// What the app last knew about these items, in the same order. One that never had a price is left out.
     pub fn now(&self, market: &Market, items: &[u32]) -> Result<Vec<Now>, Error> {
         let _tx = self.db.unchecked_transaction()?;
-        let snapshots = self.snapshots(market)?;
+        let days = self.days(market, 0)?;
         let mut find = self.db.prepare(FIND)?;
         let mut complete = self.db.prepare(
-            "SELECT max(time) FROM scans
-             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND source = ?2 AND complete",
+            "SELECT time, source FROM scans
+             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND complete
+             ORDER BY time DESC, source LIMIT 1",
         )?;
+        let complete = complete.query_row([market.name()], |row| row.try_into());
+        let complete: Option<(i64, Source)> = complete.optional()?;
         let mut without_levels = self.db.prepare(
-            "SELECT max(time) FROM levels
-             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND source = ?2 AND item = ?3
-                 AND levels = '[]'",
+            "SELECT time, source FROM levels
+             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND item = ?2 AND levels = '[]'
+             ORDER BY time DESC, source LIMIT 1",
         )?;
         let mut doubt = self.db.prepare(
-            "SELECT time, since, quantity FROM doubts
-             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND source = ?2 AND item = ?3",
+            "SELECT time, source, since, quantity FROM doubts
+             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND item = ?2
+             ORDER BY time DESC, source LIMIT 1",
         )?;
         let mut all = vec![];
-        for snapshots in snapshots.chunk_by(|a, b| a.source == b.source) {
-            let source = snapshots[0].source;
-            let complete: Option<i64> =
-                complete.query_row((market.name(), source as u8), |row| row.get(0))?;
-            let looks = snapshots.partition_point(|snapshot| snapshot.kind == Kind::Seen);
-            let (looks, closing) = snapshots.split_at(looks);
-            for &item in items {
-                let look = newest(&mut find, item, looks)?;
-                let closing = newest(&mut find, item, closing)?;
-                let Some(price) = look.into_iter().chain(closing).reduce(later) else {
-                    continue;
-                };
-                let mut now = Now {
+        for &item in items {
+            let prices = last_prices(&mut find, &days, item, self.midnight)?;
+            let Some(last) = prices.first() else {
+                continue;
+            };
+            let mut now = Now {
+                item,
+                state: State::Listed,
+                source: last.source,
+                time: last.time,
+                quantity: last.quantity,
+                prices,
+            };
+            let key = (market.name(), item);
+            let without_levels = without_levels.query_row(key, |row| row.try_into());
+            let without_levels: Option<(i64, Source)> = without_levels.optional()?;
+            // A price from the time of the scan is one that it found, or a closing price, which can be from after it.
+            // But if a look at just this item found nobody selling it in the same minute, someone had bought the last
+            // one.
+            let gone = complete
+                .filter(|(time, _)| *time > now.time)
+                .max(without_levels.filter(|(time, _)| *time >= now.time));
+            if let Some((time, source)) = gone {
+                now = Now {
+                    state: State::Gone,
                     source,
-                    time: price.time,
-                    state: State::Listed,
-                    quantity: price.quantity,
-                    price,
+                    time,
+                    quantity: Some(0),
+                    ..now
                 };
-                let key = (market.name(), source as u8, item);
-                let without_levels: Option<i64> =
-                    without_levels.query_row(key, |row| row.get(0))?;
-                // A price from the time of a scan is one that it found, or a closing price, which can be from after it.
-                // But if a look at just this item found nobody selling it in the same minute, someone had bought the
-                // last one.
-                let gone = complete
-                    .filter(|time| *time > price.time)
-                    .max(without_levels.filter(|time| *time >= price.time));
-                if let Some(time) = gone {
-                    now = Now {
-                        time,
-                        state: State::Gone,
-                        quantity: Some(0),
-                        ..now
-                    };
-                }
-                let doubt = doubt.query_row(key, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
-                // In a file, it's always about the newest look
-                if let Some((time, since, quantity)) = doubt.optional()?
-                    && time >= now.time
-                {
-                    now = Now {
-                        time,
-                        state: State::Doubted { since },
-                        quantity,
-                        ..now
-                    };
-                }
-                all.push(now);
             }
+            let doubt = doubt.query_row(key, |row| row.try_into());
+            let doubt: Option<(i64, Source, i64, Option<u32>)> = doubt.optional()?;
+            // In a file, it's always about the newest look
+            if let Some((time, source, since, quantity)) = doubt
+                && time >= now.time
+            {
+                now = Now {
+                    state: State::Doubted { since },
+                    source,
+                    time,
+                    quantity,
+                    ..now
+                };
+            }
+            all.push(now);
         }
-        all.sort_by_key(|now| (now.price.item, Reverse(now.time)));
         Ok(all)
+    }
+
+    /// When each source last scanned a market. None of the prices from that scan may be left.
+    pub fn last_scans(&self, market: &Market) -> Result<Vec<(Source, i64)>, Error> {
+        let mut rows = self.db.prepare(
+            "SELECT source, max(time) FROM scans
+             WHERE market = (SELECT id FROM markets WHERE name = ?1) GROUP BY source",
+        )?;
+        let scans = rows.query_map([market.name()], |row| row.try_into())?;
+        Ok(scans.collect::<Result<_, _>>()?)
     }
 
     /// The newest price levels that each source has for an item
@@ -406,27 +414,15 @@ impl Storage {
         })
     }
 
-    /// Every time that a source saw prices in a market, then every day that it has closing prices for. It goes by
-    /// source, and the newest comes first.
-    fn snapshots(&self, market: &Market) -> Result<Vec<Snapshot>, Error> {
+    /// The days since one that a market has prices from, by their numbers in the file. The newest comes first.
+    fn days(&self, market: &Market, since: i64) -> Result<Vec<i64>, Error> {
         let mut rows = self.db.prepare(
-            "SELECT id, source, kind, time FROM snapshots
-             WHERE market = (SELECT id FROM markets WHERE name = ?1)
-             ORDER BY source, kind, time DESC",
+            "SELECT id FROM days
+             WHERE market = (SELECT id FROM markets WHERE name = ?1) AND day >= ?2
+             ORDER BY day DESC",
         )?;
-        let rows = rows.query_map([market.name()], |row| {
-            let (kind, time) = (row.get(2)?, row.get::<_, i64>(3)?);
-            Ok(Snapshot {
-                id: row.get(0)?,
-                source: row.get(1)?,
-                kind,
-                time: match kind {
-                    Kind::Seen => time,
-                    Kind::Closing => time + self.midnight + 20 * HOUR,
-                },
-            })
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        let days = rows.query_map((market.name(), since), |row| row.get(0))?;
+        Ok(days.collect::<Result<_, _>>()?)
     }
 
     /// The items on a list, in the order they were put there
@@ -506,7 +502,7 @@ impl Storage {
         write!(
             file,
             r#"{{
-"about": "A copy of what Forever Trade Desk had saved. A price is an item's number, what it cost in copper, and how many were listed. Times are in UTC. A closing price is the last one of its day by this computer's clock. A doubt is when a source last saw a price that it didn't believe, since when, and how many were listed. A price level is a price, and how many cost that.",
+"about": "A copy of what Forever Trade Desk had saved. A price is an item's number, what it cost in copper, how many were listed, and when it was seen, if the source says. Days and times are in UTC. A doubt is when a source last saw a price that it didn't believe, since when, and how many were listed. A price level is a price, and how many cost that.",
 "watchlist": {watchlist},
 "hidden": {hidden},
 "settings": {settings},
@@ -517,14 +513,15 @@ impl Storage {
         let sources = format!("{:?}", Source::ALL.map(Source::name));
         for (list, rows) in [
             (
-                "snapshots",
+                "prices",
                 "SELECT json_object('market', name, 'source', ?2 ->> (source - 1),
-                     'kind', iif(kind, 'closing', 'seen'),
-                     'time', strftime(iif(kind, '%Y-%m-%d', '%Y-%m-%dT%H:%M:%SZ'), time, 'unixepoch'),
-                     'prices', json((SELECT json_group_array(json_array(item, price, quantity) ORDER BY item)
-                                     FROM prices WHERE snapshot = snapshots.id)))
-                 FROM snapshots JOIN markets ON markets.id = market
-                 WHERE source <> ?1 ORDER BY name, source, time, kind",
+                     'day', date(days.day * 86400, 'unixepoch'),
+                     'prices', json((SELECT json_group_array(json_array(item, price, quantity,
+                                         iif(kind, strftime('%H:%M', time, 'unixepoch'), NULL)) ORDER BY item)
+                                     FROM prices WHERE day = days.id AND source = used.source)))
+                 FROM (SELECT DISTINCT day, source FROM prices) AS used
+                     JOIN days ON days.id = used.day JOIN markets ON markets.id = market
+                 WHERE source <> ?1 ORDER BY name, days.day, source",
             ),
             (
                 "doubts",
@@ -547,7 +544,7 @@ impl Storage {
                      'time', strftime('%Y-%m-%dT%H:%M:%SZ', time, 'unixepoch'),
                      'complete', json(iif(complete, 'true', 'false')))
                  FROM scans JOIN markets ON markets.id = market
-                 WHERE source <> ?1 ORDER BY name, source, time",
+                 WHERE source <> ?1 ORDER BY name, source, complete",
             ),
         ] {
             write!(file, ",\n\"{list}\": [")?;
@@ -603,57 +600,63 @@ fn ignore(kind: ErrorKind, result: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// Adds prices to a market, and says how many are new. `last_scans` has the last scan of each date that has one.
-fn add_prices(
-    tx: &Transaction,
-    market: i64,
-    source: Source,
-    mut prices: Vec<Price>,
-    last_scans: &BTreeMap<i64, i64>,
-) -> Result<usize, Error> {
-    // If two are for the same item and time, the one that stays comes first, so the other doesn't count as new
-    prices.sort_unstable_by_key(|p| (p.time, p.kind, p.item, Reverse((p.quantity, p.price))));
+/// Adds prices to a market, and says how many are new.
+fn add_prices(tx: &Transaction, market: i64, prices: Vec<Saved>) -> Result<usize, Error> {
+    // By day, with what's already saved
+    let mut days: BTreeMap<_, Vec<(Saved, bool)>> = BTreeMap::new();
+    for price in prices {
+        days.entry(price.day()).or_default().push((price, false));
+    }
+    // Until now, this was the newest day. It may be over.
+    let last = "SELECT max(day) FROM days WHERE market = ?1";
+    let last: Option<i64> = tx.query_row(last, [market], |row| row.get(0))?;
+    if let Some(last) = last {
+        days.entry(last).or_default();
+    }
+    let newest = days.keys().max().copied();
 
-    let mut find = tx.prepare(
-        "SELECT id FROM snapshots WHERE market = ?1 AND source = ?2 AND time = ?3 AND kind = ?4",
-    )?;
-    let mut start =
-        tx.prepare("INSERT INTO snapshots (market, source, time, kind) VALUES (?1, ?2, ?3, ?4)")?;
-    let mut saved = tx.prepare(
-        "SELECT item, scan, quantity, price FROM prices WHERE snapshot = ?1 ORDER BY item",
-    )?;
-    let mut add = tx.prepare(
-        "INSERT INTO prices (snapshot, item, price, quantity, scan) VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT DO UPDATE SET price = excluded.price, quantity = excluded.quantity, scan = excluded.scan
-         WHERE (ifnull(excluded.scan, -1), ifnull(excluded.quantity, -1), excluded.price)
-             > (ifnull(scan, -1), ifnull(quantity, -1), price)",
+    let mut id = tx.prepare("SELECT id FROM days WHERE market = ?1 AND day = ?2")?;
+    let mut start = tx.prepare("INSERT INTO days (market, day) VALUES (?1, ?2)")?;
+    let mut find =
+        tx.prepare("SELECT item, time, kind, quantity, price, source FROM prices WHERE day = ?1")?;
+    let mut remove = tx
+        .prepare("DELETE FROM prices WHERE day = ?1 AND item = ?2 AND source = ?3 AND kind = ?4")?;
+    let mut put = tx.prepare(
+        "INSERT INTO prices (day, item, time, kind, quantity, price, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     let mut new = 0;
-    for snapshot in prices.chunk_by(|a, b| (a.time, a.kind) == (b.time, b.kind)) {
-        let Price { time, kind, .. } = snapshot[0];
-        let scan = match kind {
-            Kind::Seen => None,
-            Kind::Closing => last_scans.get(&time).copied(),
-        };
-        let key = (market, source as u8, time, kind as u8);
-        let id: i64 = match find.query_row(key, |row| row.get(0)).optional()? {
+    for (day, mut prices) in days {
+        let id = match id.query_row((market, day), |row| row.get(0)).optional()? {
             Some(id) => id,
-            None => start.insert(key)?,
+            None => start.insert((market, day))?,
         };
-        // An addon's file has the same months of prices each time, and comparing them is faster than adding them again.
-        // Both go by item, so one look through is enough.
-        let mut saved = saved.query_map([id], |row| {
-            let old: (Option<i64>, Option<u32>, i64) = (row.get(1)?, row.get(2)?, row.get(3)?);
-            Ok((row.get::<_, u32>(0)?, old))
-        })?;
-        if snapshot.iter().all(|p| {
-            let new = (scan, p.quantity, p.price);
-            saved.any(|saved| saved.is_ok_and(|(item, old)| item == p.item && old >= new))
-        }) {
-            continue;
+        for saved in find.query_map([id], Saved::read)? {
+            prices.push((saved?, true));
         }
-        for p in snapshot {
-            new += add.execute((id, p.item, p.price, p.quantity, scan))?;
+        // Each item has one price from a day that's over. On the newest day, it has one from each source, and another
+        // for Undermine's daily price, which has to wait until the day is over.
+        let place = |price: &Saved| {
+            let is_daily = price.kind == Kind::Daily;
+            let of_source = (Some(day) == newest).then_some((price.source, is_daily));
+            (price.item, of_source)
+        };
+        prices.sort_by_key(|(price, is_saved)| (place(price), Reverse((*price, *is_saved))));
+        for prices in prices.chunk_by(|(a, _), (b, _)| place(a) == place(b)) {
+            for (price, _) in prices[1..].iter().filter(|(_, is_saved)| *is_saved) {
+                remove.execute((id, price.item, price.source as u8, price.kind as u8))?;
+            }
+            if let (stays, false) = prices[0] {
+                let Saved {
+                    item,
+                    time,
+                    kind,
+                    quantity,
+                    price,
+                    source,
+                } = stays;
+                new += put.execute((id, item, time, kind as u8, quantity, price, source as u8))?;
+            }
         }
     }
     Ok(new)
@@ -711,58 +714,83 @@ fn add_levels(
     Ok(())
 }
 
+/// Keeps the newest scan, and the newest one that saw everything.
 fn add_scans(tx: &Transaction, market: i64, source: Source, scans: &[Scan]) -> Result<(), Error> {
     let mut add = tx.prepare(
-        "INSERT INTO scans (market, source, time, complete) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT DO UPDATE SET complete = 1 WHERE excluded.complete > complete",
+        "INSERT INTO scans (market, source, complete, time) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT DO UPDATE SET time = excluded.time WHERE excluded.time > time",
     )?;
     for scan in scans {
-        add.execute((market, source as u8, scan.time, scan.complete))?;
+        add.execute((market, source as u8, scan.complete, scan.time))?;
     }
     Ok(())
 }
 
-/// Some time when a source saw prices, or a day that it has closing prices for
-struct Snapshot {
-    id: i64,
-    source: Source,
-    kind: Kind,
-    /// For closing prices, it's 8 p.m., a good guess for those that don't say when their day's last scan was.
-    time: i64,
+impl Saved {
+    /// The day it's from, counted from 1970 in UTC
+    pub fn day(&self) -> i64 {
+        self.time.div_euclid(DAY)
+    }
+
+    /// If it's a closing price without a scan, and could be the same one as the price before it. That one is from an
+    /// earlier day in UTC, but both are from the same date here.
+    fn may_be(&self, before: &Self, midnight: i64) -> bool {
+        let is_guess = self.kind == Kind::Closing && self.time % DAY == 0;
+        let is_same_date = date(self.time, midnight) == date(before.time, midnight);
+        is_guess && self.item == before.item && is_same_date
+    }
+
+    fn read(row: &Row) -> rusqlite::Result<Self> {
+        Ok(Self {
+            item: row.get(0)?,
+            time: row.get(1)?,
+            kind: row.get(2)?,
+            quantity: row.get(3)?,
+            price: row.get(4)?,
+            source: row.get(5)?,
+        })
+    }
 }
 
-/// What a snapshot has for an item
-const FIND: &str = "SELECT price, quantity, scan FROM prices WHERE snapshot = ?1 AND item = ?2";
+/// The date by this computer's clock, counted from 1970. `midnight` is as in `Storage`.
+fn date(time: i64, midnight: i64) -> i64 {
+    (time - midnight).div_euclid(DAY)
+}
 
-/// The first price of an item in these snapshots, which go from new to old
-fn newest(find: &mut Statement, item: u32, snapshots: &[Snapshot]) -> Result<Option<Price>, Error> {
-    for snapshot in snapshots {
-        let price = find.query_row((snapshot.id, item), |row| {
-            let scan: Option<i64> = row.get(2)?;
-            Ok(Price {
-                item,
-                time: scan.unwrap_or(snapshot.time),
-                kind: snapshot.kind,
-                price: row.get(0)?,
-                quantity: row.get(1)?,
-            })
-        });
-        if let Some(price) = price.optional()? {
-            return Ok(Some(price));
+/// What an item cost on a day
+const FIND: &str = "SELECT item, time, kind, quantity, price, source FROM prices
+                    WHERE day = ?1 AND item = ?2";
+
+/// What each source last saw an item for on a day, the newest first
+fn prices_on(find: &mut Statement, day: i64, item: u32) -> Result<Vec<Saved>, Error> {
+    let prices = find.query_map((day, item), Saved::read)?;
+    let mut prices: Vec<_> = prices.collect::<Result<_, _>>()?;
+    let is_look = |price: &Saved| price.kind != Kind::Daily;
+    // If there's more than Undermine's daily price, the day isn't over
+    if prices.iter().any(is_look) {
+        prices.retain(is_look);
+    }
+    prices.sort_unstable_by_key(|price| Reverse(*price));
+    Ok(prices)
+}
+
+/// What each source last saw an item for, on the newest of these days that has a price. The newest comes first.
+fn last_prices(
+    find: &mut Statement,
+    days: &[i64],
+    item: u32,
+    midnight: i64,
+) -> Result<Vec<Saved>, Error> {
+    let mut last: Vec<Saved> = vec![];
+    for &day in days {
+        let prices = prices_on(find, day, item)?;
+        match (last.first(), prices.first()) {
+            (_, None) => {}
+            (Some(last), Some(before)) if !last.may_be(before, midnight) => break,
+            _ => last = prices,
         }
     }
-    Ok(None)
-}
-
-/// Which of an item's two prices came later. If a day closed with another price than its last scan saw, there was a
-/// look after that scan. With the same price, the scan's own says better how many were listed.
-fn later(one: Price, closing: Price) -> Price {
-    let after_the_scan = one.time == closing.time && one.price != closing.price;
-    if one.time < closing.time || after_the_scan {
-        closing
-    } else {
-        one
-    }
+    Ok(last)
 }
 
 impl FromSql for Source {
@@ -778,7 +806,7 @@ impl FromSql for Source {
 impl FromSql for Kind {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         let number = value.as_i64()?;
-        let kind = [Self::Seen, Self::Closing]
+        let kind = [Self::Closing, Self::Seen, Self::Daily]
             .into_iter()
             .find(|kind| *kind as i64 == number);
         kind.ok_or(FromSqlError::OutOfRange(number))
@@ -842,9 +870,10 @@ mod tests {
 
     use super::*;
     use crate::forever_trading;
-    use crate::market::MarketReport;
+    use crate::market::{MarketReport, Price};
 
     const MINUTE: i64 = 60;
+    const HOUR: i64 = 60 * MINUTE;
     const MIDNIGHT: i64 = 20_000 * DAY;
 
     fn here() -> Market {
@@ -865,14 +894,23 @@ mod tests {
         }
     }
 
-    /// That price as the last one of its day
-    fn daily(source: Source, price: Price) -> Daily {
-        Daily {
+    /// As the storage gives it back
+    fn saved(source: Source, price: Price) -> Saved {
+        Saved {
             item: price.item,
-            day: price.time / DAY,
-            source,
-            price: price.price,
+            time: price.time,
+            kind: price.kind,
             quantity: price.quantity,
+            price: price.price,
+            source,
+        }
+    }
+
+    /// That price as Undermine's for the whole day
+    fn whole_day(price: Price) -> Price {
+        Price {
+            kind: Kind::Daily,
+            ..price
         }
     }
 
@@ -923,6 +961,18 @@ mod tests {
         }
     }
 
+    fn doubt(item: u32, time: i64, since: i64) -> Report {
+        report(MarketReport {
+            doubts: vec![Doubt {
+                item,
+                time,
+                since,
+                quantity: Some(9),
+            }],
+            ..MarketReport::default()
+        })
+    }
+
     fn levels(item: u32, time: i64, levels: &[(i64, u32)]) -> PriceLevels {
         PriceLevels {
             item,
@@ -932,21 +982,128 @@ mod tests {
     }
 
     #[test]
-    fn no_source_replaces_another() {
+    fn a_day_keeps_each_sources_newest_price_until_it_is_over() {
         let folder = Folder::new("sources");
         let mut storage = Storage::open(&folder.0).unwrap();
-        let all = [1, 2, 3, 4].map(|n| price(2589, MIDNIGHT, n * 100, n as u32));
-        let mut expected = vec![];
-        for (source, price) in Source::ALL.into_iter().zip(all).rev() {
-            assert_eq!(storage.add(source, prices([price])).unwrap(), 1);
-            expected.insert(0, daily(source, price));
+        let look = |hour| price(2589, MIDNIGHT + hour * HOUR, 100 + hour, 1);
+        let [one, two, three, four] = Source::ALL;
+        for (source, first, second) in [(one, 3, 1), (two, 2, 4), (three, 0, 2), (four, 1, 0)] {
+            assert_eq!(storage.add(source, prices([look(first)])).unwrap(), 1);
+            let new = storage.add(source, prices([look(second)])).unwrap();
+            assert_eq!(new, usize::from(second > first));
         }
-        assert_eq!(storage.daily(&here(), &[2589], 0).unwrap(), expected);
+        let newest = [(two, 4), (one, 3), (three, 2), (four, 1)];
+        let newest = newest.map(|(source, hour)| saved(source, look(hour)));
+        let now = |storage: &Storage| storage.now(&here(), &[2589]).unwrap().remove(0);
+        assert_eq!(now(&storage).prices, newest);
+        assert_eq!(storage.daily(&here(), &[2589], 0).unwrap(), newest[..1]);
+        assert_eq!(count(&storage), 4);
+
+        // In another market, it's already the next day
+        let next = prices([price(4306, MIDNIGHT + DAY, 100, 1)]);
+        storage.add(one, in_the_other_market(next.clone())).unwrap();
+        assert_eq!(count(&storage), 5);
+        // Now it is here too
+        storage.add(one, next).unwrap();
+        assert_eq!(count(&storage), 3);
+        assert_eq!(now(&storage).prices, newest[..1]);
+        assert_eq!(storage.daily(&here(), &[2589], 0).unwrap(), newest[..1]);
         assert_eq!(storage.daily(&elsewhere(), &[2589], 0).unwrap(), []);
     }
 
     #[test]
-    fn the_price_with_more_listed_stays_or_else_the_higher_one() {
+    fn a_finished_day_has_undermines_daily_price_or_else_the_newest() {
+        let folder = Folder::new("finished");
+        let (addon, undermine) = (Source::ForeverTrading, Source::Undermine);
+        let look = |hour| price(2589, MIDNIGHT + hour * HOUR, 100 + hour, 1);
+        let early = (addon, look(10));
+        let late = (undermine, look(20));
+        let whole = (
+            undermine,
+            whole_day(price(2589, MIDNIGHT + 5 * HOUR, 50, 7)),
+        );
+        let next = (addon, price(4306, MIDNIGHT + DAY, 100, 1));
+        let undermines = Saved {
+            time: MIDNIGHT + DAY - 1,
+            ..saved(undermine, whole.1)
+        };
+        let latest = saved(undermine, late.1);
+        for (n, (all, expected, left)) in [
+            (vec![early, late, whole, next], undermines, 2),
+            (vec![early, late, next], latest, 2),
+            // It isn't over yet
+            (vec![early, late, whole], latest, 3),
+            (vec![early, whole], saved(addon, early.1), 2),
+            (vec![whole], undermines, 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (m, order) in orders(&all).into_iter().enumerate() {
+                let mut storage = Storage::open(&folder.0.join(format!("{n}-{m}"))).unwrap();
+                for (source, price) in &order {
+                    storage.add(*source, prices([*price])).unwrap();
+                }
+                let found = storage.daily(&here(), &[2589], 0).unwrap();
+                assert_eq!(found, [expected], "{order:?}");
+                assert_eq!(
+                    storage.now(&here(), &[2589]).unwrap()[0].prices[0],
+                    expected
+                );
+                assert_eq!(count(&storage), left, "{order:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_price_that_was_replaced_never_comes_back() {
+        let folder = Folder::new("replaced");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        storage.midnight = 0;
+        let addon = Source::ForeverTrading;
+        let days = [0, 1, 2].map(|day| price(2589, MIDNIGHT + day * DAY, 100, 1));
+        let addons = report(MarketReport {
+            prices: vec![
+                Price {
+                    kind: Kind::Closing,
+                    ..days[0]
+                },
+                Price {
+                    kind: Kind::Closing,
+                    ..days[1]
+                },
+                days[2],
+            ],
+            // Of the first day, it has lost the last scan
+            scans: vec![Scan {
+                time: days[1].time + 20 * HOUR,
+                complete: false,
+            }],
+            ..MarketReport::default()
+        });
+        let undermines = days.map(|day| Price { price: 90, ..day });
+        let undermines = prices([
+            whole_day(undermines[0]),
+            whole_day(undermines[1]),
+            Price {
+                time: days[2].time + HOUR,
+                ..undermines[2]
+            },
+        ]);
+        assert_eq!(storage.add(addon, addons.clone()).unwrap(), 3);
+        assert_eq!(storage.add(Source::Undermine, undermines).unwrap(), 3);
+        let daily = |storage: &Storage| storage.daily(&here(), &[2589], 0).unwrap();
+        let before = daily(&storage);
+        assert_eq!(
+            before.iter().map(|day| day.price).collect::<Vec<_>>(),
+            [90; 3]
+        );
+        assert_eq!(storage.add(addon, addons).unwrap(), 0);
+        assert_eq!(daily(&storage), before);
+    }
+
+    #[test]
+    fn at_the_same_time_the_price_with_more_listed_stays_or_else_the_higher_one() {
         let folder = Folder::new("two-prices");
         let mut storage = Storage::open(&folder.0).unwrap();
         // The second of each two stays
@@ -958,7 +1115,7 @@ mod tests {
         ];
         for (item, pair) in (1..).zip(pairs) {
             let [goes, stays] = pair.map(|(copper, listed)| price(item, MIDNIGHT, copper, listed));
-            for (source, batches, new) in [
+            for (n, (source, batches, new)) in (1..).zip([
                 (Source::ForeverTrading, vec![vec![goes, stays]], 1),
                 (Source::Auctionator, vec![vec![stays, goes]], 1),
                 (
@@ -966,57 +1123,54 @@ mod tests {
                     vec![vec![goes], vec![stays], vec![goes]],
                     2,
                 ),
-            ] {
+            ]) {
                 let add = |batch| storage.add(source, prices(batch)).unwrap();
                 assert_eq!(batches.into_iter().map(add).sum::<usize>(), new);
-                let found = storage.daily(&here(), &[item], 0).unwrap();
-                assert_eq!(found.last(), Some(&daily(source, stays)));
+                let found = storage.now(&here(), &[item]).unwrap().remove(0).prices;
+                assert!(found.contains(&saved(source, stays)), "{found:?}");
+                assert_eq!(found.len(), n);
             }
         }
     }
 
     #[test]
-    fn daily_prices_go_by_item_then_day_then_source() {
+    fn daily_prices_go_by_item_then_day() {
         let folder = Folder::new("sorted");
         let mut storage = Storage::open(&folder.0).unwrap();
-        let mut sorted = vec![];
-        for item in [1, 2] {
-            for time in [MIDNIGHT, MIDNIGHT + DAY] {
-                for source in [Source::Auctionator, Source::Undermine] {
-                    sorted.push((source, price(item, time, 100, 1)));
-                }
-            }
+        let source = Source::Auctionator;
+        let sorted = [(1, 0), (1, 1), (2, 0), (2, 1)];
+        let sorted = sorted.map(|(item, day)| price(item, MIDNIGHT + day * DAY, 100, 1));
+        for price in sorted.iter().rev() {
+            storage.add(source, prices([*price])).unwrap();
         }
-        for (source, price) in sorted.iter().rev() {
-            storage.add(*source, prices([*price])).unwrap();
-        }
-        let sorted: Vec<_> = sorted.iter().map(|(s, p)| daily(*s, *p)).collect();
-        assert_eq!(storage.daily(&here(), &[2, 1], 0).unwrap(), sorted);
+        let found = storage.daily(&here(), &[2, 1], 0).unwrap();
+        assert_eq!(found, sorted.map(|price| saved(source, price)));
     }
 
     #[test]
     fn a_day_has_the_last_price_before_midnight_utc() {
         let folder = Folder::new("days");
         let mut storage = Storage::open(&folder.0).unwrap();
-        storage.midnight = 0;
+        storage.midnight = 8 * HOUR; // in America, it's all one afternoon
         let first = price(2589, MIDNIGHT - 100, 1, 1);
         let last = price(2589, MIDNIGHT - 1, 2, 1);
         let next = price(2589, MIDNIGHT, 3, 1);
         let source = Source::ForeverTrading;
-        let file = MarketReport {
-            prices: vec![next, last, first],
-            // It says nothing about when those were
-            scans: vec![Scan {
-                time: MIDNIGHT + HOUR,
-                complete: false,
-            }],
-            ..MarketReport::default()
-        };
-        storage.add(source, report(file)).unwrap();
-        let since = |time| storage.daily(&here(), &[2589], time).unwrap();
-        assert_eq!(since(0), [daily(source, last), daily(source, next)]);
-        assert_eq!(since(MIDNIGHT), [daily(source, next)]);
-        assert_eq!(since(MIDNIGHT + 1), []);
+        storage.add(source, prices([next, last, first])).unwrap();
+        // The last scan of that date was after midnight UTC, so its price counts beside the one from before
+        let date = price(4306, MIDNIGHT - DAY, 3, 1);
+        let before = price(4306, MIDNIGHT - 1, 2, 1);
+        storage.add(source, prices([before])).unwrap();
+        storage.add(source, closing(date, [MIDNIGHT + 1])).unwrap();
+        for item in [2589, 4306] {
+            let since = |day| {
+                let days = storage.daily(&here(), &[item], day).unwrap();
+                days.iter().map(|day| day.price).collect::<Vec<_>>()
+            };
+            assert_eq!(since(0), [2, 3]);
+            assert_eq!(since(MIDNIGHT / DAY), [3]);
+            assert_eq!(since(MIDNIGHT / DAY + 1), []);
+        }
     }
 
     #[test]
@@ -1024,13 +1178,14 @@ mod tests {
         let folder = Folder::new("closing");
         let mut storage = Storage::open(&folder.0).unwrap();
         let source = Source::ForeverTrading;
-        for (item, (midnight, scans, day)) in (1..).zip([
+        // All in hours: when midnight is here, the scans by this computer's clock, and when it counts in UTC
+        for (item, (midnight, scans, hour)) in (1..).zip([
             // America: from the afternoon on, it's the next day in UTC
-            (8, &[0, 15][..], 0),
-            (8, &[16, 15], 1),
-            (8, &[], 1), // the evening is the best guess
-            (5, &[], 1),
-            (0, &[23], 0),
+            (8, &[0, 15][..], 23),
+            (8, &[16, 15], 24),
+            (8, &[], 24), // the start of the next day is the best guess
+            (5, &[], 24),
+            (0, &[23], 23),
             (0, &[], 0),
             // Europe and Asia: at first, it's still the day before
             (-1, &[0], -1),
@@ -1052,9 +1207,10 @@ mod tests {
             for add in [other.clone(), file, other] {
                 storage.add(source, add).unwrap();
             }
-            let expected = Daily {
-                day: price.time / DAY + day,
-                ..daily(source, price)
+            let expected = Saved {
+                time: price.time + hour * HOUR,
+                kind: Kind::Closing,
+                ..saved(source, price)
             };
             let found = storage.daily(&here(), &[item], 0).unwrap();
             assert_eq!(found, [expected], "{midnight} {item}");
@@ -1073,28 +1229,18 @@ mod tests {
             (80, 5, Some(22 * HOUR)),
             (120, 99, None),
         ];
-        let orders = [
-            [0, 1, 2],
-            [0, 2, 1],
-            [1, 0, 2],
-            [1, 2, 0],
-            [2, 0, 1],
-            [2, 1, 0],
-        ];
-        for (item, order) in (1..).zip(orders) {
-            let file = |n: usize| {
-                let (copper, listed, scan) = files[n];
+        for (item, order) in (1..).zip(orders(&files)) {
+            for (copper, listed, scan) in order.clone() {
                 let price = price(item, MIDNIGHT, copper, listed);
-                (price, closing(price, scan.map(|time| MIDNIGHT + time)))
-            };
-            for n in order {
-                storage.add(source, file(n).1).unwrap();
+                let file = closing(price, scan.map(|time| MIDNIGHT + time));
+                storage.add(source, file).unwrap();
             }
-            let since = MIDNIGHT + 22 * HOUR;
-            let found = storage.daily(&here(), &[item], since).unwrap();
-            assert_eq!(found, [daily(source, file(1).0)], "{order:?}");
-            // Nothing in that one is better than what's saved
-            assert_eq!(storage.add(source, file(2).1).unwrap(), 0);
+            let found = storage.daily(&here(), &[item], 0).unwrap();
+            let expected = Saved {
+                kind: Kind::Closing,
+                ..saved(source, price(item, MIDNIGHT + 22 * HOUR, 80, 5))
+            };
+            assert_eq!(found, [expected], "{order:?}");
         }
     }
 
@@ -1116,28 +1262,81 @@ mod tests {
     }
 
     #[test]
-    fn a_closing_price_is_the_last_one_of_its_day() {
+    fn a_closing_price_gives_way_to_what_its_scan_saw() {
         let folder = Folder::new("last");
         let mut storage = Storage::open(&folder.0).unwrap();
         storage.midnight = 0;
-        let source = Source::ForeverTrading;
         let scan = MIDNIGHT + 10 * HOUR;
-        let look = |time, copper| price(2589, time, copper, 7);
+        let look = |time, copper| prices([price(2589, time, copper, 7)]);
         let closes = |copper| closing(price(2589, MIDNIGHT, copper, 9), [scan]);
         let mut last = |new| {
-            storage.add(source, new).unwrap();
+            storage.add(Source::ForeverTrading, new).unwrap();
             let last = storage.daily(&here(), &[2589], 0).unwrap();
-            let now = storage.now(&here(), &[2589]).unwrap();
-            assert_eq!(last[0].price, now[0].price.price);
+            assert_eq!(last, storage.now(&here(), &[2589]).unwrap()[0].prices);
             (last.len(), last[0].price, last[0].quantity.unwrap())
         };
         assert_eq!(last(closes(80)), (1, 80, 9));
-        assert_eq!(last(prices([look(scan - 1, 90)])), (1, 80, 9));
-        // The last scan saw another price, so there was a look after it that the file doesn't have the time of
-        assert_eq!(last(prices([look(scan, 100)])), (1, 80, 9));
-        // If it's the same price, the scan's is the one that says how many were listed then
-        assert_eq!(last(closes(100)), (1, 100, 7));
-        assert_eq!(last(prices([look(scan + 1, 90)])), (1, 90, 7));
+        assert_eq!(last(look(scan - MINUTE, 90)), (1, 80, 9));
+        // The addon has the most that were listed that day, and the scan has how many there were at the end
+        assert_eq!(last(look(scan, 80)), (1, 80, 7));
+        assert_eq!(last(closes(80)), (1, 80, 7));
+        assert_eq!(last(look(scan + MINUTE, 90)), (1, 90, 7));
+        assert_eq!(last(closes(80)), (1, 90, 7));
+    }
+
+    #[test]
+    fn a_closing_price_never_counts_beside_another_one_from_its_date() {
+        let folder = Folder::new("twice");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        let source = Source::ForeverTrading;
+        for (n, midnight) in (0..).zip(-14..=12) {
+            storage.midnight = midnight * HOUR;
+            let date = MIDNIGHT + n * 10 * DAY;
+            let start = date + storage.midnight;
+            let items: Vec<_> = (1..=24).collect();
+            // One item for each hour of that date
+            let looks = items.iter().zip(0..);
+            let looks = looks.map(|(item, hour)| price(*item, start + hour * HOUR, 100, 1));
+            let looks: Vec<_> = looks.collect();
+            let closes = looks.iter().map(|look| Price {
+                time: date,
+                kind: Kind::Closing,
+                ..*look
+            });
+            storage
+                .add(source, prices(closes.collect::<Vec<_>>()))
+                .unwrap();
+            let since = date / DAY - 1;
+            let alone = storage.daily(&here(), &items, since).unwrap();
+            assert_eq!(alone.len(), 24);
+            let is_that_date = |price: &Saved| (start..start + DAY).contains(&price.time);
+            assert!(alone.iter().all(is_that_date), "{midnight}");
+
+            storage.add(source, prices(looks.clone())).unwrap();
+            let looks: Vec<_> = looks.iter().map(|look| saved(source, *look)).collect();
+            for since in since..since + 4 {
+                let mut expected = looks.clone();
+                expected.retain(|look| look.day() >= since);
+                let found = storage.daily(&here(), &items, since).unwrap();
+                assert_eq!(found, expected, "{midnight}");
+            }
+            for (now, look) in storage.now(&here(), &items).unwrap().iter().zip(looks) {
+                assert_eq!(now.prices, [look], "{midnight}");
+            }
+
+            // The date before is another day
+            let before = price(25, start - 1, 90, 1);
+            let both = closing(price(25, date, 100, 1), []);
+            for new in [prices([before]), both] {
+                storage.add(source, new).unwrap();
+            }
+            let both = storage.daily(&here(), &[25], since).unwrap();
+            assert_eq!(
+                both.iter().map(|day| day.price).collect::<Vec<_>>(),
+                [90, 100]
+            );
+            assert_eq!(storage.now(&here(), &[25]).unwrap()[0].prices, both[1..]);
+        }
     }
 
     /// In the west of America, clocks go back an hour on 1 November 2026. ForeverTrading's days don't change. They
@@ -1160,7 +1359,7 @@ mod tests {
             storage.add(source, closing(last, scans)).unwrap();
             let days = storage.daily(&here(), &[2589], 0).unwrap();
             assert_eq!(days.len(), n as usize + 1);
-            assert_eq!(days.last(), Some(&daily(source, seen)));
+            assert_eq!(days.last(), Some(&saved(source, seen)));
         }
     }
 
@@ -1187,10 +1386,10 @@ mod tests {
     }
 
     #[test]
-    fn what_a_source_saw_last_counts() {
+    fn the_newest_look_counts_whichever_source_made_it() {
         let folder = Folder::new("now");
         let mut storage = Storage::open(&folder.0).unwrap();
-        let source = Source::ForeverTrading;
+        let (one, two) = (Source::ForeverTrading, Source::Auctionator);
         let at = |minutes| MIDNIGHT + minutes * MINUTE;
         let looks = [(0, 100, 7), (8, 90, 3), (9, 80, 3)];
         let [first, second, third] = looks.map(|(m, copper, n)| price(2589, at(m), copper, n));
@@ -1201,61 +1400,67 @@ mod tests {
                 ..MarketReport::default()
             })
         };
-        let doubt = |item, minutes, since| {
-            report(MarketReport {
-                doubts: vec![Doubt {
-                    item,
-                    time: at(minutes),
-                    since: at(since),
-                    quantity: Some(9),
-                }],
-                ..MarketReport::default()
-            })
-        };
+        let doubt = |item, minutes, since| doubt(item, at(minutes), at(since));
 
-        let listed = |price: Price| (State::Listed, price.time, price.quantity, price);
-        let gone = |minutes, price| (State::Gone, at(minutes), Some(0), price);
-        let doubted = |minutes, since, price| {
+        let listed = |source, price: Price| {
+            let (time, quantity) = (price.time, price.quantity);
+            (State::Listed, source, time, quantity, saved(source, price))
+        };
+        let gone = |source, minutes| {
+            let last = saved(one, first);
+            (State::Gone, source, at(minutes), Some(0), last)
+        };
+        let doubted = |source, minutes, since, last| {
             let state = State::Doubted { since: at(since) };
-            (state, at(minutes), Some(9), price)
+            (state, source, at(minutes), Some(9), saved(one, last))
         };
         for (source, new, expected) in [
-            (source, prices([first]), listed(first)),
-            (source, full_scan(0), listed(first)), // the one that found it
-            (source, scan(at(1), false), listed(first)), // it may have missed some
+            (one, prices([first]), listed(one, first)),
+            (one, full_scan(0), listed(one, first)), // the one that found it
+            (one, scan(at(1), false), listed(one, first)), // it may have missed some
             // These say nothing about it
-            (Source::Auctionator, full_scan(9), listed(first)),
-            (Source::Auctionator, doubt(2589, 9, 9), listed(first)),
-            (source, in_the_other_market(full_scan(9)), listed(first)),
+            (one, in_the_other_market(full_scan(9)), listed(one, first)),
             (
-                source,
+                one,
                 in_the_other_market(doubt(2589, 9, 9)),
-                listed(first),
+                listed(one, first),
             ),
-            (source, found(4306, 9, &[]), listed(first)),
-            (source, doubt(4306, 9, 9), listed(first)),
-            (source, found(2589, -1, &[]), listed(first)),
-            (source, doubt(2589, -1, -1), listed(first)),
+            (
+                one,
+                in_the_other_market(found(2589, 9, &[])),
+                listed(one, first),
+            ),
+            (one, found(4306, 9, &[]), listed(one, first)),
+            (one, doubt(4306, 9, 9), listed(one, first)),
+            (one, found(2589, -1, &[]), listed(one, first)),
+            (one, doubt(2589, -1, -1), listed(one, first)),
             // Someone buys the last ones in the same minute
-            (source, found(2589, 0, &[]), gone(0, first)),
-            (source, found(2589, 1, &[(100, 7)]), listed(first)),
+            (one, found(2589, 0, &[]), gone(one, 0)),
+            (one, found(2589, 1, &[(100, 7)]), listed(one, first)),
             // Nobody sells it any more
-            (source, full_scan(3), gone(3, first)),
-            (source, full_scan(2), gone(3, first)), // from an older file
+            (one, full_scan(3), gone(one, 3)),
+            (one, full_scan(2), gone(one, 3)), // from an older file
+            (two, full_scan(2), gone(one, 3)),
+            (two, full_scan(4), gone(two, 4)),
             // Then someone does, for so little that it's doubted
-            (source, doubt(2589, 5, 4), doubted(5, 4, first)),
-            (source, full_scan(5), doubted(5, 4, first)), // the one that found it
-            (source, doubt(2589, 4, 4), doubted(5, 4, first)), // from an older file
-            (source, found(2589, 6, &[]), gone(6, first)),
+            (one, doubt(2589, 5, 4), doubted(one, 5, 4, first)),
+            (one, full_scan(5), doubted(one, 5, 4, first)), // the one that found it
+            (one, doubt(2589, 4, 4), doubted(one, 5, 4, first)), // from an older file
+            (two, doubt(2589, 4, 3), doubted(one, 5, 4, first)),
+            (one, found(2589, 6, &[]), gone(one, 6)),
+            (two, found(2589, 7, &[]), gone(two, 7)),
+            (two, doubt(2589, 7, 7), doubted(two, 7, 7, first)),
             // The price was believed, until a scan in the same minute
-            (source, prices([second]), listed(second)),
-            (source, doubt(2589, 8, 8), doubted(8, 8, second)),
-            (source, prices([third]), listed(third)),
+            (one, prices([second]), listed(one, second)),
+            (one, doubt(2589, 8, 8), doubted(one, 8, 8, second)),
+            (two, prices([third]), listed(two, third)),
         ] {
             storage.add(source, new).unwrap();
             let now = storage.now(&here(), &[2589]).unwrap();
-            let [now] = now[..] else { panic!("{now:?}") };
-            assert_eq!((now.state, now.time, now.quantity, now.price), expected);
+            let [now] = &now[..] else { panic!("{now:?}") };
+            let last = now.prices[0];
+            let found = (now.state, now.source, now.time, now.quantity, last);
+            assert_eq!(found, expected);
         }
         // Without a price, there's nothing to show
         assert_eq!(storage.now(&here(), &[4306]).unwrap(), []);
@@ -1263,34 +1468,67 @@ mod tests {
     }
 
     #[test]
-    fn the_source_that_looked_last_comes_first() {
-        let folder = Folder::new("newest");
-        let mut storage = Storage::open(&folder.0).unwrap();
-        for (source, minutes) in [
-            (Source::ForeverTrading, [1, 2]),
-            (Source::Auctionator, [3, 2]),
-            (Source::Undermine, [2, 9]),
-        ] {
-            let [one, two] = minutes.map(|minutes| MIDNIGHT + minutes * MINUTE);
-            let both = [price(1, one, 100, 1), price(2, two, 100, 1)];
-            storage.add(source, prices(both)).unwrap();
+    fn a_source_can_say_that_an_item_is_gone_or_doubted_without_a_price_of_its_own() {
+        let folder = Folder::new("no-price");
+        for source in Source::ALL {
+            let mut storage = Storage::open(&folder.0.join(source.name())).unwrap();
+            // It had one yesterday, but Undermine's for that day has replaced it
+            let yesterday = price(2589, MIDNIGHT - HOUR, 100, 7);
+            let today = price(4306, MIDNIGHT, 100, 7);
+            storage.add(source, prices([yesterday])).unwrap();
+            let undermines = prices([whole_day(yesterday), today]);
+            storage.add(Source::Undermine, undermines).unwrap();
+            let last = Saved {
+                time: MIDNIGHT - 1,
+                ..saved(Source::Undermine, whole_day(yesterday))
+            };
+            let time = MIDNIGHT + MINUTE;
+            let doubted = State::Doubted { since: time };
+            for (new, state, quantity) in [
+                (Report::default(), State::Listed, Some(7)),
+                (scan(time, true), State::Gone, Some(0)),
+                (doubt(2589, time, time), doubted, Some(9)),
+            ] {
+                storage.add(source, new).unwrap();
+                let now = storage.now(&here(), &[2589]).unwrap().remove(0);
+                let is_listed = state == State::Listed;
+                let expected = Now {
+                    item: 2589,
+                    state,
+                    source: if is_listed { last.source } else { source },
+                    time: if is_listed { last.time } else { time },
+                    quantity,
+                    prices: vec![last],
+                };
+                assert_eq!(now, expected);
+            }
         }
-        // It looked for the second one too, but didn't find it
-        let source = Source::ForeverTrading;
-        storage
-            .add(source, scan(MIDNIGHT + 3 * MINUTE, true))
-            .unwrap();
-        let now = storage.now(&here(), &[2, 1]).unwrap();
-        let now: Vec<_> = now.iter().map(|now| (now.price.item, now.source)).collect();
-        let expected = [
-            (1, Source::ForeverTrading), // both looked in the third minute
-            (1, Source::Auctionator),
-            (1, Source::Undermine),
-            (2, Source::Undermine),
-            (2, Source::ForeverTrading),
-            (2, Source::Auctionator),
-        ];
-        assert_eq!(now, expected);
+    }
+
+    #[test]
+    fn the_last_scans_are_known_when_none_of_their_prices_are_left() {
+        let folder = Folder::new("scans");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        let (addon, undermine) = (Source::ForeverTrading, Source::Undermine);
+        let at = |hour| MIDNIGHT + hour * HOUR;
+        let mut file = scan(at(20), true);
+        let market = file.markets.get_mut(&here()).unwrap();
+        market.prices.push(price(2589, at(20), 100, 1));
+        market.scans.extend([21, 19].map(|hour| Scan {
+            time: at(hour),
+            complete: false,
+        }));
+        storage.add(addon, file).unwrap();
+        storage.add(undermine, scan(at(30), true)).unwrap();
+        storage.add(undermine, scan(at(25), false)).unwrap();
+        let whole = whole_day(price(2589, MIDNIGHT, 90, 1));
+        let next = price(2589, at(30), 90, 1);
+        storage.add(undermine, prices([whole, next])).unwrap();
+        let prices = storage.daily(&here(), &[2589], 0).unwrap();
+        assert!(prices.iter().all(|price| price.source == undermine));
+        let scans = storage.last_scans(&here()).unwrap();
+        assert_eq!(scans, [(addon, at(21)), (undermine, at(30))]);
+        assert_eq!(storage.last_scans(&elsewhere()).unwrap(), []);
     }
 
     #[test]
@@ -1438,7 +1676,7 @@ mod tests {
             let market = [here(), elsewhere()][numbers.below(2)].clone();
             let file = &mut files[numbers.below(40)].1;
             let file = file.markets.entry(market).or_default();
-            match numbers.below(7) {
+            match numbers.below(8) {
                 0 => file.scans.push(Scan {
                     time,
                     complete: numbers.below(4) == 0,
@@ -1458,14 +1696,18 @@ mod tests {
                     kind: Kind::Closing,
                     ..price
                 }),
+                5 => file.prices.push(whole_day(price)),
                 _ => file.prices.push(price),
             }
         }
 
         let folder = Folder::new("order");
-        let mut first = None;
-        for run in 0..6 {
+        let mut first = [None, None, None];
+        for run in 0..9 {
             let mut storage = Storage::open(&folder.0.join(run.to_string())).unwrap();
+            // In Asia, England and America
+            storage.midnight = [-9, 0, 8][run % 3] * HOUR;
+            let first = &mut first[run % 3];
             for (source, file) in &files {
                 storage.add(*source, file.clone()).unwrap();
             }
@@ -1480,7 +1722,9 @@ mod tests {
             };
             assert_eq!(result(), result());
             assert_eq!(result(), *first.get_or_insert_with(result));
-            numbers.shuffle(&mut files);
+            if run % 3 == 2 {
+                numbers.shuffle(&mut files);
+            }
         }
     }
 
@@ -1489,7 +1733,13 @@ mod tests {
         let folder = Folder::new("again");
         let mut storage = Storage::open(&folder.0).unwrap();
         let source = Source::ForeverTrading;
-        let all: Vec<_> = (1..500).map(|n| price(n, MIDNIGHT, 100, n)).collect();
+        let mut all: Vec<_> = (1..500).map(|n| price(n, MIDNIGHT, 100, n)).collect();
+        // One day before that has a scan here, and another one has none
+        let closes = |n: u32| Price {
+            kind: Kind::Closing,
+            ..price(n, MIDNIGHT - (2 + i64::from(n % 3)) * DAY, 100, n)
+        };
+        all.extend((1..500).map(closes));
         let time = MIDNIGHT;
         let mut whole = report(MarketReport {
             prices: all.clone(),
@@ -1500,10 +1750,25 @@ mod tests {
                 quantity: None,
             }],
             levels: vec![levels(1, time, &[(100, 1)])],
-            scans: [false, true].map(|complete| Scan { time, complete }).into(),
+            scans: vec![
+                Scan {
+                    time: MIDNIGHT - 2 * DAY + HOUR,
+                    complete: false,
+                },
+                Scan {
+                    time,
+                    complete: false,
+                },
+                Scan {
+                    time,
+                    complete: true,
+                },
+            ],
         });
         whole.names.insert(1, "Name".into());
-        assert_eq!(storage.add(source, whole.clone()).unwrap(), 499);
+        let other = in_the_other_market(prices(&all[..1]));
+        whole.markets.extend(other.markets);
+        assert_eq!(storage.add(source, whole.clone()).unwrap(), 2 * 499 + 1);
 
         let before = fs::read(file(&folder.0)).unwrap();
         for again in [whole, prices(&all[400..]), scan(time, false)] {
@@ -1581,21 +1846,18 @@ mod tests {
     fn a_copy_has_everything_but_undermines_prices() {
         let folder = Folder::new("copy");
         let mut storage = Storage::open(&folder.0).unwrap();
+        storage.midnight = 0;
+        let time = MIDNIGHT + 13 * HOUR + 56 * MINUTE;
         let closing = Price {
             kind: Kind::Closing,
-            ..price(2589, MIDNIGHT, 120, None)
+            ..price(2589, MIDNIGHT - DAY, 120, None)
         };
         let mut report = report(MarketReport {
-            // The looks have the same time as the closing price
-            prices: vec![
-                price(4306, MIDNIGHT, 300, 2),
-                price(2589, MIDNIGHT, 124, 1),
-                closing,
-            ],
+            prices: vec![price(4306, time, 80, 2), price(2589, time, 124, 1), closing],
             doubts: vec![Doubt {
                 item: 2589,
-                time: MIDNIGHT,
-                since: MIDNIGHT - MINUTE,
+                time,
+                since: time - MINUTE,
                 quantity: Some(9),
             }],
             levels: vec![
@@ -1608,12 +1870,13 @@ mod tests {
                     complete: false,
                 },
                 Scan {
-                    time: MIDNIGHT,
+                    time,
                     complete: true,
                 },
             ],
         });
-        let undermines = report.clone();
+        let mut undermines = report.clone();
+        undermines.markets.get_mut(&here()).unwrap().prices.pop();
         report.names.insert(4306, r#"A "quoted" name"#.into());
         storage.add(Source::GoonbergTerminal, report).unwrap();
         storage.add(Source::Undermine, undermines).unwrap();
@@ -1633,12 +1896,12 @@ mod tests {
 "hidden": [13468],
 "settings": {"game":"D:\\Games","market":"eu-normal-alliance"},
 "names": {"4306":"A \"quoted\" name"},
-"snapshots": [
-{FROM,"kind":"seen","time":"2024-10-04T00:00:00Z","prices":[[2589,124,1],[4306,300,2]]},
-{FROM,"kind":"closing","time":"2024-10-04","prices":[[2589,120,null]]}
+"prices": [
+{FROM,"day":"2024-10-03","prices":[[2589,120,null,null]]},
+{FROM,"day":"2024-10-04","prices":[[2589,124,1,"13:56"],[4306,80,2,"13:56"]]}
 ],
 "doubts": [
-{FROM,"item":2589,"time":"2024-10-04T00:00:00Z","since":"2024-10-03T23:59:00Z","quantity":9}
+{FROM,"item":2589,"time":"2024-10-04T13:56:00Z","since":"2024-10-04T13:55:00Z","quantity":9}
 ],
 "levels": [
 {FROM,"item":2589,"time":"1970-01-01T00:01:30Z","levels":[[120,1],[124,5]]},
@@ -1646,7 +1909,7 @@ mod tests {
 ],
 "scans": [
 {FROM,"time":"1970-01-01T00:01:30Z","complete":false},
-{FROM,"time":"2024-10-04T00:00:00Z","complete":true}
+{FROM,"time":"2024-10-04T13:56:00Z","complete":true}
 ]
 }
 "#;
@@ -1795,16 +2058,19 @@ mod tests {
     fn no_damaged_page_can_crash_it() {
         let folder = Folder::new("damaged");
         let mut storage = Storage::open(&folder.0).unwrap();
-        let all = (0..5_000).map(|n| price(1 + n % 500, MIDNIGHT + i64::from(n / 500), 100, n));
+        let all =
+            (0..5_000).map(|n| price(1 + n % 500, MIDNIGHT + i64::from(n / 500) * DAY, 100, n));
         let mut report = prices(all.collect::<Vec<_>>());
         let market = report.markets.get_mut(&here()).unwrap();
         market.levels = (1..500)
             .map(|item| levels(item, MIDNIGHT, &[(100, 1); 9]))
             .collect();
-        market.scans = (0..500)
-            .map(|n| Scan {
-                time: n,
-                complete: true,
+        market.doubts = (1..500)
+            .map(|item| Doubt {
+                item,
+                time: MIDNIGHT,
+                since: MIDNIGHT,
+                quantity: Some(item),
             })
             .collect();
         report.names = (1..500)
@@ -1887,6 +2153,26 @@ mod tests {
         let copy = fs::read_to_string(&path).unwrap();
         fs::remove_file(path).unwrap();
         copy
+    }
+
+    /// How many prices there are, in every market
+    fn count(storage: &Storage) -> i64 {
+        let count = "SELECT count(*) FROM prices";
+        storage.db.query_row(count, [], |row| row.get(0)).unwrap()
+    }
+
+    /// Every order that these can come in
+    fn orders<T: Clone>(all: &[T]) -> Vec<Vec<T>> {
+        let order = |mut number: usize| {
+            let mut left = all.to_vec();
+            let mut order = vec![];
+            while !left.is_empty() {
+                order.push(left.remove(number % left.len()));
+                number /= left.len() + 1;
+            }
+            order
+        };
+        (0..(1..=all.len()).product()).map(order).collect()
     }
 
     /// Made-up numbers, the same in every run

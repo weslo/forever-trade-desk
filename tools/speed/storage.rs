@@ -1,8 +1,8 @@
-//! Times the app's saved data, and measures how much it grows.
+//! Times the app's saved data, and measures how big it gets.
 //!
 //!   cargo bench --bench storage
 //!
-//! It makes up a market as big as a real one: 7,700 items with 90 days of prices, and 5 scans a day for the last 30.
+//! It makes up a market as big as a real one: 7,700 items with a year of prices, and 5 scans a day after that.
 
 #![forbid(unsafe_code)]
 
@@ -15,12 +15,14 @@ use forever_trade_desk::market::{Kind, Market, MarketReport, Price, Report, Scan
 use forever_trade_desk::storage::Storage;
 
 const ITEMS: u32 = 7_700;
-const DAYS: i64 = 90;
-const SCANNED_DAYS: i64 = 30;
+const DAYS: i64 = 365;
+/// How many days an addon keeps, and the item's chart shows
+const NEWEST_DAYS: i64 = 90;
 const SCANS_A_DAY: i64 = 5;
 
-const DAY: i64 = 24 * 60 * 60;
-const START: i64 = 20_000 * DAY;
+const HOUR: i64 = 60 * 60;
+const DAY: i64 = 24 * HOUR;
+const FIRST: i64 = 20_000;
 
 fn main() {
     let market = Market::named("eu-normal-alliance").unwrap();
@@ -32,16 +34,14 @@ fn main() {
     };
 
     let mut storage = Storage::open(&folder).unwrap();
-    let last_scans: Vec<_> = (0..DAYS)
-        .map(|day| Scan {
-            time: START + day * DAY + DAY * 5 / 6,
-            complete: false,
-        })
-        .collect();
     let mut add = |prices: &[Price]| {
+        let scan = |price: &Price| Scan {
+            time: price.time,
+            complete: true,
+        };
         let prices = MarketReport {
             prices: prices.to_vec(),
-            scans: last_scans.clone(),
+            scans: prices.last().map(scan).into_iter().collect(),
             ..MarketReport::default()
         };
         let report = Report {
@@ -50,31 +50,45 @@ fn main() {
         };
         time(|| storage.add(Source::ForeverTrading, report).unwrap())
     };
-    let days: Vec<_> = (0..DAYS)
-        .flat_map(|day| snapshot(START + day * DAY, Kind::Closing))
-        .collect();
-    // An addon keeps them by item
-    let by_item: Vec<_> = (0..ITEMS as usize)
-        .flat_map(|item| days.iter().skip(item).step_by(ITEMS as usize).copied())
+    let days: Vec<_> = (FIRST..FIRST + DAYS)
+        .flat_map(|day| scan(day * DAY + 20 * HOUR))
         .collect();
     println!(
-        "Adding {DAYS} days of prices: {:.0} ms, {:.1} MB",
-        add(&by_item),
+        "Adding a year of prices: {:.0} ms, {:.1} MB",
+        add(&days),
         size()
     );
-    println!("Adding them again: {:.0} ms", add(&by_item));
-
-    let before = size();
-    let scans = SCANNED_DAYS * SCANS_A_DAY;
-    let first = START + (DAYS - SCANNED_DAYS) * DAY;
-    let mut times: Vec<_> = (0..scans)
-        .map(|n| add(&snapshot(first + n * DAY / SCANS_A_DAY, Kind::Seen)))
+    // An addon keeps them by item
+    let newest = &days[days.len() - NEWEST_DAYS as usize * ITEMS as usize..];
+    let by_item: Vec<_> = (0..ITEMS as usize)
+        .flat_map(|item| newest.iter().skip(item).step_by(ITEMS as usize).copied())
         .collect();
-    let each = (size() - before) / scans as f64 * 1024.0;
-    println!("Adding a scan: {:.0} ms, {each:.0} KB", median(&mut times));
-    println!("With {scans} scans: {:.1} MB", size());
+    println!(
+        "Adding the last {NEWEST_DAYS} days again: {:.0} ms",
+        add(&by_item)
+    );
+
+    let mut first_of_a_day = vec![];
+    let mut others = vec![];
+    for day in FIRST + DAYS..FIRST + DAYS + 20 {
+        for n in 0..SCANS_A_DAY {
+            let taken = add(&scan(day * DAY + n * 4 * HOUR));
+            let times = if n == 0 {
+                &mut first_of_a_day
+            } else {
+                &mut others
+            };
+            times.push(taken);
+        }
+    }
+    println!(
+        "Adding a scan: {:.0} ms, or {:.0} ms for the first of a day",
+        median(&mut others),
+        median(&mut first_of_a_day)
+    );
     drop(storage);
 
+    let newest = FIRST + DAYS + 19;
     for items in [1, 50] {
         let items: Vec<_> = (0..items).map(|n| item(n * 150)).collect();
         let mut times: Vec<_> = (0..21)
@@ -82,9 +96,10 @@ fn main() {
                 time(|| {
                     let storage = Storage::open(&folder).unwrap();
                     let now = storage.now(&market, &items).unwrap();
-                    let daily = storage.daily(&market, &items, START).unwrap();
+                    let since = newest - NEWEST_DAYS + 1;
+                    let daily = storage.daily(&market, &items, since).unwrap();
                     assert_eq!(now.len(), items.len());
-                    assert!(daily.len() >= items.len() * DAYS as usize);
+                    assert_eq!(daily.len(), items.len() * NEWEST_DAYS as usize);
                 })
             })
             .collect();
@@ -96,6 +111,13 @@ fn main() {
     }
 
     let storage = Storage::open(&folder).unwrap();
+    let mut times: Vec<_> = (0..21)
+        .map(|_| time(|| assert!(storage.now(&market, &[1]).unwrap().is_empty())))
+        .collect();
+    println!(
+        "Looking for an item that was never seen: {:.1} ms",
+        median(&mut times)
+    );
     let copy = folder.join("copy.json");
     let export = time(|| storage.export(&copy).unwrap());
     println!(
@@ -121,14 +143,14 @@ fn median(times: &mut [f64]) -> f64 {
     times[times.len() / 2]
 }
 
-fn snapshot(time: i64, kind: Kind) -> Vec<Price> {
+fn scan(time: i64) -> Vec<Price> {
     (0..ITEMS)
         .map(|n| {
-            let seed = i64::from(n) * 7_919 + time / 3_600;
+            let seed = i64::from(n) * 7_919 + time / HOUR;
             Price {
                 item: item(n),
                 time,
-                kind,
+                kind: Kind::Seen,
                 price: 100 + seed * 31 % 50_000,
                 quantity: Some((1 + seed * 37 % 3_000) as u32),
             }

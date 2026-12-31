@@ -27,7 +27,7 @@ impl Market {
     }
 }
 
-/// Where a price comes from. For the same day, the app goes by the first of these that has one.
+/// Where a price comes from
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Source {
     ForeverTrading = 1,
@@ -87,15 +87,18 @@ pub struct Price {
     pub quantity: Option<u32>,
 }
 
-/// What a price says about its time
+/// What a price says about its time. The later ones say more.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Kind {
-    /// The source saw it then.
-    Seen = 0,
     /// It's the last one of a day by this computer's clock, and the source doesn't say when that was. In a report, the
     /// time is midnight UTC on that date. The storage gives it back with the time of that day's last scan in the
     /// report, or else with a guess.
-    Closing = 1,
+    Closing = 0,
+    /// The source saw it then.
+    Seen = 1,
+    /// It's the source's one price for a whole day in UTC, such as Undermine's. The time can be any on that day, and
+    /// the storage gives it back with the last one.
+    Daily = 2,
 }
 
 /// A price that the source saw and doesn't believe, because it's too low. It doesn't say how low.
