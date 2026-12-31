@@ -1285,14 +1285,15 @@ fn the_pointer_or_the_keyboard_decides_whichever_was_used_last() {
     assert!(screen.details().starts_with("Falling Leaf, Signal: "));
     screen.point(screen.cell(CHEAP, "Price"));
     assert!(screen.details().starts_with("5g 00s, "));
-    screen.point(Pos2::ZERO);
-    assert_eq!(screen.details(), "");
     // The pointer is still there, but the keyboard is on the next star
     screen.press(Key::Tab);
     assert_eq!(screen.focus().unwrap().name, "Watch Rising Bread");
     assert_eq!(screen.details(), "");
     screen.press(Key::Tab);
     assert!(screen.details().starts_with("Rising Bread, Signal: "));
+    // Now the keyboard is still there, but the pointer isn't on anything
+    screen.point(Pos2::ZERO);
+    assert_eq!(screen.details(), "");
 }
 
 #[test]
