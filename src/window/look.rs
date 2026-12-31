@@ -185,7 +185,10 @@ fn add(fonts: &mut FontDefinitions, name: &str, font: FontData) {
 
 #[cfg(test)]
 mod tests {
+    use eframe::egui::RawInput;
+
     use super::*;
+    use crate::market::is_letter;
 
     const DESIGN: &str =
         include_str!("../../docs/plans/forever-trade-desk/mockup/design-system/tokens.json");
@@ -262,6 +265,19 @@ mod tests {
             assert_eq!(style.font, format!("{font} {weight}"), "{name}");
             assert_eq!(format!("{}px", style.size), design(name, "fontSize"));
             assert_eq!(format!("{}px", style.line), design(name, "lineHeight"));
+        }
+    }
+
+    #[test]
+    fn both_fonts_have_every_letter_of_a_name() {
+        let ctx = Context::default();
+        apply(&ctx);
+        let mut output = ctx.run_ui(RawInput::default(), |_| {});
+        output.textures_delta.clear();
+        let letters: String = ('\0'..'\u{3000}').filter(|c| is_letter(*c)).collect();
+        assert!(letters.len() > 600);
+        for style in [NAME, ITEM, BODY, BODY_BOLD] {
+            assert!(ctx.fonts_mut(|fonts| fonts.has_glyphs(&style.font(), &letters)));
         }
     }
 }

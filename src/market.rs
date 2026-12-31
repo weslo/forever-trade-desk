@@ -134,9 +134,58 @@ pub struct PriceLevels {
     pub levels: Vec<(i64, u32)>,
 }
 
+/// The longest name of an item that the app takes. The game's own are shorter.
+const LONGEST_NAME: usize = 100;
+
+/// If a source's name for an item is one that the app can show. Its fonts can write every language of the game but
+/// Korean and Chinese.
+pub fn is_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= LONGEST_NAME && name.chars().all(is_letter)
+}
+
+/// If both of the app's fonts have a letter. These are the Latin and Cyrillic ones, and what's between words.
+pub fn is_letter(letter: char) -> bool {
+    matches!(letter,
+        ' '..='~'
+        | '\u{a0}'..='¬'
+        | '®'..='ň'
+        | 'Ŋ'..='ž'
+        | 'Ѐ'..='џ'
+        | '–' | '—' | '‘' | '’' | '‚' | '“' | '”' | '„' | '…')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_items_name_is_one_that_the_app_can_show() {
+        for name in [
+            "Arcanite Bar",
+            "Formula: Enchant 2H Weapon - Agility (Rank 3)",
+            "Äußerst mächtige Öllampe",
+            "Lingote de arcanita «mañana»",
+            "Barre d’arcanite\u{a0}: cœur",
+            "Lingotto di città",
+            "Poção de coração",
+            "Слиток арканита ёжика",
+            &"a".repeat(LONGEST_NAME),
+        ] {
+            assert!(is_name(name), "{name}");
+        }
+        for name in [
+            "",
+            " ",
+            "아케이나이트 주괴",
+            "奥金锭",
+            "Two\nlines",
+            "Backwards \u{202e}rab",
+            "Nothing\u{200b}there",
+            &"a".repeat(LONGEST_NAME + 1),
+        ] {
+            assert!(!is_name(name), "{name}");
+        }
+    }
 
     #[test]
     fn a_market_has_one_name_however_it_is_written() {

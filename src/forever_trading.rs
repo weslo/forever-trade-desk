@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::market::{Doubt, Kind, Market, MarketReport, Price, PriceLevels, Report, Scan};
+use crate::market::{self, Doubt, Kind, Market, MarketReport, Price, PriceLevels, Report, Scan};
 use crate::saved_file::Key::{self, Number, Text};
 use crate::saved_file::{Error, SavedFile, Value};
 
@@ -41,7 +41,7 @@ pub fn read(file: &[u8], now: i64) -> Result<Report, Error> {
                 // There can be names in several languages, and the app is in English
                 let is_english = language.starts_with(b"en");
                 if let (Some(item), Ok(name)) = (item(*number), str::from_utf8(&name))
-                    && !name.is_empty()
+                    && market::is_name(name)
                     && (is_english || !report.names.contains_key(&item))
                 {
                     report.names.insert(item, name.to_owned());
@@ -465,10 +465,15 @@ mod tests {
 ["enUS"] = {
 [2589] = "Linen Cloth",
 [4306] = "",
+[14047] = "\a",
 [-7] = "A version of a piece of gear",
 },
 ["frFR"] = {
 [2589] = "Étoffe de lin",
+},
+["koKR"] = {
+[14047] = "룬무늬 옷감",
+[14256] = "지옥매듭 천",
 },
 },
 "#;
