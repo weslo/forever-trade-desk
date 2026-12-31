@@ -15,7 +15,7 @@ When two of these conflict, the higher one wins.
 1. **Security and privacy.** Data and secrets stay on the user's computer.
 2. **Speed and automation.** It opens at once, does nothing while idle, and never asks for a click it
    could save.
-3. **Data that fills itself in.** Addons for prices now, Undermine for history and gaps.
+3. **Data that fills itself in.** Undermine for history, addons for the price right now.
 4. **Simple, clear, in the user's control.**
 
 ## Never break these
@@ -26,6 +26,8 @@ When two of these conflict, the higher one wins.
   no local paths. Generate test data.
 - Read game files, never write in the game's folder, and never touch the running game.
 - No AI in the app.
+- An addon supplies data, never a formula or a rule. The flags and the
+  [fair price](docs/plans/forever-trade-desk/REQUIREMENTS.md#the-fair-price) are our own, from first principles.
 - No sentences on screen about the market. The app shows
   [numbers, thresholds and flags](docs/plans/forever-trade-desk/mockup/design-system/README.md#numbers-thresholds-and-flags).
 - Never push to `main`, and never merge a pull request without the owner's OK. Merge without squashing.

@@ -2,7 +2,8 @@
 
 What each source gives us, and how to read it. This is the one place for these facts. Everything was
 checked on 2026-12-29 unless it says otherwise. Addons change their formats without notice, so check again
-before writing or changing a reader.
+before writing or changing a reader. The requirements say
+[how the app uses the sources together](plans/forever-trade-desk/REQUIREMENTS.md#how-the-sources-work-together).
 
 - [Undermine Exchange](#undermine-exchange)
 - [Days and times](#days-and-times)
@@ -41,6 +42,7 @@ What to watch for:
 
 - `items.json` also lists items that **nobody is selling now**: `quantity` is 0, `price` is the last one, and
   `seen` says when it was last for sale. `hourly.json` carries the last price forward in the same way.
+- New prices come about once an hour. The docs say that isn't guaranteed (checked 2026-12-30).
 - A day's price is the price at the moment with the most units listed. It isn't a low, a close or an average.
 - Undermine can stop the API at any time, and it promises nothing about accuracy.
 - The API is for personal or research use, and never for a service offered to others.
@@ -160,16 +162,6 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
   from 14 to 90 for `snaps`.
 - `version` counts changes to the addon's settings, not to this format.
 - Never read `chars`, `inv`, `owned`, `recipes`, `journal`, `peers` or `sales`. They hold names and belongings.
-
-**Its fair price** is `An.FairNow` in `Analytics.lua`: a weighted median of the last 4 days, leaving out the most
-recent hour.
-
-- The weight is quantity × how long the price stood × 0.5 for each day of age. If the quantity is unknown, it uses
-  the median quantity.
-- A snapshot stands until the next one, for at least 10 minutes and at most 3 hours.
-- A past day's close counts as 12 hours, at noon, and only for time before the first snapshot.
-- An item with no snapshots also uses today's newest price. The addon adds the one before it from memory, which
-  isn't saved, so those items can differ slightly from what the addon shows.
 
 ## Auctionator
 
