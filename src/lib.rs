@@ -1,4 +1,4 @@
-//! What Forever Trade Desk does behind its window.
+//! What Forever Trade Desk does, and what its window shows.
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +14,8 @@ pub mod saved_file;
 pub mod signals;
 pub mod storage;
 pub mod watch;
+pub mod window;
 
 #[cfg(test)]
 mod test_folder;
+mod words;
