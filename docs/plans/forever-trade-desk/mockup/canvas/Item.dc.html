@@ -82,8 +82,8 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <div style="display: flex; justify-content: space-between; margin-top: 3px; font-size: 14px; line-height: 19px; white-space: nowrap"><span style="display: flex; gap: 4px; color: #a3acb6; font-weight: 400"><span>Buy</span><span style="word-spacing: 1.5px">1g 32s</span></span><span style="display: flex; gap: 4px; color: #a3acb6; font-weight: 400"><span>Sell</span><span style="word-spacing: 1.5px">1g 98s</span></span></div></div>
 </div>
 <div onMouseEnter="{{signal.move}}" onMouseLeave="{{hideTip}}" style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; border-left: 1px solid #2c3139">
-<div style="flex-shrink: 0"><div style="font-size: 14px; line-height: 19px; white-space: nowrap; color: #a3acb6">Fair price, 7 days</div><div style="font-size: 22px; line-height: 28px; font-weight: 700; white-space: nowrap; color: #f2f4f6">−21%</div></div>
-<div style="width: 236px; flex-shrink: 0"><svg width="236" height="16" viewBox="0 0 236 16" aria-hidden="true" style="display: block"><path d="M0 4h236v8H0z" fill="#2c3139"></path><path d="M0.0 4H70.8v8H0.0z" fill="#c9ced6"></path><path d="M165.2 4H236.0v8H165.2z" fill="#4b525d"></path><path d="M118.0 4v8" stroke="#a3acb6" stroke-width="1"></path><path d="M64.4 0h6v16h-6z" fill="#0d1014"></path><path d="M65.9 0h3v16h-3z" fill="#f2f4f6"></path></svg>
+<div style="flex-shrink: 0"><div style="font-size: 14px; line-height: 19px; white-space: nowrap; color: #a3acb6">Fair price, 7 days</div><div style="font-size: 22px; line-height: 28px; font-weight: 700; white-space: nowrap; color: #f2f4f6">−23%</div></div>
+<div style="width: 236px; flex-shrink: 0"><svg width="236" height="16" viewBox="0 0 236 16" aria-hidden="true" style="display: block"><path d="M0 4h236v8H0z" fill="#2c3139"></path><path d="M0.0 4H70.8v8H0.0z" fill="#c9ced6"></path><path d="M165.2 4H236.0v8H165.2z" fill="#4b525d"></path><path d="M118.0 4v8" stroke="#a3acb6" stroke-width="1"></path><path d="M61.0 0h6v16h-6z" fill="#0d1014"></path><path d="M62.5 0h3v16h-3z" fill="#f2f4f6"></path></svg>
 <div style="display: flex; justify-content: space-between; margin-top: 3px; font-size: 14px; line-height: 19px; white-space: nowrap"><span style="display: flex; gap: 4px; color: #f2f4f6; font-weight: 700"><span>Falling</span><span style="word-spacing: 1.5px">−20%</span></span><span style="display: flex; gap: 4px; color: #a3acb6; font-weight: 400"><span>Rising</span><span style="word-spacing: 1.5px">+20%</span></span></div></div>
 </div>
 <div onMouseEnter="{{signal.listed}}" onMouseLeave="{{hideTip}}" style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; border-left: 1px solid #2c3139">
@@ -97,10 +97,7 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <section style="box-sizing: border-box; min-width: 0; background: #0d1014; border: 2px solid #3d434d; border-radius: 6px; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #e6e9ed; flex-shrink: 0">
 <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 18px 8px">
 <h2 style="margin: 0; font-family: 'Alegreya Sans', sans-serif; font-size: 17px; line-height: 22px; font-weight: 700; color: #e8c25a">Daily price</h2>
-<div style="display: flex; gap: 16px; font-size: 14px; line-height: 19px; color: #a3acb6">
-<span style="display: flex; align-items: center; gap: 7px"><svg width="18" height="4" viewBox="0 0 18 4" aria-hidden="true"><path d="M1 2h16" stroke="#f2f4f6" stroke-width="2.4" stroke-linecap="round"></path></svg>ForeverTrading</span>
-<span style="display: flex; align-items: center; gap: 7px"><svg width="18" height="4" viewBox="0 0 18 4" aria-hidden="true"><path d="M1 2h16" stroke="#f2f4f6" stroke-width="1" stroke-linecap="round"></path></svg>Undermine, for days ForeverTrading missed</span>
-</div>
+<div style="font-size: 14px; line-height: 19px; color: #a3acb6">Past days: Undermine. Today: ForeverTrading</div>
 </div>
 <div style="position: relative; width: 792px; height: 352px; margin: 0 14px 0 12px; font-size: 14px; line-height: 16px; color: #a3acb6">
 <svg width="792" height="352" viewBox="0 0 792 352" role="img" aria-label="Line chart of Dreamfoil's daily price, its fair price, the prices where Buy and Sell start, and the number listed each day. Price now: 1g 53s. Fair price: 1g 65s." style="position: absolute; inset: 0; display: block">
@@ -110,8 +107,7 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <path d="{{chart.grid}}" stroke="#1f242b" stroke-width="1"></path>
 <path d="{{chart.normal}}" stroke="#636b77" stroke-width="1"></path>
 <path d="{{chart.fair}}" fill="none" stroke="#a3acb6" stroke-width="1.5" stroke-dasharray="5 4"></path>
-<path d="{{chart.other}}" fill="none" stroke="#f2f4f6" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"></path>
-<path d="{{chart.addon}}" fill="none" stroke="#f2f4f6" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></path>
+<path d="{{chart.price}}" fill="none" stroke="#f2f4f6" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></path>
 <circle cx="664" cy="{{chart.endY}}" r="4" fill="#f2c94c"></circle>
 <path d="{{chart.bars}}" fill="#636b77"></path>
 <path d="M60 322H664" stroke="#2c3139" stroke-width="1"></path>
@@ -137,29 +133,29 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <section style="box-sizing: border-box; min-width: 0; background: #0d1014; border: 2px solid #3d434d; border-radius: 6px; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; line-height: 22px; color: #e6e9ed; flex: 1; min-height: 0; overflow: hidden">
 <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 18px 2px">
 <h2 style="margin: 0; font-family: 'Alegreya Sans', sans-serif; font-size: 17px; line-height: 22px; font-weight: 700; color: #e8c25a">Sources</h2>
-<div style="font-size: 14px; line-height: 19px; color: #a3acb6">Days both have: 3% apart</div>
+<div style="font-size: 14px; line-height: 19px; color: #a3acb6">Today: 1% apart</div>
 </div>
 <table aria-label="Sources" style="width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0">
 <thead>
 <tr>
 <th scope="col" style="width: 17%; box-sizing: border-box; height: 32px; padding: 0 10px 0 18px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 500; color: #a3acb6; border-bottom: 1px solid #2c3139">Source</th>
 <th scope="col" style="width: 24%; box-sizing: border-box; height: 32px; padding: 0 10px 0 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 500; color: #a3acb6; border-bottom: 1px solid #2c3139">Newest price</th>
-<th scope="col" style="width: 15%; box-sizing: border-box; height: 32px; padding: 0 10px 0 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 500; color: #a3acb6; border-bottom: 1px solid #2c3139">Days it has</th>
+<th scope="col" style="width: 15%; box-sizing: border-box; height: 32px; padding: 0 10px 0 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 500; color: #a3acb6; border-bottom: 1px solid #2c3139">Used for</th>
 <th scope="col" style="width: 44%; box-sizing: border-box; height: 32px; padding: 0 18px 0 10px; text-align: left; font-size: 14px; line-height: 19px; font-weight: 500; color: #a3acb6; border-bottom: 1px solid #2c3139">Price it gives</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<th scope="row" style="box-sizing: border-box; height: 34px; padding: 0 10px 0 18px; white-space: nowrap; text-align: left; font-weight: 700; font-size: 16px; line-height: 22px; color: #f2f4f6; border-bottom: 1px solid #1f242b">ForeverTrading</th>
-<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6; border-bottom: 1px solid #1f242b"><span style="word-spacing: 2px; white-space: nowrap">1g 53s</span>, 13:56 today</td>
-<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6; border-bottom: 1px solid #1f242b">{{have.addon}}</td>
-<td style="box-sizing: border-box; height: 34px; padding: 0 18px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 15px; line-height: 20px; color: #c9ced6; border-bottom: 1px solid #1f242b">Cheapest offer, very cheap lots skipped</td>
+<th scope="row" style="box-sizing: border-box; height: 34px; padding: 0 10px 0 18px; white-space: nowrap; text-align: left; font-weight: 700; font-size: 16px; line-height: 22px; color: #f2f4f6; border-bottom: 1px solid #1f242b">Undermine</th>
+<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6; border-bottom: 1px solid #1f242b"><span style="word-spacing: 2px; white-space: nowrap">1g 55s</span>, 13:00 today</td>
+<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6; border-bottom: 1px solid #1f242b">Past days</td>
+<td style="box-sizing: border-box; height: 34px; padding: 0 18px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 15px; line-height: 20px; color: #c9ced6; border-bottom: 1px solid #1f242b">Busiest hour each day</td>
 </tr>
 <tr>
-<th scope="row" style="box-sizing: border-box; height: 34px; padding: 0 10px 0 18px; white-space: nowrap; text-align: left; font-weight: 700; font-size: 16px; line-height: 22px; color: #f2f4f6">Undermine</th>
-<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6"><span style="word-spacing: 2px; white-space: nowrap">1g 55s</span>, 13:00 today</td>
-<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6">{{have.undermine}}</td>
-<td style="box-sizing: border-box; height: 34px; padding: 0 18px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 15px; line-height: 20px; color: #c9ced6">Newest hour. Past days: the busiest hour</td>
+<th scope="row" style="box-sizing: border-box; height: 34px; padding: 0 10px 0 18px; white-space: nowrap; text-align: left; font-weight: 700; font-size: 16px; line-height: 22px; color: #f2f4f6">ForeverTrading</th>
+<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6"><span style="word-spacing: 2px; white-space: nowrap">1g 53s</span>, 13:56 today</td>
+<td style="box-sizing: border-box; height: 34px; padding: 0 10px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 16px; line-height: 22px; color: #c9ced6">Price now</td>
+<td style="box-sizing: border-box; height: 34px; padding: 0 18px 0 10px; white-space: nowrap; text-align: left; font-weight: 400; font-size: 15px; line-height: 20px; color: #c9ced6">Cheapest offer, very cheap lots skipped</td>
 </tr>
 </tbody>
 </table>
@@ -284,22 +280,20 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 // A real item. Every price, quantity and date is made up.
 const PRICE = [28500, 25600, 24800, 24400, 22900, 24000, 23800, 23400, 23200, 22800, 22300, 22700, 21600, 22000, 22500, 22100, 21600, 21700, 21300, 21200, 21300, 21200, 21100, 20900, 20600, 20600, 20600, 20700, 20800, 20300, 20700, 21300, 21800, 21300, 21300, 21200, 21600, 22300, 22300, 21400, 21600, 21300, 21400, 21400, 20500, 19800, 19000, 18300, 17800, 17000, 16500, 15900, 15300];
-const FAIRS = [28500, 28500, 26800, 25900, 25100, 24000, 23800, 23700, 23600, 23500, 23100, 22700, 22600, 22200, 22000, 22200, 22100, 22000, 21800, 21600, 21400, 21300, 21200, 21200, 21100, 20800, 20700, 20600, 20600, 20700, 20600, 20600, 20900, 21300, 21400, 21400, 21300, 21400, 21800, 22000, 21900, 21700, 21500, 21400, 21400, 21000, 20500, 19800, 19000, 18400, 17700, 17100, 16500];
+const FAIRS = [28500, 28500, 27100, 25600, 24800, 24400, 24000, 23800, 23800, 23400, 23200, 22800, 22700, 22300, 22000, 22000, 22100, 22100, 21700, 21600, 21300, 21300, 21200, 21200, 21100, 20900, 20600, 20600, 20600, 20700, 20700, 20700, 20700, 21300, 21300, 21300, 21300, 21300, 21600, 22300, 22300, 21600, 21400, 21400, 21400, 21400, 20500, 19800, 19000, 18300, 17800, 17000, 16500];
 const LISTED = [3219, 4303, 3278, 3568, 3796, 3222, 3814, 5477, 3828, 3809, 2904, 3056, 4016, 4389, 3248, 3625, 3012, 3019, 5040, 3452, 3960, 5011, 3402, 3204, 4007, 3975, 3562, 2749, 4142, 3470, 3172, 3391, 4437, 3638, 4292, 4504, 3434, 4077, 3656, 3634, 3490, 4155, 4094, 6089, 3568, 4506, 3444, 3523, 3702, 5230, 3779, 3434, 2905];
 const LEVELS = [[13100, 8], [15300, 212], [15500, 436], [15700, 120], [15900, 205], [16000, 498], [16400, 150], [16600, 264], [16900, 132], [17500, 393], [18000, 190], [18800, 64], [19500, 121], [20000, 112]];
 const FAIR = 16500, NORMAL = 20800, USUAL = 3647;
 // Where Buy and Sell start today. The flags go by the rounded percent, so the lines sit at 19.5%
 const BUY = 13200, SELL = 19800, LOW = 0.805, HIGH = 1.195;
 const DAYS = 53, LAST = DAYS - 1;
-// The days ForeverTrading has. Undermine fills the rest
-const hasAddon = (t) => t >= 28 && ![32, 33, 40].includes(t);
-const from = (t) => (hasAddon(t) ? 'ForeverTrading' : 'Undermine');
 const PL = 60, PR = 664, PT = 8, PB = 246, QT = 270, QB = 322;
 const C = { strong: '#f2f4f6', soft: '#c9ced6', muted: '#a3acb6', gold: '#f2c94c', blue: '#8fb8ff', coral: '#ff8c6e', line: '#4b525d', button: '#2a2f37' };
 const money = (n) => { const g = Math.floor(n / 10000), s = Math.floor((n % 10000) / 100); return g + 'g ' + String(s).padStart(2, '0') + 's'; };
 const signed = (x) => { const n = Math.round(x * 100); return n === 0 ? '0%' : (n < 0 ? '\u2212' : '+') + Math.abs(n) + '%'; };
 const about = (n) => { const k = 10 ** Math.max(0, String(n).length - 2); return (Math.round(n / k) * k).toLocaleString('en-US'); };
 const dayName = (t, long) => { const d = new Date(Date.UTC(2026, 10, 7) + t * 864e5); return d.getUTCDate() + ' ' + (long ? ['November', 'December'] : ['Nov', 'Dec'])[d.getUTCMonth() - 10]; };
+// Finished days are Undermine's. Today is ForeverTrading's newest scan
 const ADDON = 'ForeverTrading at 13:56, 12 minutes ago';
 
 class Component extends DCLogic {
@@ -320,11 +314,9 @@ class Component extends DCLogic {
     const part = PRICE.slice(first).concat(FAIRS.slice(first).flatMap((v) => [v * LOW, v * HIGH])), step = 1000;
     const lo = Math.floor((Math.min(...part) * 0.98) / step) * step, hi = Math.ceil((Math.max(...part, NORMAL) * 1.01) / step) * step;
     const y = (v) => PB - ((v - lo) / (hi - lo)) * (PB - PT);
-    // A piece of line belongs to the addon only when it has both ends
-    let addon = '', other = '';
+    const price = PRICE.slice(first).map((v, k) => (k ? 'L' : 'M') + x(first + k).toFixed(1) + ' ' + y(v).toFixed(1)).join('');
     // The fair price, and where Buy and Sell start: they move with it
     const along = (k, back) => { let d = ''; for (let n = first; n <= LAST; n++) { const t = back ? LAST - n + first : n; d += (d || back ? 'L' : 'M') + x(t).toFixed(1) + ' ' + y(FAIRS[t] * k).toFixed(1); } return d; };
-    for (let t = first; t < LAST; t++) { const seg = 'M' + x(t).toFixed(1) + ' ' + y(PRICE[t]).toFixed(1) + 'L' + x(t + 1).toFixed(1) + ' ' + y(PRICE[t + 1]).toFixed(1); if (hasAddon(t) && hasAddon(t + 1)) addon += seg; else other += seg; }
     const gap = hi - lo > 10000 ? 5000 : 2500, ticks = []; for (let v = Math.ceil(lo / gap) * gap; v <= hi; v += gap) ticks.push({ label: money(v), top: (y(v) - 8).toFixed(1), at: y(v) });
     const most = Math.max(...LISTED.slice(first)), w = Math.min(14, ((PR - PL) / (view - 1)) * 0.66);
     let bars = ''; for (let t = first; t <= LAST; t++) { const h = (LISTED[t] / most) * (QB - QT); bars += 'M' + (x(t) - w / 2).toFixed(1) + ' ' + QB + 'v-' + h.toFixed(1) + 'h' + w.toFixed(1) + 'v' + h.toFixed(1) + 'z'; }
@@ -333,9 +325,9 @@ class Component extends DCLogic {
     for (let n = 0; n < 40; n++) for (let k = 1; k < labels.length; k++) { const d = labels[k].top - labels[k - 1].top; if (d < 18) { labels[k].top += (18 - d) / 2; labels[k - 1].top -= (18 - d) / 2; } }
     const every = view === 7 ? 1 : view === 30 ? 7 : 14, days = []; for (let t = LAST; t >= first; t -= every) days.push({ x: x(t).toFixed(1), label: t === LAST ? 'Today' : dayName(t) });
     const title = (t) => money(PRICE[t]) + (t === LAST ? ' today' : ' on ' + dayName(t, true));
-    const show = (e, t) => this.tipAt(C.gold, title(t), [['Fair price', money(FAIRS[t])], ['Compared to fair', signed(PRICE[t] / FAIRS[t] - 1)], ['Listed', LISTED[t].toLocaleString('en-US')]], t === LAST ? ADDON : hasAddon(t) ? 'ForeverTrading, last scan that day' : 'Undermine, busiest hour that day', { day: t }, x(t) - PL + 6)(e);
+    const show = (e, t) => this.tipAt(C.gold, title(t), [['Fair price', money(FAIRS[t])], ['Compared to fair', signed(PRICE[t] / FAIRS[t] - 1)], ['Listed', LISTED[t].toLocaleString('en-US')]], t === LAST ? ADDON : 'Undermine, busiest hour that day', { day: t }, x(t) - PL + 6)(e);
     return {
-      addon, other, fair: along(1), buy: along(LOW), sell: along(HIGH), band: along(HIGH) + along(LOW, true) + 'z', bars, ticks, labels, days, day: day < 0 ? LAST : day, dayText: title(day < 0 ? LAST : day), most: most.toLocaleString('en-US'), endY: y(PRICE[LAST]).toFixed(1),
+      price, fair: along(1), buy: along(LOW), sell: along(HIGH), band: along(HIGH) + along(LOW, true) + 'z', bars, ticks, labels, days, day: day < 0 ? LAST : day, dayText: title(day < 0 ? LAST : day), most: most.toLocaleString('en-US'), endY: y(PRICE[LAST]).toFixed(1),
       grid: ticks.map((t) => 'M' + PL + ' ' + t.at.toFixed(1) + 'H' + PR).join(''), normal: 'M' + PL + ' ' + y(NORMAL).toFixed(1) + 'H' + PR,
       short: start < 0, shortWidth: Math.max(0, x(first) - PL - 20).toFixed(0), cross: day >= first ? 'M' + x(day).toFixed(1) + ' ' + PT + 'V' + QB : '', x, first,
       move: (e) => show(e, Math.max(first, Math.min(LAST, Math.round(start + (((e.nativeEvent || e).offsetX - 6) / (PR - PL)) * (view - 1))))),
@@ -350,7 +342,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const s = this.state, start = [['Buy at', money(BUY) + ' or less'], ['Sell at', money(SELL) + ' or more']], week = FAIRS[LAST - 7], chart = this.chart(), n = LAST - chart.first + 1, then = PRICE[chart.first], now = PRICE[LAST];
-    const pct = Math.round((now / then - 1) * 100), mine = PRICE.filter((_, k) => k >= chart.first && hasAddon(k)).length, change = (pct < 0 ? '\u2212' : '+') + Math.abs(pct) + '%';
+    const pct = Math.round((now / then - 1) * 100), change = (pct < 0 ? '\u2212' : '+') + Math.abs(pct) + '%';
     const level = {};
     let count = 0, cost = 0;
     LEVELS.forEach(([p, q], k) => {
@@ -359,21 +351,20 @@ class Component extends DCLogic {
     });
     return {
       change: { label: n + '-day change', value: change, from: 'From ' + money(then) + ' on ' + dayName(chart.first, true) },
-      have: { addon: mine + ' of ' + n, undermine: n + ' of ' + n },
       chart, level,
       watch: { label: s.watching ? 'Stop watching' : 'Watch', fill: s.watching ? C.gold : 'none', line: s.watching ? C.gold : C.muted, toggle: () => this.setState({ watching: !s.watching, hidden: false }) },
       hide: { label: s.hidden ? 'Show on the dashboard' : 'Hide from the dashboard', toggle: () => this.setState({ hidden: !s.hidden, watching: s.hidden ? s.watching : false, tip: null }), tip: this.tipAt(C.strong, s.hidden ? 'Hidden from the dashboard' : 'Hide from the dashboard', [['Dashboard', s.hidden ? 'Hidden' : 'Leaves the list'], ['Watchlist', s.hidden ? 'Not on it' : 'Leaves it'], ['New prices', 'Still come in']], 'Undo it here or in Settings') },
       keys: { back: this.tipAt(C.strong, 'Back to the dashboard', [['Key', 'Esc']], 'It opens where you left it'), days: this.tipAt(C.strong, 'Days shown', [['Keys', '1, 2 and 3']], 'Normal is always the last 30 days') },
       figure: {
         price: this.tipAt(C.gold, money(now), [['Fair price', money(FAIR)], ['Normal price', money(NORMAL)]].concat(start), ADDON),
-        fair: this.tipAt(C.strong, 'Fair price ' + money(FAIR), [['7 days ago', money(week)], ['Change', signed(FAIR / week - 1)], ['Middle of', 'Last 4 days']], 'ForeverTrading, 26 to 29 December'),
-        normal: this.tipAt(C.strong, 'Normal price ' + money(NORMAL), [['Compared to normal', signed(now / NORMAL - 1)], ['30-day low', money(Math.min(...PRICE.slice(-30)))], ['30-day high', money(Math.max(...PRICE.slice(-30)))], ['Middle of', 'Last 30 days']], 'ForeverTrading and Undermine'),
-        change: this.tipAt(C.strong, change + ' in ' + n + ' days', [[dayName(chart.first, true), money(then)], ['Today', money(now)]], 'Then: ' + from(chart.first) + '. Now: ForeverTrading'),
+        fair: this.tipAt(C.strong, 'Fair price ' + money(FAIR), [['Middle of', '3 days']].concat([3, 2, 1].map((n) => [dayName(LAST - n, true), money(PRICE[LAST - n])]), [['7 days ago', money(week)]]), 'Undermine, busiest hour each day'),
+        normal: this.tipAt(C.strong, 'Normal price ' + money(NORMAL), [['Compared to normal', signed(now / NORMAL - 1)], ['30-day low', money(Math.min(...PRICE.slice(-30)))], ['30-day high', money(Math.max(...PRICE.slice(-30)))], ['Middle of', 'Last 30 days']], 'Past days: Undermine. Today: ForeverTrading'),
+        change: this.tipAt(C.strong, change + ' in ' + n + ' days', [[dayName(chart.first, true), money(then)], ['Today', money(now)]], 'Then: Undermine. Now: ForeverTrading'),
         listed: this.tipAt(C.strong, LISTED[LAST].toLocaleString('en-US') + ' listed', [['Usually listed', about(USUAL)], ['Compared to usual', (LISTED[LAST] / USUAL).toFixed(1) + '\u00d7']], ADDON)
       },
       signal: {
         fair: this.tipAt(C.blue, Math.round((1 - now / FAIR) * 100) + '% below fair', [['Price now', money(now)], ['Fair price', money(FAIR)]].concat(start), ADDON),
-        move: this.tipAt(C.strong, 'Falling', [['Fair price now', money(FAIR)], ['7 days ago', money(week)], ['Change', signed(FAIR / week - 1)], ['Threshold', '\u221220%']], ADDON),
+        move: this.tipAt(C.strong, 'Falling', [['Fair price now', money(FAIR)], ['7 days ago', money(week)], ['Change', signed(FAIR / week - 1)], ['Threshold', '\u221220%']], 'Undermine, to 28 December'),
         listed: this.tipAt(C.strong, (LISTED[LAST] / USUAL).toFixed(1) + '\u00d7 usual', [['Listed', LISTED[LAST].toLocaleString('en-US')], ['Usually listed', about(USUAL)], ['Many listed at', '3\u00d7']], ADDON)
       },
       views: [7, 30, 90].map((n, k) => ({ label: n + ' days', on: s.view === n, edge: k ? '1px solid ' + C.line : '0', bg: s.view === n ? C.button : 'transparent', color: s.view === n ? C.gold : C.soft, weight: s.view === n ? 700 : 400, pick: () => this.setState({ view: n, day: -1 }) })),

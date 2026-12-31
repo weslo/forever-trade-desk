@@ -94,10 +94,10 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <div style="font-size: 15px; line-height: 20px; color: #a3acb6">New prices come in by themselves. Untick a source to leave it out.</div></div>
 <div style="border-top: 1px solid #2c3139">
 <div style="padding: 8px 18px; border-bottom: 1px solid #1f242b">
-<label for="s1" style="display: flex; align-items: flex-start; gap: 10px"><input id="s1" type="checkbox" checked="{{src.s1.on}}" disabled="{{src.s1.off}}" onChange="{{src.s1.toggle}}" style="width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0"><span style="display: block"><span style="display: block; font-weight: 700; color: #f2f4f6">ForeverTrading</span><span style="display: block; font-size: 15px; line-height: 20px; color: #c9ced6">{{src.s1.text}}</span></span></label>
+<label for="s4" style="display: flex; align-items: flex-start; gap: 10px"><input id="s4" type="checkbox" checked="{{src.s4.on}}" disabled="{{src.s4.off}}" onChange="{{src.s4.toggle}}" style="width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0"><span style="display: block; flex: 1; min-width: 0"><span style="display: flex; align-items: baseline; justify-content: space-between; gap: 14px"><span style="font-weight: 700; color: #f2f4f6">Undermine Exchange</span><span style="font-size: 15px; line-height: 20px; color: #a3acb6">History, and prices every hour</span></span><span style="display: block; font-size: 15px; line-height: 20px; color: #c9ced6">{{src.s4.text}}</span></span></label>
 </div>
 <div style="padding: 8px 18px; border-bottom: 1px solid #1f242b">
-<label for="s4" style="display: flex; align-items: flex-start; gap: 10px"><input id="s4" type="checkbox" checked="{{src.s4.on}}" disabled="{{src.s4.off}}" onChange="{{src.s4.toggle}}" style="width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0"><span style="display: block"><span style="display: block; font-weight: 700; color: #f2f4f6">Undermine Exchange</span><span style="display: block; font-size: 15px; line-height: 20px; color: #c9ced6">{{src.s4.text}}</span></span></label>
+<label for="s1" style="display: flex; align-items: flex-start; gap: 10px"><input id="s1" type="checkbox" checked="{{src.s1.on}}" disabled="{{src.s1.off}}" onChange="{{src.s1.toggle}}" style="width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0"><span style="display: block; flex: 1; min-width: 0"><span style="display: flex; align-items: baseline; justify-content: space-between; gap: 14px"><span style="font-weight: 700; color: #f2f4f6">ForeverTrading</span><span style="font-size: 15px; line-height: 20px; color: #a3acb6">The price right now</span></span><span style="display: block; font-size: 15px; line-height: 20px; color: #c9ced6">{{src.s1.text}}</span></span></label>
 </div>
 <sc-if value="{{noSource}}" hint-placeholder-val="{{ false }}">
 <div style="padding: 10px 18px; border-bottom: 1px solid #1f242b"><div style="display: flex; align-items: flex-start; gap: 10px; color: #c9ced6"><span style="display: flex; padding-top: 2px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M8 2.2l6.4 11.2H1.6z" fill="none" stroke="#e8c25a" stroke-width="1.4" stroke-linejoin="round"></path><path d="M8 6.4v3.4" fill="none" stroke="#e8c25a" stroke-width="1.5" stroke-linecap="round"></path><circle cx="8" cy="11.6" r=".9" fill="#e8c25a"></circle></svg></span><div style="flex: 1; min-width: 0">No source is on, so prices won’t update.</div></div></div>
@@ -144,9 +144,9 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <sc-if value="{{key.none}}" hint-placeholder-val="{{ false }}">
 <div style="padding: 0 18px 14px; display: flex; flex-direction: column; gap: 10px">
 <sc-if value="{{key.forgotten}}" hint-placeholder-val="{{ false }}">
-<div style="display: flex; align-items: flex-start; gap: 10px; color: #c9ced6"><span style="display: flex; padding-top: 2px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M3.2 8.4l3.2 3.2 6.4-7" fill="none" stroke="#f2c94c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><div style="flex: 1; min-width: 0">Key forgotten. Undermine’s saved prices are deleted within 30 days.</div></div>
+<div style="display: flex; align-items: flex-start; gap: 10px; color: #c9ced6"><span style="display: flex; padding-top: 2px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M3.2 8.4l3.2 3.2 6.4-7" fill="none" stroke="#f2c94c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><div style="flex: 1; min-width: 0">Key forgotten. Undermine’s prices are deleted within 30 days. Then the history is what your addon has.</div></div>
 </sc-if>
-<div style="display: flex; align-items: center; gap: 14px"><div style="flex: 1; color: #c9ced6">A free key adds hourly prices and daily history. It’s for personal use, under <a href="https://undermine.exchange/terms.html" style="color: #8fb8ff; text-decoration: underline; text-underline-offset: 2px">Undermine’s terms</a>.</div><button type="button" class="b" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; height: 32px; padding: 0 14px; box-sizing: border-box; border-radius: 4px; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; white-space: nowrap; cursor: pointer; background: #2a2f37; border: 1px solid #4b525d; color: #e6e9ed">Get a key<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M9.2 3.2h3.6v3.6M12.6 3.4L7.4 8.6M6.4 4.4H3.2v8.4h8.4V9.6" fill="none" stroke="#a3acb6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
+<div style="display: flex; align-items: center; gap: 14px"><div style="flex: 1; color: #c9ced6">A free key brings in the history, and new prices every hour. It’s for personal use, under <a href="https://undermine.exchange/terms.html" style="color: #8fb8ff; text-decoration: underline; text-underline-offset: 2px">Undermine’s terms</a>.</div><button type="button" class="b" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; height: 32px; padding: 0 14px; box-sizing: border-box; border-radius: 4px; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; white-space: nowrap; cursor: pointer; background: #2a2f37; border: 1px solid #4b525d; color: #e6e9ed">Get a key<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="flex-shrink: 0"><path d="M9.2 3.2h3.6v3.6M12.6 3.4L7.4 8.6M6.4 4.4H3.2v8.4h8.4V9.6" fill="none" stroke="#a3acb6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div>
 <div><label for="key" style="display: block; margin-bottom: 4px; font-size: 15px; line-height: 20px; color: #c9ced6">Your key</label>
 <div style="display: flex; gap: 8px"><input id="key" type="password" placeholder="Paste it here" value="{{key.text}}" onChange="{{key.type}}" autocomplete="off" style="flex: 1; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #e6e9ed; font-family: 'Alegreya Sans', sans-serif; font-size: 16px"><button type="button" class="{{key.button.kind}}" disabled="{{key.button.off}}" onClick="{{key.save}}" style="flex-shrink: 0; height: 32px; box-sizing: border-box; padding: 0 14px; background: {{key.button.bg}}; border: 1px solid {{key.button.border}}; border-radius: 4px; color: {{key.button.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 15px; font-weight: {{key.button.weight}}; white-space: nowrap; cursor: pointer">Check and save</button></div></div>
 <sc-if value="{{key.checking}}" hint-placeholder-val="{{ false }}">
@@ -173,30 +173,30 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 // Item names and IDs are real. Every price is made up.
 // name, price now, id, watched, % against fair, % the fair price moved in 7 days, times the usual number listed
 const ITEMS = [
-  ['Arcanite Bar', '35g 00s', 12360, 1, -4, -1, 1.0],
-  ['Black Lotus', '155g', 13468, 1, 5, -1, 0.9],
-  ['Dreamfoil', '1g 53s', 13463, 1, -7, -21, 0.8],
-  ['Flask of Supreme Power', '79g 00s', 13512, 1, -3, -5, 1.1],
-  ['Large Brilliant Shard', '8g 77s', 14344, 1, 2, -13, 1.2],
-  ['Arcane Crystal', '30g 80s', 12363, 0, 0, -3, 1.5],
+  ['Arcanite Bar', '35g 00s', 12360, 1, -6, 1, 1.0],
+  ['Black Lotus', '155g', 13468, 1, 5, 0, 0.9],
+  ['Dreamfoil', '1g 53s', 13463, 1, -7, -23, 0.8],
+  ['Flask of Supreme Power', '79g 00s', 13512, 1, -3, -4, 1.1],
+  ['Large Brilliant Shard', '8g 77s', 14344, 1, 3, -12, 1.2],
+  ['Arcane Crystal', '30g 80s', 12363, 0, 1, -4, 1.5],
   ['Heavy Thorium Bar', '3g 97s', 251291, 0, 0, -2, 1.1],
   ['Dark Iron Bar', '5g 62s', 11371, 0, -20, 2, 0.9],
-  ['Gromsblood', '2g 18s', 8846, 0, 0, -8, 0.8],
-  ['Demonsage', '1g 28s', 248821, 0, -21, -6, 1.2],
-  ['Marefoil', '87s 40c', 248823, 0, -12, -10, 0.8],
-  ['Mooncloth', '17g 50s', 14342, 0, -3, -3, 1.2],
-  ['Runecloth', '8s 40c', 14047, 0, 2, -9, 3.2],
+  ['Gromsblood', '2g 18s', 8846, 0, 0, -9, 0.8],
+  ['Demonsage', '1g 28s', 248821, 0, -20, -8, 1.2],
+  ['Marefoil', '87s 40c', 248823, 0, -12, -12, 0.8],
+  ['Mooncloth', '17g 50s', 14342, 0, -2, -3, 1.2],
+  ['Runecloth', '8s 40c', 14047, 0, 1, -8, 3.2],
   ['Nexus Crystal', '21g 80s', 20725, 0, -2, -6, 1.1],
-  ['Greater Eternal Essence', '11g 40s', 16203, 0, 2, -2, 0.7],
+  ['Greater Eternal Essence', '11g 40s', 16203, 0, 2, -1, 0.7],
   ['Illusion Dust', '6g 34s', 16204, 0, 54, 30, 1.0],
-  ['Flask of the Titans', '84g 20s', 13510, 0, 24, 1, 1.2],
+  ['Flask of the Titans', '84g 20s', 13510, 0, 27, -2, 1.2],
   ['Flask of Distilled Wisdom', '73g 00s', 13511, 0, 0, -1, 1.2],
-  ['Flask of Natural Aggression', '51g 90s', 274274, 0, 1, -6, 1.1],
-  ['Major Mana Potion', '2g 60s', 13444, 0, -5, -4, 1.3],
+  ['Flask of Natural Aggression', '51g 90s', 274274, 0, 0, -5, 1.1],
+  ['Major Mana Potion', '2g 60s', 13444, 0, -7, -1, 1.3],
   ['Major Healing Potion', '1g 74s', 13446, 0, -7, -2, 1.0],
   ['Righteous Orb', 'None listed', 12811, 0, 0, 2, 0.0],
-  ['Dark Rune', '3g 34s', 20520, 0, 6, -15, 1.0],
-  ['Mystic Rugged Armor Kit', '4g 52s', 252487, 0, -3, -9, 1.0]
+  ['Dark Rune', '3g 34s', 20520, 0, 7, -15, 1.0],
+  ['Mystic Rugged Armor Kit', '4g 52s', 252487, 0, -2, -11, 1.0]
 ];
 const START = {"buy":"20","sell":"20","trend":"20","many":"3"};
 const OFF = { off: true, kind: 'bo', bg: '#15181c', border: '#2c3139', color: '#a3acb6', weight: 400 };

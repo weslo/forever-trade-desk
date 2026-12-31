@@ -1,9 +1,9 @@
 # Forever Trade Desk
 
 A small desktop app for **World of Warcraft: Forever** that shows what the auction house is doing:
-what things cost, what they usually cost, and what stands out today. It reads the prices your auction
-addons already save, and it can add history from [Undermine Exchange](https://undermine.exchange).
-Everything stays on your computer.
+what things cost, what they usually cost, and what stands out today. Its history comes from
+[Undermine Exchange](https://undermine.exchange), with your own free key. The price right now comes from
+what your auction addons already save. Either one works alone, and everything stays on your computer.
 
 **Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app has been started. So far
 it only opens an empty window.
@@ -13,7 +13,7 @@ it only opens an empty window.
 - Open straight to a dashboard of the goods people trade most, with a chart, a price and a fair price
   for each.
 - Pick up new prices by itself after you `/reload` or log out.
-- Work with your addons alone, with an Undermine key alone, or with both.
+- With a key, keep its history up to date by itself, whenever it's open.
 - Flag what stands out, such as a falling price or an item nobody is selling. Each flag shows the number
   behind it, and you can change its threshold or turn it off.
 - Flag what to buy and sell too, once that has been tested over past prices.
