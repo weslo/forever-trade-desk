@@ -20,7 +20,7 @@ doing. It looks quiet, dark and close to the game's own panels: thin grey border
 | None listed | Nobody is selling it |
 | Falling, Rising | The fair price moved 20% or more in 7 days |
 | Many listed | 3 times the usual number are for sale, or more |
-| Doubted | The addon set its newest price aside |
+| Doubted | The addon set its newest price aside, and nothing newer has come in |
 | 1 of 7 days | There are fewer than 7 days of prices |
 
 ## Words
@@ -42,7 +42,7 @@ doing. It looks quiet, dark and close to the game's own panels: thin grey border
 Use one word for one thing:
 
 - **Price** is what an item costs now. When nobody is selling it, **Last** is what it cost when someone was.
-- **Fair price** is the middle price over the last 4 days.
+- **Fair price** is the middle one of the last 3 daily prices, not counting today.
 - **Normal** is the middle price over the last 30 days.
 - **Compared to fair** is how far the price is from the fair price.
 - **Buy at** and **Sell at** are the prices where those two flags start.
@@ -50,7 +50,9 @@ Use one word for one thing:
 - **Middle of all 24** is the item in the middle of the 24 on the dashboard. Half are above it and half are below.
 - **Watch** is what the star does, and the **watchlist** is what it makes.
 
-Call each source by its name. Never say "your scans": an addon's prices can include other players'.
+Call each source by its name. Never say "your scans": an addon's prices can include other players'. Undermine is the
+history, and an addon has the price right now. Where both are named, Undermine comes first. When an addon has no price
+for an item, the Sources table on its page says when it last scanned instead.
 
 Three times are easy to mix up. A price was *scanned* in the game, its file was *read* by the app, and Undermine was
 *checked*. Give a price the time it was scanned, never the time its file was read.
@@ -134,6 +136,7 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
   and dashes along the edge to its name and number.
 - With less history than the view, show the days there are and say when they start.
 - With one day, draw no line. Show how many days there are as a bar, with a mark for the day each thing starts.
+- On an item's chart, the price is one line, whichever source each day is from. The hover details name the source.
 - On an item's chart, draw thin lines where Buy and Sell start, named at their right ends, with a `field` fill between
   them. The price is outside that band when it's far enough from fair for a flag.
 - Under the pointer, show the day's numbers in hover details. The nearest line turns `gold-value` and gets its name. So

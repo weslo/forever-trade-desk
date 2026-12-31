@@ -2,7 +2,8 @@
 
 What each source gives us, and how to read it. This is the one place for these facts. Everything was
 checked on 2026-12-29 unless it says otherwise. Addons change their formats without notice, so check again
-before writing or changing a reader.
+before writing or changing a reader. The requirements say
+[how the app uses the sources together](plans/forever-trade-desk/REQUIREMENTS.md#how-the-sources-work-together).
 
 - [Undermine Exchange](#undermine-exchange)
 - [Days and times](#days-and-times)
@@ -41,6 +42,7 @@ What to watch for:
 
 - `items.json` also lists items that **nobody is selling now**: `quantity` is 0, `price` is the last one, and
   `seen` says when it was last for sale. `hourly.json` carries the last price forward in the same way.
+- New prices come about once an hour. The docs say that isn't guaranteed (checked 2026-12-30).
 - A day's price is the price at the moment with the most units listed. It isn't a low, a close or an average.
 - Undermine can stop the API at any time, and it promises nothing about accuracy.
 - The API is for personal or research use, and never for a service offered to others.
@@ -142,10 +144,11 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
   player, and its time is made up.
 - `meta.lastFull` is when the last complete scan was. Every price it found has that same time, in whole minutes. **An
   item last seen before that minute isn't for sale now.** An item with only `days` can be from any time of its last day,
-  so the addon goes by the end of that day. A scan that finds under half as many items as usual doesn't count. Read
-  nothing else in `meta`, because it also holds a character's name.
+  so the addon goes by the end of that day. A scan that finds under half as many items as usual doesn't count: its
+  prices are saved, but it isn't in `scans`, and `lastFull` stays as it was. Read nothing else in `meta`, because it
+  also holds a character's name.
 - A record in `books` with no price levels means that nobody was selling the item when the player looked.
-- The price isn't always the lowest listing. The addon passes over a few very cheap lots.
+- The price isn't always the lowest listing. The addon passes over a few very cheap lots, but `books` still has them.
 - `doubts[<id>]` marks an item whose new price looks too low to believe. It holds the Unix time when the addon first saw
   one so low. **The low price itself isn't saved.** Meanwhile, `today` has the new scan's time with the last price that
   the addon believed, and `snaps` gets nothing. The doubt ends when a scan an hour or more later still shows a low
@@ -155,21 +158,14 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
   share their scans. They don't say which. After a day from another player, an item can have `days` and no `today`.
 - Each game account has its own file. If someone scans the same market on two, both have prices for the same days.
 - `snaps` and `books` cover only some items: ones the player watches, owns, has opened, or uses in recipes. A setting
-  keeps `snaps` for every item. It has one record for every 10 minutes of the clock at most, and up to 240 for an item.
+  keeps `snaps` for every item. It has up to 240 records for an item, and one for every 10 minutes of the clock at most.
+  A later look in those 10 minutes replaces the one before.
 - It keeps 90 days, and 45 days of `snaps`, unless the player changes that. The settings go from 30 to 180 days, and
   from 14 to 90 for `snaps`.
+- When an item isn't one that `snaps` covers any more, it gets no new ones, and the old ones stay until they're too old
+  to keep. `days` and `today` go on.
 - `version` counts changes to the addon's settings, not to this format.
 - Never read `chars`, `inv`, `owned`, `recipes`, `journal`, `peers` or `sales`. They hold names and belongings.
-
-**Its fair price** is `An.FairNow` in `Analytics.lua`: a weighted median of the last 4 days, leaving out the most
-recent hour.
-
-- The weight is quantity × how long the price stood × 0.5 for each day of age. If the quantity is unknown, it uses
-  the median quantity.
-- A snapshot stands until the next one, for at least 10 minutes and at most 3 hours.
-- A past day's close counts as 12 hours, at noon, and only for time before the first snapshot.
-- An item with no snapshots also uses today's newest price. The addon adds the one before it from memory, which
-  isn't saved, so those items can differ slightly from what the addon shows.
 
 ## Auctionator
 

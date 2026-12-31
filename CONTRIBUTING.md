@@ -189,10 +189,11 @@ rest come with the code they're about, as the
 
 ## Other people's work
 
-- **ForeverTrading** is Apache-2.0. Code ported from it keeps that license, in its own file, with the
-  license text, a note that it was changed, and credit in `NOTICE`.
-- **Goonberg Terminal** is GPL-2.0, and current versions of **Auctionator** are all rights reserved. Learn
-  their file formats, but don't copy their code. The [data sources](docs/data-sources.md) page has what we know.
+- Addons supply data and nothing else. Learn their file formats, but don't copy or port their code. **ForeverTrading**
+  is Apache-2.0, **Goonberg Terminal** is GPL-2.0, and current versions of **Auctionator** are all rights reserved.
+  The [data sources](docs/data-sources.md) page has what we know.
+- The fair price, the numbers and the flags are our own. Work each one out from what it's for, and write down why. That
+  an addon does it some way isn't a reason.
 - Bundle fonts with their licenses.
 
 ## Guidance files

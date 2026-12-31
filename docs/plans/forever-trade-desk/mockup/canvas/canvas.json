@@ -53,33 +53,33 @@
       "x": 7360,
       "y": 300,
       "w": 1280,
-      "h": 1299,
+      "h": 1439,
       "title": "An item with something missing"
     },
     "FirstScan.dc.html": {
       "x": 0,
-      "y": 2059,
+      "y": 2199,
       "w": 1280,
       "h": 900,
       "title": "The first scan"
     },
     "NoPrices.dc.html": {
       "x": 1360,
-      "y": 2059,
+      "y": 2199,
       "w": 960,
       "h": 640,
       "title": "Game found, no prices"
     },
     "NoGame.dc.html": {
       "x": 2400,
-      "y": 2059,
+      "y": 2199,
       "w": 960,
       "h": 640,
       "title": "Game not found"
     },
     "Market.dc.html": {
       "x": 3440,
-      "y": 2059,
+      "y": 2199,
       "w": 960,
       "h": 640,
       "title": "A key and no addon",
@@ -87,14 +87,14 @@
     },
     "Details.dc.html": {
       "x": 5280,
-      "y": 2059,
+      "y": 2199,
       "w": 1296,
-      "h": 979,
+      "h": 999,
       "title": "Hover details and menus"
     },
     "Settings.dc.html": {
       "x": 0,
-      "y": 3498,
+      "y": 3658,
       "w": 1280,
       "h": 900,
       "title": "Settings",
@@ -102,7 +102,7 @@
     },
     "SettingsSmall.dc.html": {
       "x": 1360,
-      "y": 3498,
+      "y": 3658,
       "w": 960,
       "h": 640,
       "title": "Settings, smallest window",
@@ -110,7 +110,7 @@
     },
     "Privacy.dc.html": {
       "x": 2400,
-      "y": 3498,
+      "y": 3658,
       "w": 1280,
       "h": 900,
       "title": "Privacy",
@@ -118,7 +118,7 @@
     },
     "PrivacySmall.dc.html": {
       "x": 3760,
-      "y": 3498,
+      "y": 3658,
       "w": 960,
       "h": 640,
       "title": "Privacy, smallest window",
@@ -126,14 +126,14 @@
     },
     "Notices.dc.html": {
       "x": 5600,
-      "y": 3498,
+      "y": 3658,
       "w": 1280,
-      "h": 1536,
+      "h": 1557,
       "title": "When something goes wrong"
     },
     "Empty.dc.html": {
       "x": 6960,
-      "y": 3498,
+      "y": 3658,
       "w": 1280,
       "h": 1037,
       "title": "Little or nothing to show"
@@ -188,40 +188,40 @@
     },
     "row-first": {
       "x": 0,
-      "y": 1759,
+      "y": 1899,
       "text": "First run",
       "kind": "title1",
       "maxW": 2640
     },
     "note-first": {
       "x": 4480,
-      "y": 2059,
+      "y": 2199,
       "text": "The first scan uses the dashboard’s own table, so sorting, stars and hover details work there too. This one is a picture.\n\nPress Play above the last board to pick a market.",
       "w": 300
     },
     "row-details": {
       "x": 5280,
-      "y": 1759,
+      "y": 1899,
       "text": "Hover details and menus",
       "kind": "title1",
       "maxW": 2640
     },
     "row-settings": {
       "x": 0,
-      "y": 3198,
+      "y": 3358,
       "text": "Settings and privacy",
       "kind": "title1",
       "maxW": 2640
     },
     "note-settings": {
       "x": 4800,
-      "y": 3498,
+      "y": 3658,
       "text": "Press Play to try it. Set Buy to 10, and the count beside it goes up.\n\nPress Forget key, then type anything as the key. “wrong” shows a key that’s refused, and “offline” shows no internet. On Privacy, try Export my data and Delete everything.\n\nBuy and Sell come in Phase 5, once they’ve been tested over past prices. So does the Trades page: this is only its switch and its amounts.",
       "w": 320
     },
     "row-states": {
       "x": 5600,
-      "y": 3198,
+      "y": 3358,
       "text": "When something’s wrong or missing",
       "kind": "title1",
       "maxW": 2640
@@ -232,8 +232,8 @@
       "title": "Forever Trade Desk design system",
       "namespace": "forever-trade-desk",
       "artifact": "https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB",
-      "version": "1798651843-fe1e",
-      "copiedAt": "2026-12-30T17:30:47.299Z"
+      "version": "1798679105-7e5b",
+      "copiedAt": "2026-12-31T01:05:30.000Z"
     }
   ]
 }
