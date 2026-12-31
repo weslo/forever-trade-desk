@@ -259,7 +259,7 @@ impl Storage {
                 price: price.price,
                 source,
             });
-            new += add_prices(&tx, market, prices.collect())?;
+            new += add_prices(&tx, market, prices)?;
             add_doubts(&tx, market, source, &report.doubts)?;
             add_levels(&tx, market, source, &report.levels)?;
             add_scans(&tx, market, source, &report.scans)?;
@@ -601,7 +601,11 @@ fn ignore(kind: ErrorKind, result: io::Result<()>) -> io::Result<()> {
 }
 
 /// Adds prices to a market, and says how many are new.
-fn add_prices(tx: &Transaction, market: i64, prices: Vec<Saved>) -> Result<usize, Error> {
+fn add_prices(
+    tx: &Transaction,
+    market: i64,
+    prices: impl Iterator<Item = Saved>,
+) -> Result<usize, Error> {
     // By day, with what's already saved
     let mut days: BTreeMap<_, Vec<(Saved, bool)>> = BTreeMap::new();
     for price in prices {
