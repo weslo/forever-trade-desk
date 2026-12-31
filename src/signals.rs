@@ -216,14 +216,15 @@ fn usual(month: &[Saved]) -> Option<u32> {
     median(quantities.map(i64::from)).map(|usual| usual as u32)
 }
 
-/// The middle one. With an even number of them, it's halfway between the two in the middle, rounded down.
+/// The middle one. With an even number of them, it's halfway between the two in the middle. A half is rounded up, or an
+/// item of which there are usually one or two would soon have three times as many as usual.
 fn median(values: impl Iterator<Item = i64>) -> Option<i64> {
     let mut values: Vec<_> = values.collect();
     values.sort_unstable();
     let middle = values.len() / 2;
     let high = *values.get(middle)?;
     Some(if values.len() % 2 == 0 {
-        values[middle - 1].midpoint(high)
+        values[middle - 1].midpoint(high + 1)
     } else {
         high
     })
@@ -409,10 +410,10 @@ mod tests {
         let month = last_days(&daily, MONTH);
         assert_eq!((month[0].day(), month.len()), (110, 30));
         // Halfway between 1024 and 1025, and between 34 and 35
-        assert_eq!(median(month.iter().map(|price| price.price)), Some(1024));
-        assert_eq!(usual(month), Some(34));
+        assert_eq!(median(month.iter().map(|price| price.price)), Some(1025));
+        assert_eq!(usual(month), Some(35));
         let numbers = Numbers::new(&now(&daily, 100, State::Listed), &daily);
-        assert_eq!((numbers.normal, numbers.usual), (Some(1024), Some(34)));
+        assert_eq!((numbers.normal, numbers.usual), (Some(1025), Some(35)));
         assert_eq!(numbers.days, 30);
         // A source doesn't always say how many
         let some = [
@@ -423,6 +424,25 @@ mod tests {
         assert_eq!(usual(&some), Some(7));
         assert_eq!(usual(&some[..1]), None);
         assert_eq!(last_days(&[], MONTH), []);
+    }
+
+    #[test]
+    fn three_of_an_item_with_usually_one_or_two_are_not_many() {
+        let quantities = [1, 2, 1, 2, 1, 2, 1, 2];
+        let daily = (100..).zip(quantities);
+        let daily: Vec<_> = daily.map(|(day, n)| saved(1, day, 1000, n)).collect();
+        for (listed, times, expected) in [
+            (3, 15, vec![]),
+            (5, 25, vec![]),
+            (6, 30, vec![Flag::ManyListed]),
+        ] {
+            let numbers = Numbers::new(&now(&daily, listed, State::Listed), &daily);
+            assert_eq!(
+                (numbers.usual, numbers.times_usual()),
+                (Some(2), Some(times))
+            );
+            assert_eq!(flags(numbers), expected, "{listed}");
+        }
     }
 
     #[test]
