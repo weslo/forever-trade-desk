@@ -92,7 +92,7 @@ pub struct Price {
 pub enum Kind {
     /// It's the last one of a day by this computer's clock, and the source doesn't say when that was. In a report, the
     /// time is midnight UTC on that date. The storage gives it back with the time of that day's last scan in the
-    /// report, or else with a guess.
+    /// report, or else with a guess. If the report also has this price with its time, only that one counts.
     Closing = 0,
     /// The source saw it then.
     Seen = 1,

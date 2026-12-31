@@ -34,7 +34,7 @@ fn main() {
     };
 
     let mut storage = Storage::open(&folder).unwrap();
-    let mut add = |prices: &[Price]| {
+    let mut add = |source, prices: &[Price]| {
         let scan = |price: &Price| Scan {
             time: price.time,
             complete: true,
@@ -48,14 +48,14 @@ fn main() {
             markets: [(market.clone(), prices)].into(),
             ..Report::default()
         };
-        time(|| storage.add(Source::ForeverTrading, report).unwrap())
+        time(|| storage.add(source, report).unwrap())
     };
     let days: Vec<_> = (FIRST..FIRST + DAYS)
         .flat_map(|day| scan(day * DAY + 20 * HOUR))
         .collect();
     println!(
         "Adding a year of prices: {:.0} ms, {:.1} MB",
-        add(&days),
+        add(Source::ForeverTrading, &days),
         size()
     );
     // An addon keeps them by item
@@ -65,14 +65,14 @@ fn main() {
         .collect();
     println!(
         "Adding the last {NEWEST_DAYS} days again: {:.0} ms",
-        add(&by_item)
+        add(Source::ForeverTrading, &by_item)
     );
 
     let mut first_of_a_day = vec![];
     let mut others = vec![];
     for day in FIRST + DAYS..FIRST + DAYS + 20 {
         for n in 0..SCANS_A_DAY {
-            let taken = add(&scan(day * DAY + n * 4 * HOUR));
+            let taken = add(Source::ForeverTrading, &scan(day * DAY + n * 4 * HOUR));
             let times = if n == 0 {
                 &mut first_of_a_day
             } else {
@@ -85,6 +85,19 @@ fn main() {
         "Adding a scan: {:.0} ms, or {:.0} ms for the first of a day",
         median(&mut others),
         median(&mut first_of_a_day)
+    );
+    let mut times: Vec<_> = (0..21)
+        .map(|n| {
+            let days = (FIRST..FIRST + DAYS).map(|day| Price {
+                kind: Kind::Daily,
+                ..price(n, day * DAY)
+            });
+            add(Source::Undermine, &days.collect::<Vec<_>>())
+        })
+        .collect();
+    println!(
+        "Adding a year of Undermine's prices for one item: {:.0} ms",
+        median(&mut times)
     );
     drop(storage);
 
@@ -144,18 +157,18 @@ fn median(times: &mut [f64]) -> f64 {
 }
 
 fn scan(time: i64) -> Vec<Price> {
-    (0..ITEMS)
-        .map(|n| {
-            let seed = i64::from(n) * 7_919 + time / HOUR;
-            Price {
-                item: item(n),
-                time,
-                kind: Kind::Seen,
-                price: 100 + seed * 31 % 50_000,
-                quantity: Some((1 + seed * 37 % 3_000) as u32),
-            }
-        })
-        .collect()
+    (0..ITEMS).map(|n| price(n, time)).collect()
+}
+
+fn price(n: u32, time: i64) -> Price {
+    let seed = i64::from(n) * 7_919 + time / HOUR;
+    Price {
+        item: item(n),
+        time,
+        kind: Kind::Seen,
+        price: 100 + seed * 31 % 50_000,
+        quantity: Some((1 + seed * 37 % 3_000) as u32),
+    }
 }
 
 /// The game's item numbers are far apart, and an addon saves them in no useful order.
