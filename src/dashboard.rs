@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::market::Market;
 use crate::signals::{self, Flag, MONTH, Numbers, Thresholds};
-use crate::storage::{Error, KnownMarket, List, Now, Saved, State, Storage};
+use crate::storage::{Error, KnownMarket, Now, Saved, Storage};
 
 /// The longest view of the chart, in days
 pub const LONGEST_VIEW: i64 = 90;
@@ -40,7 +40,7 @@ pub struct Item {
     pub is_watched: bool,
     /// If it's one of the key commodities, which the market's numbers and the chart are about
     pub is_key: bool,
-    /// It's nothing if the item never had a price in this market.
+    /// It's nothing if nobody has looked for the item in this market.
     pub now: Option<Now>,
     /// One price for each day that has any, the oldest first
     pub daily: Vec<Saved>,
@@ -50,9 +50,12 @@ pub struct Item {
 }
 
 impl Dashboard {
+    /// `watched` and `hidden` are the items on the user's two lists.
     pub fn load(
         storage: &Storage,
         known: &KnownMarket,
+        watched: &[u32],
+        hidden: &[u32],
         thresholds: &Thresholds,
     ) -> Result<Self, Error> {
         let KnownMarket { market, newest, .. } = known;
@@ -63,22 +66,25 @@ impl Dashboard {
         let days = days.iter().filter(is_recent).count();
 
         let everything = storage.daily_of_all(market, today - MONTH + 1)?;
-        let hidden = storage.items_on(List::Hidden)?;
-        let key_items = signals::key_items(&everything, days, &hidden);
-        let watched = storage.items_on(List::Watchlist)?;
+        let key_items = signals::key_items(&everything, days, hidden);
         let only_watched = watched.iter().filter(|item| !key_items.contains(item));
         let ids: Vec<_> = key_items.iter().chain(only_watched).copied().collect();
 
         let now = storage.now(market, &ids)?;
-        // An item's numbers go by its own last 30 days, and its last price can be from long ago. The chart also needs the
-        // last price before its first day.
-        let last_days = now.iter().map(|now| now.prices[0].day());
-        let first = last_days.min().unwrap_or(today).min(today - LONGEST_VIEW);
-        let daily = storage.daily(market, &ids, first - MONTH)?;
+        // An item's numbers go by its own last 30 days, and its last price can be from long ago.
+        let last_days = now.iter().filter_map(|now| Some(now.prices.first()?.day()));
+        let start = today - LONGEST_VIEW;
+        let first = last_days.min().unwrap_or(today).min(start) - MONTH;
+        let daily = storage.daily(market, &ids, first)?;
         let daily = daily.chunk_by(|a, b| a.item == b.item);
         let mut daily: BTreeMap<_, _> = daily.map(|days| (days[0].item, days.to_vec())).collect();
+        // The chart also needs the last price before its first day, and that can be from even longer ago.
+        let is_late = |id: &u32| daily.get(id).is_none_or(|days| days[0].day() > start);
+        let late: Vec<_> = ids.iter().copied().filter(is_late).collect();
+        for price in storage.before(market, &late, first)? {
+            daily.entry(price.item).or_default().insert(0, price);
+        }
         let mut now: BTreeMap<_, _> = now.into_iter().map(|now| (now.item, now)).collect();
-        let was_seen_whole = storage.was_seen_whole(market)?;
 
         let mut items = vec![];
         for id in ids {
@@ -86,11 +92,6 @@ impl Dashboard {
             let (now, daily) = (now.remove(&id), daily.remove(&id).unwrap_or_default());
             let numbers = match &now {
                 Some(now) => Numbers::new(now, &daily),
-                None if was_seen_whole => Numbers {
-                    state: Some(State::Gone),
-                    listed: Some(0),
-                    ..Numbers::default()
-                },
                 // Nobody knows if someone is selling it
                 None if !is_watched => continue,
                 None => Numbers::default(),
@@ -178,6 +179,11 @@ impl Dashboard {
 }
 
 impl Item {
+    /// The price now, or the last one if nobody is selling it
+    pub fn last(&self) -> Option<&Saved> {
+        self.now.as_ref()?.prices.first()
+    }
+
     /// What it cost on a day, or the last time before that
     pub fn on(&self, day: i64) -> Option<&Saved> {
         let before = self.daily.partition_point(|price| price.day() <= day);
@@ -207,6 +213,7 @@ mod tests {
     use super::*;
     use crate::items;
     use crate::market::{Doubt, Kind, MarketReport, Price, Report, Scan, Source};
+    use crate::storage::List;
     use crate::test_folder::Folder;
 
     const DAY: i64 = 24 * 60 * 60;
@@ -254,7 +261,9 @@ mod tests {
 
     fn load(storage: &Storage) -> Dashboard {
         let market = storage.markets().unwrap().remove(0);
-        Dashboard::load(storage, &market, &Thresholds::default()).unwrap()
+        let [watched, hidden] =
+            [List::Watchlist, List::Hidden].map(|list| storage.items_on(list).unwrap());
+        Dashboard::load(storage, &market, &watched, &hidden, &Thresholds::default()).unwrap()
     }
 
     fn item(dashboard: &Dashboard, id: u32) -> &Item {
@@ -342,6 +351,41 @@ mod tests {
         assert_eq!(ids(&dashboard)[0], 14_047);
         assert_eq!(item(&dashboard, 5).flags, [Flag::NoneListed]);
         assert_eq!(item(&dashboard, 5).numbers.listed, Some(0));
+    }
+
+    #[test]
+    fn a_first_price_that_is_doubted_is_not_the_same_as_none() {
+        let folder = Folder::new("first-doubt");
+        let mut storage = storage(&folder, vec![price(14_047, 0, 900, 100)]);
+        let doubt = |item| Doubt {
+            item,
+            time: NOW,
+            since: NOW - 60,
+            quantity: Some(200),
+        };
+        add(
+            &mut storage,
+            MarketReport {
+                // One of the built-in items, and one that's watched
+                doubts: vec![doubt(12_360), doubt(5)],
+                ..MarketReport::default()
+            },
+        );
+        storage.put_on(List::Watchlist, 5).unwrap();
+        let dashboard = load(&storage);
+        for id in [12_360, 5] {
+            let item = item(&dashboard, id);
+            assert_eq!(item.flags, [Flag::Doubted, Flag::FewDays(0)]);
+            assert_eq!(item.numbers.listed, Some(200));
+            assert_eq!((item.numbers.price_now(), item.last()), (None, None));
+        }
+        let signals = dashboard.signals();
+        assert!(
+            signals
+                .iter()
+                .all(|(item, _)| ![12_360, 5].contains(&item.id))
+        );
+        assert_eq!(signals.len(), 22);
     }
 
     #[test]
@@ -568,5 +612,28 @@ mod tests {
             assert_eq!(days.map(|ago| first(2, ago)), [Some(expected); 3]);
         }
         assert_eq!(first(1, 29), Some(0));
+    }
+
+    #[test]
+    fn a_line_starts_with_the_last_price_from_before_the_chart() {
+        let folder = Folder::new("long-ago");
+        let mut prices: Vec<_> = (0..95).map(|ago| price(1, ago, 1000, 100)).collect();
+        // Nobody sold this one for months, until 60 days ago
+        let ago = [300, 250].into_iter().chain((0..=60).rev());
+        prices.extend(ago.map(|ago| price(2, ago, 1000 + ago, 100)));
+        // And this one is new
+        prices.extend((0..=60).map(|ago| price(3, ago, 1000 + ago, 100)));
+        let storage = storage(&folder, prices);
+        let on = |id, ago| {
+            let dashboard = load(&storage);
+            let price = item(&dashboard, id).on(TODAY - ago);
+            price.map(|price| price.price - 1000)
+        };
+        let expected = [250, 250, 60, 59].map(Some);
+        assert_eq!([90, 61, 60, 59].map(|ago| on(2, ago)), expected);
+        assert_eq!([90, 61, 60].map(|ago| on(3, ago)), [None, None, Some(60)]);
+        // Another item's prices make no difference
+        storage.put_on(List::Watchlist, 5).unwrap();
+        assert_eq!([90, 61, 60, 59].map(|ago| on(2, ago)), expected);
     }
 }
