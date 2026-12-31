@@ -279,7 +279,7 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":640}}'>
 // A real item. Every price, quantity and date is made up.
 const PRICE = [28500, 25600, 24800, 24400, 22900, 24000, 23800, 23400, 23200, 22800, 22300, 22700, 21600, 22000, 22500, 22100, 21600, 21700, 21300, 21200, 21300, 21200, 21100, 20900, 20600, 20600, 20600, 20700, 20800, 20300, 20700, 21300, 21800, 21300, 21300, 21200, 21600, 22300, 22300, 21400, 21600, 21300, 21400, 21400, 20500, 19800, 19000, 18300, 17800, 17000, 16500, 15900, 15300];
-const FAIRS = [28500, 28500, 27100, 25600, 24800, 24400, 24000, 23800, 23800, 23400, 23200, 22800, 22700, 22300, 22000, 22000, 22100, 22100, 21700, 21600, 21300, 21300, 21200, 21200, 21100, 20900, 20600, 20600, 20600, 20700, 20700, 20700, 20700, 21300, 21300, 21300, 21300, 21300, 21600, 22300, 22300, 21600, 21400, 21400, 21400, 21400, 20500, 19800, 19000, 18300, 17800, 17000, 16500];
+const FAIRS = [null, 28500, 27100, 25600, 24800, 24400, 24000, 23800, 23800, 23400, 23200, 22800, 22700, 22300, 22000, 22000, 22100, 22100, 21700, 21600, 21300, 21300, 21200, 21200, 21100, 20900, 20600, 20600, 20600, 20700, 20700, 20700, 20700, 21300, 21300, 21300, 21300, 21300, 21600, 22300, 22300, 21600, 21400, 21400, 21400, 21400, 20500, 19800, 19000, 18300, 17800, 17000, 16500];   // none on the first day
 const LISTED = [3219, 4303, 3278, 3568, 3796, 3222, 3814, 5477, 3828, 3809, 2904, 3056, 4016, 4389, 3248, 3625, 3012, 3019, 5040, 3452, 3960, 5011, 3402, 3204, 4007, 3975, 3562, 2749, 4142, 3470, 3172, 3391, 4437, 3638, 4292, 4504, 3434, 4077, 3656, 3634, 3490, 4155, 4094, 6089, 3568, 4506, 3444, 3523, 3702, 5230, 3779, 3434, 2905];
 const LEVELS = [[13100, 8], [15300, 212], [15500, 436], [15700, 120], [15900, 205], [16000, 498], [16400, 150], [16600, 264], [16900, 132], [17500, 393], [18000, 190], [18800, 64], [19500, 121], [20000, 112]];
 const FAIR = 16500, NORMAL = 20800, USUAL = 3647;
@@ -308,14 +308,14 @@ class Component extends DCLogic {
     };
   }
   chart() {
-    const { view, day } = this.state, start = LAST - view + 1, first = Math.max(0, start);
+    const { view, day } = this.state, start = LAST - view + 1, first = Math.max(0, start), second = Math.max(1, first);
     const x = (t) => PL + ((t - start) / (view - 1)) * (PR - PL);
-    const part = PRICE.slice(first).concat(FAIRS.slice(first).flatMap((v) => [v * LOW, v * HIGH])), step = 1000;
+    const part = PRICE.slice(first).concat(FAIRS.slice(second).flatMap((v) => [v * LOW, v * HIGH])), step = 1000;
     const lo = Math.floor((Math.min(...part) * 0.98) / step) * step, hi = Math.ceil((Math.max(...part, NORMAL) * 1.01) / step) * step;
     const y = (v) => PB - ((v - lo) / (hi - lo)) * (PB - PT);
     const price = PRICE.slice(first).map((v, k) => (k ? 'L' : 'M') + x(first + k).toFixed(1) + ' ' + y(v).toFixed(1)).join('');
-    // The fair price, and where Buy and Sell start: they move with it
-    const along = (k, back) => { let d = ''; for (let n = first; n <= LAST; n++) { const t = back ? LAST - n + first : n; d += (d || back ? 'L' : 'M') + x(t).toFixed(1) + ' ' + y(FAIRS[t] * k).toFixed(1); } return d; };
+    // The fair price, and where Buy and Sell start: they move with it. An item has them from its second day
+    const along = (k, back) => { let d = ''; for (let n = second; n <= LAST; n++) { const t = back ? LAST - n + second : n; d += (d || back ? 'L' : 'M') + x(t).toFixed(1) + ' ' + y(FAIRS[t] * k).toFixed(1); } return d; };
     const gap = hi - lo > 10000 ? 5000 : 2500, ticks = []; for (let v = Math.ceil(lo / gap) * gap; v <= hi; v += gap) ticks.push({ label: money(v), top: (y(v) - 8).toFixed(1), at: y(v) });
     const most = Math.max(...LISTED.slice(first)), w = Math.min(14, ((PR - PL) / (view - 1)) * 0.66);
     let bars = ''; for (let t = first; t <= LAST; t++) { const h = (LISTED[t] / most) * (QB - QT); bars += 'M' + (x(t) - w / 2).toFixed(1) + ' ' + QB + 'v-' + h.toFixed(1) + 'h' + w.toFixed(1) + 'v' + h.toFixed(1) + 'z'; }
@@ -324,7 +324,7 @@ class Component extends DCLogic {
     for (let n = 0; n < 40; n++) for (let k = 1; k < labels.length; k++) { const d = labels[k].top - labels[k - 1].top; if (d < 18) { labels[k].top += (18 - d) / 2; labels[k - 1].top -= (18 - d) / 2; } }
     const every = view === 7 ? 1 : view === 30 ? 7 : 14, days = []; for (let t = LAST; t >= first; t -= every) days.push({ x: x(t).toFixed(1), label: t === LAST ? 'Today' : dayName(t) });
     const title = (t) => money(PRICE[t]) + (t === LAST ? ' today' : ' on ' + dayName(t, true));
-    const show = (e, t) => this.tipAt(C.gold, title(t), [['Fair price', money(FAIRS[t])], ['Compared to fair', signed(PRICE[t] / FAIRS[t] - 1)], ['Listed', LISTED[t].toLocaleString('en-US')]], t === LAST ? ADDON : 'Undermine, busiest hour that day', { day: t }, x(t) - PL + 6)(e);
+    const show = (e, t) => this.tipAt(C.gold, title(t), (t ? [['Fair price', money(FAIRS[t])], ['Compared to fair', signed(PRICE[t] / FAIRS[t] - 1)]] : [['Fair price', '\u2013']]).concat([['Listed', LISTED[t].toLocaleString('en-US')]]), t === LAST ? ADDON : 'Undermine, busiest hour that day', { day: t }, x(t) - PL + 6)(e);
     return {
       price, fair: along(1), buy: along(LOW), sell: along(HIGH), band: along(HIGH) + along(LOW, true) + 'z', bars, ticks, labels, days, day: day < 0 ? LAST : day, dayText: title(day < 0 ? LAST : day), most: most.toLocaleString('en-US'), endY: y(PRICE[LAST]).toFixed(1),
       grid: ticks.map((t) => 'M' + PL + ' ' + t.at.toFixed(1) + 'H' + PR).join(''), normal: 'M' + PL + ' ' + y(NORMAL).toFixed(1) + 'H' + PR,

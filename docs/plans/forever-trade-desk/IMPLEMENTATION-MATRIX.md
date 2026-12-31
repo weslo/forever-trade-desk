@@ -50,7 +50,7 @@ comparison with the design.
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
 | IMP-030 | Undermine for history, and our own fair price: the changed rules and design | REQ-018, REQ-020 to REQ-022, REQ-025, REQ-027, REQ-056, REQ-059 | Verified: V-040, V-041 |
-| IMP-031 | Going ahead without Undermine's OK: the changed rules and design | REQ-019, REQ-059, REQ-060 | Verified: V-053 |
+| IMP-031 | Going ahead without Undermine's OK: the changed rules and design | REQ-019, REQ-059, REQ-060 | Verified: V-053, V-054 |
 | IMP-028 | Signals instead of sentences: the changed design, [saved in the repo](mockup/README.md), and the rules behind each flag | REQ-029, REQ-030, REQ-035, REQ-037, REQ-044, REQ-056, REQ-058 | Verified: V-031 to V-033 |
 
 ### Phase 3: Undermine
@@ -148,6 +148,7 @@ were on 2026-12-29, and the rest on 2026-12-30. Facts and format details are in 
 | V-045 | One price a day, by a separate reviewer | An agent that hadn't seen how it was made read the code, wrote its own version of the rules, and compared the two over made-up files from all four sources, on Windows | Pass, after fixes. It found two slow spots and four rare cases with a wrong answer, and its version then showed one more. One thing stays: once Undermine's price for a finished day is in, nothing says any more whether the item was gone that evening. With that and DEC-042's drawbacks in its version too, both give the same 1,296,128 answers about 10,600 sets of files, each in two orders. Not looked at: a Mac, memory, real files, and a computer that changes its time zone between imports |
 | V-046 | Our own fair price | Examples worked out by hand, and 27 planted bugs. A second version of the rule, written in Python from the words in the requirements. The 53 made-up days on the design's item page. A throwaway program for the speed, on the computer from V-018 | Pass. The tests notice every planted bug. All 687,207 fair prices from 18,724 made-up items are the same in both versions, with the days behind them and the week before. 51 of the design's 53 days are too: one is rounded to whole silver there, and one is the item's first day, which has no fair price by the rule. Every day of a 90-day chart for 50 items takes 0.26 ms |
 | V-053 | The design with IMP-031's changes: what the Privacy page says is sent, no more requests after a refused key, and no fair price on an item's first day | 43 checks on the live canvas. A script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at the four boards that changed | Pass, with no errors. Nobody else has reviewed this version, and nothing has been drawn in egui yet |
+| V-054 | The saved design, with IMP-031's changes | Checksums of all 68 files against the live versions, a look at every picture that changed, and a search for private words and names | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 
