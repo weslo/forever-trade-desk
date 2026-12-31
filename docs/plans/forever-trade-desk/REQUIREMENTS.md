@@ -184,8 +184,8 @@ An empty window already takes about 250 of REQ-047's 300 ms (V-018). Nearly all 
 and the graphics driver ready, so the saved data has to load at the same time. It can: 90 days of prices for 50 items
 are ready 40 ms after the program starts, and the window opens as fast as before (V-029).
 
-A new scan is read and saved in about a third of a second, from a file with 90 days of prices (V-043). That leaves two
-thirds of REQ-051's second for noticing the file and drawing.
+From a file with 90 days of prices, a new scan is saved within 0.9 seconds (V-051): up to half a second until the app
+notices the file, and a third to read and save it. What's left of REQ-051's second is for drawing.
 
 | ID | What | Target | Phase |
 |---|---|---|---|
@@ -272,6 +272,11 @@ From Phase 2.
 | DEC-044 | A price that its addon doubts is kept apart from the prices, as when the addon last looked, when it first saw one so low, and how many were listed | For REQ-021 and REQ-037. ForeverTrading never saves the low price itself. Kept apart, a doubt can't get into a chart, a fair price or a daily price by mistake |
 | DEC-045 | Of price levels, only the newest are kept, for each item and source | For REQ-034. They show what's for sale now, and ForeverTrading keeps no older ones either |
 | DEC-051 | A fair price is in whole copper, rounded down. A day can have one without a price of its own. If two days are as close to 7 days ago, the later one counts | For REQ-027. Halfway between two prices can be half a copper. The rule only needs the days before, so there's nearly always a fair price from 7 days ago |
+| DEC-052 | Twice a second, the app looks at when each addon's file changed and how big it is. It doesn't ask the system to tell it | For REQ-016. A look takes half a millisecond, and it needs no other package. It works the same on Windows and on a Mac, and also while the game's folder isn't there. The drawback: the app can notice a new file half a second late |
+| DEC-053 | A changed file is read at once, even if the game may still be writing it. If it isn't whole, the app tries again at the next look. It's only a problem if that fails too, and the file hasn't changed in between | For REQ-016 and REQ-051. The app can tell when a file isn't whole, because its table has no end. Waiting until a file has stopped changing would cost half a second every time |
+| DEC-054 | A file that was read is remembered by its addon, when it changed and how big it is, and never by where it is. After an update of the app, it reads every file again | For REQ-015 and DEC-013. An account's folder can name the player. A new version may find more in a file than the one before |
+| DEC-055 | The game's folder is only remembered if the user picked it. Otherwise the app finds it by itself, and looks again every 10 seconds. An exported copy leaves it out | For REQ-014. Looking takes a tenth of a millisecond (V-047). Without a click, it finds a game that has moved, and goes back to the right one when its drive was gone for a moment. The path can have the user's name in it |
+| DEC-056 | Microsoft's `windows-registry` crate reads the registry, on Windows only | For REQ-014. Rust can't read it by itself, and our own code can't use `unsafe`. The crate is MIT or Apache-2.0, and what it needs was already in the app |
 
 ### Signals instead of sentences
 

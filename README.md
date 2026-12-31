@@ -6,7 +6,7 @@ what things cost, what they usually cost, and what stands out today. Its history
 what your auction addons already save. Either one works alone, and everything stays on your computer.
 
 **Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app has been started. So far
-it only opens an empty window.
+it opens an empty window, and saves new prices from ForeverTrading behind it.
 
 ## What it will do
 
@@ -50,8 +50,9 @@ In this order:
 2. [Auctionator](https://www.curseforge.com/wow/addons/auctionator)
 3. [Goonberg Terminal](https://github.com/gusnino123/goonberg)
 
-It only reads the files they save. It never changes anything in the game's folder, and it never
-touches the running game.
+It finds the game by itself, in Battle.net's list of what's installed, the Windows registry or the usual folders. Then
+it only reads the files that these addons save. It never changes anything in the game's folder, and it never touches
+the running game.
 
 ## Privacy
 

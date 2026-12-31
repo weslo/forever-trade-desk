@@ -104,6 +104,8 @@ If you can't open the artifacts, say in the pull request what has to change in t
 - No `unsafe` in our own code. Every crate starts with `#![forbid(unsafe_code)]`.
 - Do all file, network and database work off the interface thread, and repaint only when something
   changed.
+- When a reader finds more in an addon's file than before, raise the version in `Cargo.toml`. Then the app reads every
+  file again, also the ones it knows.
 - No AI in the app. Numbers and flags come from fixed rules.
 - Show the market in [numbers, thresholds and flags](docs/plans/forever-trade-desk/mockup/design-system/README.md#numbers-thresholds-and-flags).
   Never explain it in sentences, not even ones filled in from a template.
@@ -114,9 +116,9 @@ If you can't open the artifacts, say in the pull request what has to change in t
 
 - Write tests with each piece. The file readers, the fair price and the key rules always need them.
 - Generate all test data. Never use a real saved file, a real name or a price from Undermine.
-- Fuzz every reader of saved addon files. [tools/fuzz](tools/fuzz/readers.rs) feeds them millions of damaged files, and
-  GitHub runs that for a minute on every pull request. It needs Linux or macOS. If it finds a crash, make a test of the
-  file that caused it.
+- Fuzz every reader of a file that something else wrote. [tools/fuzz](tools/fuzz/readers.rs) feeds them millions of
+  damaged files, and GitHub runs that for a minute on every pull request. It needs Linux or macOS. If it finds a crash,
+  make a test of the file that caused it.
 - To let a tool read and drive the running app, use [egui_mcp](https://github.com/rerun-io/egui_crates). It needs a
   development build with `--features test-port`, started with `EGUI_INSPECTION=1`. Then anything on the computer
   can connect to the app through port 5719, with no password. So a release build with the port won't compile, and
@@ -138,8 +140,8 @@ and checks it.
 
 Each rule gets a test or a CI check where that's possible. Today, the pre-commit hook and CI look for
 secrets, private files, saved addon files and paths that name a person. CI also checks the dependencies, tries to
-crash the readers of saved addon files, and makes sure that a release build holds no test port and no user folder. The
-rest come with the code they're about, as the
+crash the file readers, and makes sure that a release build holds no test port and no user folder. The rest come with
+the code they're about, as the
 [requirements](docs/plans/forever-trade-desk/REQUIREMENTS.md#security-and-privacy) list.
 
 **The Undermine key**
