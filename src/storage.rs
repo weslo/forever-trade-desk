@@ -1181,9 +1181,8 @@ mod tests {
         let looks: Vec<_> = looks.collect();
         storage.add(Source::ForeverTrading, prices(looks)).unwrap();
         let days = storage.daily(&here(), &[2589], 0).unwrap();
-        let days: Vec<_> = days.iter().map(|day| (day.day, day.price)).collect();
-        let today = days.last().unwrap().0;
-        assert_eq!(fair_price::on(today, &days), Some(60));
+        let days: Vec<_> = (0..).zip(days.iter().map(|day| day.price)).collect();
+        assert_eq!(fair_price::on(3, &days), Some(60));
     }
 
     #[test]
