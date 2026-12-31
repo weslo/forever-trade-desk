@@ -976,6 +976,21 @@ impl Saved {
         self.time.div_euclid(DAY)
     }
 
+    /// If the source says when it saw this. Otherwise it only says the day.
+    pub fn has_time(&self) -> bool {
+        self.kind != Kind::Daily && !self.is_guess()
+    }
+
+    /// The time to take its date from. If only the day is known, it's the middle of it, which is on that same date
+    /// nearly everywhere.
+    pub fn dated(&self) -> i64 {
+        if self.has_time() {
+            self.time
+        } else {
+            self.day() * DAY + DAY / 2
+        }
+    }
+
     /// If it's a closing price without a scan, so nobody knows its time
     fn is_guess(&self) -> bool {
         self.kind == Kind::Closing && self.time % DAY == 0

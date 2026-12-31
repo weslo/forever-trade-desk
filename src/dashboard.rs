@@ -29,6 +29,8 @@ pub struct Dashboard {
     pub days: usize,
     /// Everything in the table, the busiest first
     pub items: Vec<Item>,
+    /// Where the flags start
+    pub thresholds: Thresholds,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,6 +120,7 @@ impl Dashboard {
             today,
             days,
             items,
+            thresholds: *thresholds,
         })
     }
 

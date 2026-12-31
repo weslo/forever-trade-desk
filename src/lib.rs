@@ -4,6 +4,7 @@
 
 pub mod clock;
 pub mod dashboard;
+pub mod desk;
 pub mod fair_price;
 pub mod forever_trading;
 pub mod game;
