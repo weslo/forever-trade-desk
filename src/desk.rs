@@ -780,6 +780,35 @@ mod tests {
     }
 
     #[test]
+    fn everything_it_shows_is_from_one_moment() {
+        let folder = Folder::new("desk-moment");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        let other = saved_data(&folder);
+        // Another copy of the app moves the busiest item from one list to the other, again and again
+        let start = "PRAGMA synchronous = off; INSERT INTO lists (item, list) VALUES (1, 1)";
+        other.execute_batch(start).unwrap();
+        let moves = thread::spawn(move || {
+            for _ in 0..600 {
+                let to_the_other = "UPDATE lists SET list = 3 - list";
+                other.execute(to_the_other, []).unwrap();
+                thread::sleep(Duration::from_micros(100));
+            }
+        });
+        let mut found = [0; 2];
+        while !moves.is_finished() {
+            worker.load().unwrap();
+            let items = &worker.view.dashboard.as_ref().unwrap().items;
+            let item = items.iter().find(|item| item.id == 1);
+            // It's watched, or it's hidden, but never both or neither
+            assert!(item.is_none_or(|item| item.is_watched && item.is_key));
+            found[usize::from(item.is_some())] += 1;
+        }
+        moves.join().unwrap();
+        assert!(found.iter().all(|times| *times > 0));
+    }
+
+    #[test]
     fn the_watchers_problems_are_gone_when_it_starts_again() {
         let folder = Folder::new("desk-again");
         let mut worker = worker(&folder);
@@ -953,6 +982,27 @@ mod tests {
         app.desk.close();
         let aside = folder.0.join("App/forever-trade-desk (set aside 1).db");
         assert_eq!(fs::read(aside).unwrap(), damaged);
+    }
+
+    #[test]
+    fn why_a_new_file_cannot_start_is_not_lost() {
+        let folder = Folder::new("desk-no-new-file");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        worker.storage = None;
+        let saved_data = folder.0.join("App/forever-trade-desk.db");
+        fs::write(&saved_data, [7; 10_000]).unwrap();
+        // Something in the way of its journal, so it can't be set aside
+        fs::create_dir(saved_data.with_extension("db-journal")).unwrap();
+        let mut problem = |orders: Vec<Order>| {
+            worker.work(orders.into_iter().map(Job::Order));
+            worker.view.problem.clone()
+        };
+        let old = problem(vec![Order::TryAgain]);
+        let new = problem(vec![Order::StartNewFile]);
+        assert!(old.is_some() && new.is_some() && new != old);
+        // Another click before it's shown
+        assert_eq!(problem(vec![Order::StartNewFile, Order::Hide(1)]), new);
     }
 
     #[test]
