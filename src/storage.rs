@@ -991,6 +991,17 @@ pub enum Error {
     Database(ffi::Error),
 }
 
+impl Error {
+    /// If there's no room left on the drive. Starting again with a new file wouldn't help then.
+    pub fn is_full(&self) -> bool {
+        match self {
+            Self::System(error) => error.kind() == ErrorKind::StorageFull,
+            Self::Database(error) => error.code == ErrorCode::DiskFull,
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -2498,6 +2509,23 @@ mod tests {
             let is = storage.db.pragma_query_value(None, name, |row| row.get(0));
             assert_eq!(is, Ok(value), "{name}");
         }
+    }
+
+    #[test]
+    fn a_full_drive_can_be_told_from_other_problems() {
+        let folder = Folder::new("full");
+        let mut storage = open_fast(&folder.0);
+        // The file can't grow
+        storage.db.pragma_update(None, "max_page_count", 1).unwrap();
+        let many: Vec<_> = (1..=1000)
+            .map(|item| price(item, MIDNIGHT, 5, None))
+            .collect();
+        let full = storage.add(Source::ForeverTrading, prices(many));
+        assert!(full.unwrap_err().is_full());
+
+        fs::create_dir_all(file(&folder.0.join("other"))).unwrap(); // a folder where the file should be
+        let cannot_open = Storage::open(&folder.0.join("other")).err().unwrap();
+        assert!(!cannot_open.is_full());
     }
 
     #[test]

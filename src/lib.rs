@@ -9,6 +9,7 @@ pub mod items;
 pub mod market;
 pub mod saved_file;
 pub mod storage;
+pub mod watch;
 
 #[cfg(test)]
 mod test_folder;
