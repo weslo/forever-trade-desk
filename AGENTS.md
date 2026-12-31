@@ -5,7 +5,7 @@ house prices from addon files and the Undermine Exchange API. It's built with Ru
 SQLite file, for Windows first and macOS second.
 
 **Where it stands:** the design is approved. The app opens an empty window. It can import what ForeverTrading saves,
-and keep lists and settings, but nothing uses that yet. The
+work out fair prices, and keep lists and settings, but nothing uses that yet. The
 [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
 
 ## What matters, in order
@@ -63,6 +63,7 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `src/forever_trading.rs` | Finds prices, price levels, scans and item names in ForeverTrading's file |
 | `src/market.rs` | What a source can say about a market. Each reader makes this, and the storage keeps it |
 | `src/storage.rs` | Keeps prices, lists and settings in one SQLite file. Says what an item costs now, and what it cost each day. Exports and deletes everything |
+| `src/fair_price.rs` | Works out an item's fair price from its daily prices |
 | `src/items.rs` | The names of the items the dashboard starts with |
 | `Cargo.toml`, `rust-toolchain.toml` | What it's built from, and the Rust version everyone uses |
 | `deny.toml` | The licenses and sources a dependency may have |

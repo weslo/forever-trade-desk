@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-010 and IMP-030 are done. Next are IMP-011, our own fair price, and IMP-029, one price a day
+- **Now:** Phase 2. IMP-010, IMP-011 and IMP-030 are done. Next is IMP-029, one price a day
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -42,7 +42,7 @@ comparison with the design.
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-030 |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
-| IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Planned |
+| IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Verified: V-046 |
 | IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
@@ -94,7 +94,7 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-041 from Phase 2. V-001 to V-025 were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-046 from Phase 2. V-001 to V-025 were on
 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -140,11 +140,11 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-041
 | V-039 | The import, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | It found no crash and nothing private. Of its nine findings, five are fixed. The worst two: with two accounts on one market, a day could close with the wrong one's price, and the app guessed which server a `?` market is on. Two are how the addon saves things, and the [data sources](../../data-sources.md) say so now. Two are left: looking for an item that was never seen gets slower with each scan, to 6 ms after 22,000 of them, and if two files have names in different languages, the last one read counts. The new version wasn't reviewed again |
 | V-040 | The design with Undermine as the history, and our own fair price | 43 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at every board that changed. After the last change to one board, all of it ran again on a copy | Pass, with no errors. Nobody else has reviewed this version, nothing has been drawn in egui yet, and no screen reader was used |
 | V-041 | The saved design, with IMP-030's changes | Checksums of all 68 files against the live versions, a look at every picture that changed, and a search for private words and names | Pass. The files are the same, and nothing private is in them |
+| V-046 | Our own fair price | Examples worked out by hand, and 27 planted bugs. A second version of the rule, written in Python from the words in the requirements. The 53 made-up days on the design's item page. A throwaway program for the speed, on the computer from V-018 | Pass. The tests notice every planted bug. All 687,207 fair prices from 18,724 made-up items are the same in both versions, with the days behind them and the week before. 51 of the design's 53 days are too: one is rounded to whole silver there, and one is the item's first day, which has no fair price by the rule. Every day of a 90-day chart for 50 items takes 0.26 ms |
 
 ## Next
 
-IMP-011, our own fair price, and IMP-029, one price a day. IMP-012, finding the game and watching the files, doesn't
-depend on either.
+IMP-029, one price a day. IMP-012, finding the game and watching the files, doesn't depend on it.
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.
