@@ -4,7 +4,8 @@
 - **Updated:** 2026-12-30
 - **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan),
   [what the design settled](#settled-by-the-design), [what building it settled](#settled-while-building), and the
-  owner's later choice of [signals instead of sentences](#signals-instead-of-sentences).
+  owner's later choices: [signals instead of sentences](#signals-instead-of-sentences), and
+  [Undermine for history, with our own fair price](#undermine-for-history-and-our-own-fair-price).
 - **Goal:** one fast, private window that shows what WoW: Forever's auction house is doing and, if wanted, what
   to buy and sell.
 - **Not in scope:** accounts, servers, syncing, telemetry, ads, crafting profit, sniping, other versions of WoW,
@@ -48,22 +49,64 @@ know they hold.
 | REQ-015 | It imports every supported addon file, for every account, and skips files that haven't changed | A second start with the same files reads none of them again | 2, 4 |
 | REQ-016 | After `/reload`, logout or exit, new prices appear with no clicks | It works while the file is missing or half written, and in the real game | 2 |
 | REQ-017 | It opens with the last saved data, then refreshes, and says quietly what was updated and when | Nothing blocks the screen during an import or a request | 2, 3 |
-| REQ-018 | With a key, it refreshes current prices at most once an hour, and fills in missing days for the items it follows or opens, at most once a day each. Opening an item also gets its price levels, if no addon has them, at most once an hour each | Shown by a test that counts requests | 3 |
+| REQ-018 | With a key, it collects from Undermine by itself while it's open: every item's newest price once an hour, and the whole daily history of each item it follows once a day. An item that's opened or starred gets its history at once. An opened one also gets its price levels, unless the app has some from the last hour | A test counts a day's requests. After a week with the app closed, no day is missing | 3 |
 | REQ-019 | It counts Undermine points and slows down before the limit. Offline or refused, it carries on with saved data. When it can't reach Undermine, it [tries again by itself](mockup/design-system/README.md#when-something-goes-wrong) | Tests cover a full budget, no network and a refusal | 3 |
 
 ## Prices from several sources
 
 | ID | Requirement | Done when | Phase |
 |---|---|---|---|
-| REQ-020 | Every observation is kept with its market, item, time, price, quantity and source. No source overwrites another. Daily values are worked out from them | Importing in any order gives the same result | 2 |
-| REQ-021 | The current price is the newest observation. If nobody is selling the item now, or its addon doubts the price, it says so and shows the last price with its age | Tested for each source | 2, 3 |
-| REQ-022 | For a past day, addon prices come before Undermine's. Sources are matched by UTC day, and the screen shows local dates and times | Tested on both sides of UTC, and across a clock change | 2, 3 |
+| REQ-020 | Every look at the market is kept, with its market, item, time, price, quantity and source, until its day is over. After that, each item keeps one price for the day (REQ-022) | Importing in any order gives the same result, and never brings back a look that was deleted | 2, 3 |
+| REQ-021 | The current price is from the newest look, whichever source made it. If nobody was selling the item then, or the addon set its price aside, the app says so and shows the last price with its age, until any source has a newer one | Tested for each source | 2, 3 |
+| REQ-022 | The price of a finished day is Undermine's daily price. If the app has none, it's the one from the day's last look. Days are UTC days, and the screen shows local dates and times | Tested on both sides of UTC, and across a clock change | 2, 3 |
 | REQ-023 | Each price is labelled with its source and what that source means by a price | Hovering shows it. ForeverTrading's prices aren't called "your scans", because they can include other players' | 2–4 |
 | REQ-024 | Each addon's market is matched to Undermine's. It asks once, and only when the file can't tell | A market saved as `?` and its real name count as one, with no day counted twice | 2, 4 |
-| REQ-025 | It warns when two sources differ by a median of more than 25% over the same days, because the market or the units are probably wrong | Tested with prices in the wrong unit | 3 |
+| REQ-025 | It warns when an addon's scan and Undermine's prices from the same day differ by a median of more than 25%, over every item both have, because the market or the units are probably wrong. Until the user has chosen, it goes by Undermine | Tested with prices in the wrong unit | 3 |
 | REQ-026 | Undermine's data is fetched again or deleted within 30 days | Tested by moving the clock | 3 |
-| REQ-027 | The fair price is ForeverTrading's formula | It matches the addon's own Lua on generated prices | 2 |
+| REQ-059 | If Undermine's prices go, because the key is forgotten or Undermine is left out, the app reads the addon files again. That brings back the days they still have | Tested for both | 3 |
+| REQ-027 | The fair price is our own: [the middle one of the last 3 daily prices, not counting today](#the-fair-price) | It matches examples worked out by hand: an odd day, missing days, a new item, and a day with ten scans | 2 |
 | REQ-028 | Items are matched by ID. Names come from the addons, then the built-in list. Until one is known, it says "Item 12345" | Two items with one name stay apart | 2 |
+
+### How the sources work together
+
+Undermine is the history. A scan is the price right now, and it's only kept until its day is over.
+
+| When | What happens |
+|---|---|
+| Every hour | One request gets the newest price of every item in the market |
+| Every day, after midnight UTC | One request for each item that the app follows gets its whole daily history. The app follows what's in the dashboard's table: the 24 and the watchlist |
+| An item is opened or starred | One request gets its history, unless the app has it from today |
+| The game saves an addon's file | Its newest scan is the price now, until there's a newer look from any source |
+| A day is over | Each item keeps one price for it. The day's other looks are deleted |
+
+- The first three need a key, and only happen while the app is open. That leaves no gaps in an item's history, because
+  each answer has every day that Undermine has.
+- For 50 items, that's about 220 points in a day with the app always open. Undermine allows 3,000 in an hour. Asking for
+  the newest prices more often would bring nothing new, because Undermine only gets them about once an hour.
+- The history of every item in the market would take over 20,000 points a day. So for an item that the app doesn't
+  follow, a finished day keeps the last look, for up to 30 days if it's Undermine's (REQ-026). That's enough to pick the
+  24 busiest, and opening the item gets the rest.
+- Without a key, the last scan of each day is the history.
+- A day is over once the market has a price from a later one. The computer's clock isn't used.
+- ForeverTrading judges two things before the app sees them, and its file has nothing to undo that with. The price it
+  saves passes over a few very cheap lots. And if a new price looks too low to it, it doesn't save that one at all. So
+  the app shows both as the addon's: in the Sources table on an item's page, and with the "Doubted" flag.
+
+### The fair price
+
+It's what an item has cost lately, so that today's price has something to be compared with: **the middle one of the last
+3 daily prices, not counting today.** Each part has a reason:
+
+| Rule | Why |
+|---|---|
+| Each day counts once | Ten scans in one evening don't say more about the week than one does |
+| Today doesn't count | A price can't be compared with itself. If today counted, a sudden drop would pull the fair price down too, and look smaller than it is |
+| The middle one, not the average | One odd day, such as a spike, doesn't move it |
+| 3 days | Prices drift, so the newest days say the most. Three is the fewest where one odd day can't decide |
+| None from over a week ago | An old price says too little. An item that's rarely for sale has no fair price then, instead of a wrong one |
+
+With only two such days, it's halfway between them, and with one, it's that day's price. "Today" is the UTC day of the
+item's newest price.
 
 ## Dashboard
 
@@ -78,7 +121,7 @@ know they hold.
 | REQ-034 | **Item view:** the full chart, sources, quantity, and price levels when there are any | It matches the approved design | 2 |
 | REQ-035 | Every number and flag shows the facts behind it, its source and its age on hover | Checked across every screen | 2 |
 | REQ-036 | Every empty, loading, offline, no-key and error state says in plain words what to do next | Each one can be opened in a test | 2, 3 |
-| REQ-037 | It's honest about what it knows. With under 7 days of prices, or a price its addon doubts, an item gets neither Buy nor Sell. While it's Falling, it doesn't get Buy. When nothing has a flag, the list shows what it looks for | Tested with a falling, a spiking and a flat market | 2, 5 |
+| REQ-037 | It's honest about what it knows. With under 7 days of prices, or when the addon set its newest price aside, an item gets neither Buy nor Sell. While it's Falling, it doesn't get Buy. When nothing has a flag, the list shows what it looks for | Tested with a falling, a spiking and a flat market | 2, 5 |
 | REQ-038 | **Settings:** watchlist, hidden items, thresholds, data sources, key and limits. Privacy has its own page | It matches the approved design | 2, 3, 5 |
 
 ### The numbers behind the signals
@@ -90,14 +133,14 @@ They go by these numbers:
 | Number | How it's worked out |
 |---|---|
 | Compared to fair | The current price (REQ-021) against the fair price (REQ-027) |
-| Fair price, 7 days | The fair price now against the one 7 days ago |
+| Fair price, 7 days | The fair price now against what the same rule gave 7 days ago |
 | Listed, compared to usual | How many are listed now against the median of the daily quantities over the last 30 days |
 | Days of prices | How many of the last 30 days have a price, from any source that's turned on |
 | Middle of all 24 | The median of how far each of the 24 is from its normal price (DEC-024), now and 7 days ago. An item within 5% is near normal |
 
 - An item's days are counted back from its own newest price, and the market's from the market's newest. The computer's
   clock isn't used, so the same data always gives the same flags.
-- "7 days ago" is the end of that day. If it has no prices, it's the closest day that has, at most 3 days away.
+- If there was no fair price 7 days ago, it's the one from the closest day that had one, at most 3 days away.
 - The fair price and the normal price start on an item's second day of prices.
 - Percentages are rounded to whole numbers, and multiples to one decimal, before they're compared with a threshold.
 - Buy, Sell, Falling, Rising and Many listed need 7 days of prices. If a number can't be worked out, its flags stay off.
@@ -185,7 +228,7 @@ Found in Phase 0, and approved together with this document.
 | DEC-014 | Until Trades is on, "what do I hold" shows the watchlist | Nothing else knows. ForeverTrading saves belongings by character, which the app never reads |
 | DEC-015 | Show 24 key commodities, picked from the 30 built-in items at first | The plan gave both numbers |
 | DEC-016 | GitHub requires a pull request and passing checks, but not an approving review | The pull requests come from the owner's own account, and GitHub lets nobody approve their own. The owner's OK still comes first |
-| DEC-017 | Code ported from ForeverTrading keeps its Apache-2.0 license text as well as a `NOTICE` | The license asks for its own text and a note that the code was changed. A `NOTICE` alone isn't enough |
+| DEC-017 | Dropped with DEC-047. It said how code ported from ForeverTrading keeps its license | No code is ported any more |
 | DEC-018 | The update check is a separate module, built in Phase 6 | Undermine's module allows one address only, and no phase included the check |
 | DEC-019 | Use `egui_mcp` to test the app, in development builds only | It can read and drive the running app, but it opens a port with no password |
 
@@ -236,23 +279,35 @@ The owner's change to the approved design, from 2026-12-30.
 | DEC-040 | The notice about old prices shows once the market's newest price is 48 hours old | Answers the rest of Q-009. Skipping a day of play is normal, and the hover details always say how old a price is |
 | DEC-041 | If the watchlist is empty when the app first reads ForeverTrading, it starts as a copy of the addon's, by item ID. After that, each keeps its own | Answers Q-007. The player has already picked those items, so the app saves them the clicks |
 
+### Undermine for history, and our own fair price
+
+The owner's change from 2026-12-30, once the first addon could be imported.
+
+| ID | Decision | Why |
+|---|---|---|
+| DEC-046 | Undermine is the main history. Scans are extra, and they give the price right now. Before this, addon prices came first and Undermine filled the gaps | Undermine has every day, whether or not anyone scanned. A scan is newer than Undermine's last hour, so it's the better one for deciding what to do now |
+| DEC-047 | The fair price, the numbers and the flags are our own, worked out from [what they're for](#the-fair-price). An addon supplies data, never a formula or a rule | The first plan ported ForeverTrading's fair price. Ours is simple enough to check by hand. It won't match the number that the addon shows in the game |
+| DEC-048 | A look at the market is deleted once its day is over, except for the last one if Undermine has no price for that day | Answers Q-004. One price for each item and day is about 65 MB a year at most (V-035), and much less with a key |
+| DEC-049 | The app only collects while it's open | DEC-007 leaves out a tray icon and starting at login. Nothing is lost, because Undermine keeps every day |
+| DEC-050 | Two sources are compared on one day's prices for the whole market, instead of over the same 7 days | After that day, only one of them is left |
+
 ## Open questions
 
-Answered so far: Q-003 by DEC-029, Q-005 by DEC-020, Q-006 by DEC-021, Q-007 by DEC-041, Q-008 by DEC-022, and
-Q-009 by DEC-038 and DEC-040.
+Answered so far: Q-003 by DEC-029, Q-004 by DEC-048, Q-005 by DEC-020, Q-006 by DEC-021, Q-007 by DEC-041, Q-008 by
+DEC-022, and Q-009 by DEC-038 and DEC-040.
 
 | ID | Question | Affects | Plan until it's answered |
 |---|---|---|---|
-| Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands |
+| Q-001 | Undermine's API is for personal use, not for services. Does it agree that an open-source app is fine when each person uses their own key? Does the 30-day rule apply to its data? | REQ-018, REQ-026 | The owner asks Undermine before Phase 3. Until then, DEC-011 stands. The answer matters more now that the history comes from there (DEC-046) |
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
-| Q-004 | How long do we keep every observation? One scan is about 7,400 prices | REQ-020, REQ-049 | Measured: a scan adds about 0.15 MB, and a finished day 0.18 MB (V-035). With five scans a day, keeping everything is about 340 MB after a year, for one source. Proposed: every price for 30 days, then only the last one of each day. That's about 90 MB after a year. Daily values stay the same. REQ-020 and the Privacy page's "Until you delete it" would change with it. Until the owner decides, nothing is deleted |
 | Q-010 | Does Trades still need a lower limit for items with under a week of prices? They never get a Buy flag now, so nothing would use it | REQ-039 | Proposed: leave it out, in the design too. Decide before Phase 5 |
 
 ## Starting point for testing Buy and Sell
 
-REQ-041's test starts from the thresholds in DEC-038. It can also try these untested guesses from a prototype as extra
-conditions for Buy. One case to look at: when a price comes back down after a spike, it's under fair for a few days
-without being cheap. In the prototype, confidence started at 1 and was multiplied by each of these that applied:
+REQ-041's test starts from the thresholds in DEC-038, and also tries a fair price from more or fewer days than 3. It can
+try these untested guesses from a prototype too, as extra conditions for Buy. One case to look at: when a price comes
+back down after a spike, it's under fair for a few days without being cheap. In the prototype, confidence started at 1
+and was multiplied by each of these that applied:
 
 | Signal | Multiply by |
 |---|---|
@@ -261,7 +316,6 @@ without being cheap. In the prototype, confidence started at 1 and was multiplie
 | Price swing of 30 to 60% / over 60% | 0.9 / 0.7 |
 | This week 5 to 12% under normal / over 12% under | 0.85 / 0.4 |
 | This week 20 to 40% over normal / over 40% over | 0.85 / 0.55 |
-| Undermine's week within 15% of fair / further away | 1.08 / 0.8 |
 | Not on the watchlist | 0.8 |
 | Price over 12 hours old | 0.5 |
 
