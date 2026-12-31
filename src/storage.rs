@@ -910,6 +910,7 @@ impl From<rusqlite::Error> for Error {
 mod tests {
     use std::process::Command;
     use std::thread;
+    use std::time::Duration;
 
     use super::*;
     use crate::forever_trading;
@@ -1024,6 +1025,16 @@ mod tests {
         }
     }
 
+    /// For the tests that save the most. It doesn't wait for the drive, or they'd hold up the others.
+    fn open_fast(folder: &Path) -> Storage {
+        let storage = Storage::open(folder).unwrap();
+        storage
+            .db
+            .pragma_update(None, "synchronous", "off")
+            .unwrap();
+        storage
+    }
+
     #[test]
     fn a_day_keeps_each_sources_newest_price_until_it_is_over() {
         let folder = Folder::new("sources");
@@ -1083,7 +1094,7 @@ mod tests {
         .enumerate()
         {
             for (m, order) in orders(&all).into_iter().enumerate() {
-                let mut storage = Storage::open(&folder.0.join(format!("{n}-{m}"))).unwrap();
+                let mut storage = open_fast(&folder.0.join(format!("{n}-{m}")));
                 for (source, price) in &order {
                     storage.add(*source, prices([*price])).unwrap();
                 }
@@ -1385,7 +1396,7 @@ mod tests {
     #[test]
     fn a_closing_price_never_counts_beside_another_one_from_its_date() {
         let folder = Folder::new("twice");
-        let mut storage = Storage::open(&folder.0).unwrap();
+        let mut storage = open_fast(&folder.0);
         let source = Source::ForeverTrading;
         for (n, midnight) in (0..).zip(-14..=12) {
             storage.midnight = midnight * HOUR;
@@ -1440,7 +1451,7 @@ mod tests {
     #[test]
     fn a_closing_price_counts_after_what_undermine_saw_the_day_before() {
         let folder = Folder::new("after-undermines");
-        let mut storage = Storage::open(&folder.0).unwrap();
+        let mut storage = open_fast(&folder.0);
         for (item, midnight) in (1..).zip(-14..=12) {
             storage.midnight = midnight * HOUR;
             let close = closing(price(item, MIDNIGHT, 100, 1), []);
@@ -1878,7 +1889,7 @@ mod tests {
         let folder = Folder::new("order");
         let mut first = [None, None, None];
         for run in 0..9 {
-            let mut storage = Storage::open(&folder.0.join(run.to_string())).unwrap();
+            let mut storage = open_fast(&folder.0.join(run.to_string()));
             // In Asia, England and America
             storage.midnight = [-9, 0, 8][run % 3] * HOUR;
             let first = &mut first[run % 3];
@@ -2126,22 +2137,21 @@ mod tests {
     fn two_copies_of_the_app_can_be_open() {
         let folder = Folder::new("two");
         let mut one = Storage::open(&folder.0).unwrap();
-        let two = Storage::open(&folder.0).unwrap();
+        let mut two = Storage::open(&folder.0).unwrap();
         let add = |storage: &mut Storage, item| {
-            for n in 0..20 {
-                let prices = prices([price(item, MIDNIGHT + n, 100, 1)]);
-                let new = storage.add(Source::ForeverTrading, prices);
-                assert_eq!(new.unwrap(), 1);
-            }
+            let prices = prices([price(item, MIDNIGHT, 100, 1)]);
+            assert_eq!(storage.add(Source::ForeverTrading, prices).unwrap(), 1);
         };
-        let two = thread::scope(|scope| {
-            let other = scope.spawn(|| {
-                let mut two = two;
-                add(&mut two, 2);
-                two
-            });
-            add(&mut one, 1);
-            other.join().unwrap()
+        add(&mut one, 1);
+        // While one of them saves something, the other has to wait
+        let saving = one
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        thread::scope(|scope| {
+            scope.spawn(|| add(&mut two, 2));
+            thread::sleep(Duration::from_millis(100));
+            saving.commit().unwrap();
         });
         assert_eq!(everything(&one), everything(&two));
         assert_eq!(two.daily(&here(), &[1, 2], 0).unwrap().len(), 2);
