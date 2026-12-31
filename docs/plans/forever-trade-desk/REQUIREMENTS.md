@@ -56,8 +56,8 @@ know they hold.
 
 | ID | Requirement | Done when | Phase |
 |---|---|---|---|
-| REQ-020 | Every look at the market is kept, with its market, item, time, price, quantity and source, until its day is over. After that, each item keeps one price for the day (REQ-022) | Importing in any order gives the same result, and never brings back a look that was deleted | 2, 3 |
-| REQ-021 | The current price is from the newest look, whichever source made it. If nobody was selling the item then, or the addon set its price aside, the app says so and shows the last price with its age, until any source has a newer one | Tested for each source | 2, 3 |
+| REQ-020 | For each day, the app keeps an item's newest price from each source, with its market, time and quantity. A newer one replaces it. Once the day is over, the item has one price left for it (REQ-022) | Importing in any order gives the same result, and never brings back a price that was replaced | 2, 3 |
+| REQ-021 | The current price is from the newest look, whichever source made it. If nobody was selling the item then, or the addon set its price aside, the app says so and shows the last price with its age, until any source has a newer one | Tested for each source, also when the one that says so has no price of its own for the item | 2, 3 |
 | REQ-022 | The price of a finished day is Undermine's daily price. If the app has none, it's the one from the day's last look. Days are UTC days, and the screen shows local dates and times | Tested on both sides of UTC, and across a clock change | 2, 3 |
 | REQ-023 | Each price is labelled with its source and what that source means by a price | Hovering shows it. ForeverTrading's prices aren't called "your scans", because they can include other players' | 2–4 |
 | REQ-024 | Each addon's market is matched to Undermine's. It asks once, and only when the file can't tell | A market saved as `?` and its real name count as one, with no day counted twice | 2, 4 |
@@ -69,15 +69,16 @@ know they hold.
 
 ### How the sources work together
 
-Undermine is the history. A scan is the price right now, and it's only kept until its day is over.
+Undermine is the history. A scan is the price right now, and it's only kept until the next one, or until its day is
+over.
 
 | When | What happens |
 |---|---|
 | Every hour | One request gets the newest price of every item in the market |
 | Every day, after midnight UTC | One request for each item that the app follows gets its whole daily history. The app follows what's in the dashboard's table: the 24 and the watchlist |
 | An item is opened or starred | One request gets its history, unless the app has it from today |
-| The game saves an addon's file | Its newest scan is the price now, until there's a newer look from any source |
-| A day is over | Each item keeps one price for it. The day's other looks are deleted |
+| The game saves an addon's file | Its newest scan is the price now, until there's a newer look from any source. It replaces what the addon had for the same items from earlier that day |
+| A day is over | Each item keeps one price for it: Undermine's daily price, or else the newest one |
 
 - The first three need a key, and only happen while the app is open. That leaves no gaps in an item's history, because
   each answer has every day that Undermine has.
@@ -88,9 +89,12 @@ Undermine is the history. A scan is the price right now, and it's only kept unti
   24 busiest, and opening the item gets the rest.
 - Without a key, the last scan of each day is the history.
 - A day is over once the market has a price from a later one. The computer's clock isn't used.
-- ForeverTrading judges two things before the app sees them, and its file has nothing to undo that with. The price it
-  saves passes over a few very cheap lots. And if a new price looks too low to it, it doesn't save that one at all. So
-  the app shows both as the addon's: in the Sources table on an item's page, and with the "Doubted" flag.
+- ForeverTrading judges three things before the app sees them:
+  - The price it saves passes over a few very cheap lots. The app takes that price as it is, and the Sources table on
+    an item's page says what it is. The item's price levels still show those lots, if the file has any.
+  - If a new price looks too low to it, it doesn't save that one at all. The "Doubted" flag says so.
+  - A scan that finds under half as many items as usual doesn't count as one of the whole market. So "None listed"
+    waits for the next whole scan, or for Undermine.
 
 ### The fair price
 
@@ -287,7 +291,7 @@ The owner's change from 2026-12-30, once the first addon could be imported.
 |---|---|---|
 | DEC-046 | Undermine is the main history. Scans are extra, and they give the price right now. Before this, addon prices came first and Undermine filled the gaps | Undermine has every day, whether or not anyone scanned. A scan is newer than Undermine's last hour, so it's the better one for deciding what to do now |
 | DEC-047 | The fair price, the numbers and the flags are our own, worked out from [what they're for](#the-fair-price). An addon supplies data, never a formula or a rule | The first plan ported ForeverTrading's fair price. Ours is simple enough to check by hand. It won't match the number that the addon shows in the game |
-| DEC-048 | A look at the market is deleted once its day is over, except for the last one if Undermine has no price for that day | Answers Q-004. One price for each item and day is about 65 MB a year at most (V-035), and much less with a key |
+| DEC-048 | Of each day, the app keeps only an item's newest price from each source. Once the day is over, only one of them is left: Undermine's daily price, or else the newest | Answers Q-004. No screen, flag or comparison needs two prices from the same source and day. One price for each item and day is about 65 MB a year at most (V-035), and much less with a key |
 | DEC-049 | The app only collects while it's open | DEC-007 leaves out a tray icon and starting at login. Nothing is lost, because Undermine keeps every day |
 | DEC-050 | Two sources are compared on one day's prices for the whole market, instead of over the same 7 days | After that day, only one of them is left |
 

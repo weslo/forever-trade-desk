@@ -44,7 +44,7 @@ comparison with the design.
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-030 |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
 | IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Planned |
-| IMP-029 | One price for each finished day, and scans only until their day is over | REQ-020, REQ-022 | Planned |
+| IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
@@ -139,7 +139,7 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-040
 | V-037 | The fuzzer, with the new reader | The trial version from V-023, four copies for 75 seconds, and six planted bugs. Then the first run of the real one on GitHub, for a minute | Pass. No crash in 35.6 million tries here, with 34 MB of memory at most, or in 11.2 million on GitHub. The trial version found every planted bug within 7 seconds |
 | V-038 | Nothing private is saved | A test with marked names in every table that the app must not read. Then a throwaway program that took every text in those tables of a real file, looked for it in the saved data and its copy, and printed only counts | Pass. Of 209 texts with four letters or more, the only ones that turned up are also in an item's name, the server's name or a time |
 | V-039 | The import, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | It found no crash and nothing private. Of its nine findings, five are fixed. The worst two: with two accounts on one market, a day could close with the wrong one's price, and the app guessed which server a `?` market is on. Two are how the addon saves things, and the [data sources](../../data-sources.md) say so now. Two are left: looking for an item that was never seen gets slower with each scan, to 6 ms after 22,000 of them, and if two files have names in different languages, the last one read counts. The new version wasn't reviewed again |
-| V-040 | The design with Undermine as the history, and our own fair price | 43 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at every board that changed | Pass, with no errors. Nobody else has reviewed this version, nothing has been drawn in egui yet, and no screen reader was used |
+| V-040 | The design with Undermine as the history, and our own fair price | 43 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at every board that changed. After the last change to one board, all of it ran again on a copy | Pass, with no errors. Nobody else has reviewed this version, nothing has been drawn in egui yet, and no screen reader was used |
 
 ## Next
 
