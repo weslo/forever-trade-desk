@@ -404,15 +404,11 @@ mod tests {
     #[test]
     fn the_middle_is_between_the_two_in_the_middle_and_only_about_key_items() {
         let folder = Folder::new("middle");
-        // On the last day, each of them moved by a different amount: 0% to 23%
+        // On the last day, each of them moved by a different amount: -12% to 11%
         let on = |ago| {
             (0..24).map(move |n| {
-                price(
-                    100 + n,
-                    ago,
-                    1000 + i64::from(n) * if ago == 0 { 10 } else { 0 },
-                    100,
-                )
+                let moved = if ago == 0 { 10 * i64::from(n) - 120 } else { 0 };
+                price(100 + n, ago, 1000 + moved, 100)
             })
         };
         let mut prices: Vec<_> = (0..7).flat_map(on).collect();
@@ -422,12 +418,40 @@ mod tests {
         storage.put_on(List::Watchlist, 7).unwrap();
         let dashboard = load(&storage);
         assert_eq!(dashboard.items.len(), 25);
-        assert!((dashboard.middle(TODAY).unwrap() - 0.115).abs() < 1e-9);
+        assert!((dashboard.middle(TODAY).unwrap() + 0.005).abs() < 1e-9);
         assert_eq!(dashboard.middle(TODAY - 1), Some(0.0));
-        assert_eq!(dashboard.spread(), [0, 6, 18]);
+        // 5% away is still near
+        assert_eq!(dashboard.spread(), [7, 11, 6]);
         // There are prices from 6 days ago, but not from 7
         assert_eq!(dashboard.middle(TODAY - 7), None);
         assert_eq!(dashboard.middle_a_week_ago(), Some(0.0));
+    }
+
+    #[test]
+    fn with_few_days_the_market_is_compared_with_its_first_one() {
+        // It got cheaper every day. A day that's 4 days off is too far from a week ago.
+        for (days, expected) in [(4, None), (5, Some(17)), (6, Some(20)), (8, Some(26))] {
+            let folder = Folder::new("few-days");
+            let prices = market(days, |_, ago| 1000 + 100 * ago);
+            let then = load(&storage(&folder, prices)).middle_a_week_ago();
+            let percent = then.map(|middle| (middle * 100.0).round() as i64);
+            assert_eq!(percent, expected, "{days}");
+        }
+    }
+
+    #[test]
+    fn only_the_last_30_days_say_how_busy_an_item_is() {
+        let folder = Folder::new("busy");
+        let mut prices: Vec<_> = (0..30).map(|ago| price(1, ago, 1000, 100)).collect();
+        // This one was busier until a month ago
+        prices.extend((0..70).map(|ago| price(2, ago, 1000, if ago < 30 { 50 } else { 9000 })));
+        // This one was there on 15 of the last 30 days, which isn't most of them, and on the day before those
+        prices.extend((16..=30).chain([0]).map(|ago| price(3, ago, 1000, 9000)));
+        let dashboard = load(&storage(&folder, prices));
+        let ids: Vec<_> = dashboard.items.iter().map(|item| item.id).collect();
+        assert_eq!((dashboard.days, ids), (30, vec![1, 2]));
+        // The chart has the days before that too
+        assert!(item(&dashboard, 2).on(TODAY - 69).is_some());
     }
 
     #[test]

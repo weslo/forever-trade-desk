@@ -197,6 +197,8 @@ mod tests {
         }
         assert!(clock.date(NOW - 299 * DAY).starts_with("5 March"));
         assert!(clock.date(NOW - 400 * DAY).ends_with(" November 2025"));
+        // The same date a year ago
+        assert!(!clock.is_today(NOW - 365 * DAY));
     }
 
     #[test]

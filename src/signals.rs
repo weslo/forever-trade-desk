@@ -253,16 +253,19 @@ mod tests {
         let daily: Vec<_> = days
             .map(|(day, price)| saved(1, day, *price, 100))
             .collect();
+        Numbers::new(&now(&daily, listed, state), &daily)
+    }
+
+    fn now(daily: &[Saved], listed: u32, state: State) -> Now {
         let last = *daily.last().unwrap();
-        let now = Now {
+        Now {
             item: 1,
             state,
             source: last.source,
             time: last.time,
             quantity: Some(listed),
             prices: vec![last],
-        };
-        Numbers::new(&now, &daily)
+        }
     }
 
     /// An item with exactly 7 days of prices. Its fair price was 1000 a week ago, and is this now.
@@ -391,6 +394,14 @@ mod tests {
     }
 
     #[test]
+    fn the_price_is_from_the_source_that_looked_last() {
+        let daily = [saved(1, 100, 1000, 100)];
+        let mut now = now(&daily, 100, State::Listed);
+        now.prices.push(saved(1, 100, 1200, 100));
+        assert_eq!(Numbers::new(&now, &daily).price, Some(1000));
+    }
+
+    #[test]
     fn normal_and_usual_are_the_middle_of_the_last_30_days() {
         let daily: Vec<_> = (0..40)
             .map(|n| saved(1, 100 + n, 1000 + n, 10 + n as u32))
@@ -400,6 +411,9 @@ mod tests {
         // Halfway between 1024 and 1025, and between 34 and 35
         assert_eq!(median(month.iter().map(|price| price.price)), Some(1024));
         assert_eq!(usual(month), Some(34));
+        let numbers = Numbers::new(&now(&daily, 100, State::Listed), &daily);
+        assert_eq!((numbers.normal, numbers.usual), (Some(1024), Some(34)));
+        assert_eq!(numbers.days, 30);
         // A source doesn't always say how many
         let some = [
             saved(1, 100, 1, None),
