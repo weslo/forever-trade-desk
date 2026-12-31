@@ -311,9 +311,9 @@ impl From<io::Error> for Error {
 mod tests {
     use std::fs;
     use std::path::PathBuf;
-    use std::time::SystemTime;
 
     use super::*;
+    use crate::test_folder::Folder;
 
     /// A made-up file with everything the game writes. In a real one, every line ends with `\r\n`.
     const SAVED: &str = r#"
@@ -514,7 +514,7 @@ ForeverTradingOther = nil
         fs::write(game.file("Damaged.lua"), [0; 99]).unwrap();
         fs::write(game.file("Empty.lua"), "").unwrap();
 
-        let before = game.everything();
+        let before = game.0.everything();
         assert!(read(&load(&game.file("Whole.lua")).unwrap()).is_ok());
         assert!(read(&load(&game.file("HalfWritten.lua")).unwrap()).is_err());
         assert!(read(&load(&game.file("Damaged.lua")).unwrap()).is_err());
@@ -524,7 +524,7 @@ ForeverTradingOther = nil
                 .is_empty()
         );
         assert!(is_missing(load(&game.file("Missing.lua"))));
-        assert_eq!(game.everything(), before);
+        assert_eq!(game.0.everything(), before);
     }
 
     #[test]
@@ -547,48 +547,20 @@ ForeverTradingOther = nil
         matches!(file, Err(Error::System(error)) if error.kind() == io::ErrorKind::NotFound)
     }
 
-    /// A made-up game folder. It's deleted when the test ends.
-    struct GameFolder(PathBuf);
+    /// A made-up game folder
+    struct GameFolder(Folder);
 
     impl GameFolder {
         fn new(test: &str) -> Self {
-            let name = format!("forever-trade-desk-{}-{test}", std::process::id());
-            let folder = Self(std::env::temp_dir().join(name));
+            let folder = Self(Folder::new(test));
             fs::create_dir_all(folder.file("")).unwrap();
             folder
         }
 
         /// Where the game keeps an addon's file
         fn file(&self, name: &str) -> PathBuf {
-            let account = self.0.join("WTF").join("Account").join("MADE-UP");
+            let account = self.0.0.join("WTF").join("Account").join("MADE-UP");
             account.join("SavedVariables").join(name)
-        }
-
-        /// Every file and folder, when it last changed, and what's in it
-        fn everything(&self) -> Vec<(PathBuf, SystemTime, Vec<u8>)> {
-            let mut found = Vec::new();
-            let mut folders = vec![self.0.clone()];
-            while let Some(folder) = folders.pop() {
-                for entry in fs::read_dir(folder).unwrap() {
-                    let path = entry.unwrap().path();
-                    let changed = fs::metadata(&path).unwrap().modified().unwrap();
-                    let mut bytes = Vec::new();
-                    if path.is_dir() {
-                        folders.push(path.clone());
-                    } else {
-                        bytes = fs::read(&path).unwrap();
-                    }
-                    found.push((path, changed, bytes));
-                }
-            }
-            found.sort();
-            found
-        }
-    }
-
-    impl Drop for GameFolder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
         }
     }
 }

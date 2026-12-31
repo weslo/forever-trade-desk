@@ -916,6 +916,7 @@ mod tests {
     use crate::fair_price;
     use crate::forever_trading;
     use crate::market::MarketReport;
+    use crate::test_folder::Folder;
 
     const MINUTE: i64 = 60;
     const HOUR: i64 = 60 * MINUTE;
@@ -2132,7 +2133,7 @@ mod tests {
         storage.set("market", "us-pvp-horde").unwrap();
         assert!(matches!(storage.export(&path), Err(Error::System(_))));
         assert_eq!(fs::read_to_string(&path).unwrap(), copy);
-        assert_eq!(folder.names(), ["copy.json", "forever-trade-desk.db"]);
+        assert_eq!(names(&folder), ["copy.json", "forever-trade-desk.db"]);
     }
 
     #[test]
@@ -2142,7 +2143,7 @@ mod tests {
         fs::write(journal(&file(&folder.0)), "").unwrap();
         drop(Storage::open_new(&folder.0).unwrap());
         let storage = Storage::open_new(&folder.0).unwrap();
-        assert_eq!(folder.names().len(), 4);
+        assert_eq!(names(&folder).len(), 4);
         storage.delete_everything().unwrap();
         assert!(!folder.0.exists());
 
@@ -2151,7 +2152,7 @@ mod tests {
         fs::write(folder.0.join("notes.txt"), "").unwrap();
         fs::create_dir(folder.0.join("forever-trade-desk backup")).unwrap();
         storage.delete_everything().unwrap();
-        assert_eq!(folder.names(), ["forever-trade-desk backup", "notes.txt"]);
+        assert_eq!(names(&folder), ["forever-trade-desk backup", "notes.txt"]);
     }
 
     #[test]
@@ -2183,7 +2184,7 @@ mod tests {
             let before = everything(&two);
             assert!(one.delete_everything().is_err());
             assert!(Storage::open_new(&folder.0).is_err());
-            assert_eq!(folder.names(), ["forever-trade-desk.db"]);
+            assert_eq!(names(&folder), ["forever-trade-desk.db"]);
             assert_eq!(everything(&two), before);
         }
     }
@@ -2202,15 +2203,15 @@ mod tests {
         storage.db.execute_batch(change).unwrap();
         let after_a_crash = Folder::new("crash");
         fs::create_dir(&after_a_crash.0).unwrap();
-        for name in folder.names() {
+        for name in names(&folder) {
             fs::copy(folder.0.join(&name), after_a_crash.0.join(&name)).unwrap();
         }
-        assert_eq!(after_a_crash.names().len(), 2);
+        assert_eq!(names(&after_a_crash).len(), 2);
         assert!(fs::read(file(&after_a_crash.0)).unwrap() != saved);
 
         let storage = Storage::open(&after_a_crash.0).unwrap();
         assert_eq!(everything(&storage), before);
-        assert_eq!(after_a_crash.names(), ["forever-trade-desk.db"]);
+        assert_eq!(names(&after_a_crash), ["forever-trade-desk.db"]);
     }
 
     #[test]
@@ -2226,15 +2227,15 @@ mod tests {
             fs::write(journal(&file(&folder.0)), [n]).unwrap();
             let storage = Storage::open_new(&folder.0).unwrap();
             storage.put_on(List::Watchlist, 2589).unwrap();
-            assert_eq!(fs::read(folder.aside(n)).unwrap(), damaged);
-            assert_eq!(fs::read(journal(&folder.aside(n))).unwrap(), [n]);
+            assert_eq!(fs::read(aside(&folder, n)).unwrap(), damaged);
+            assert_eq!(fs::read(journal(&aside(&folder, n))).unwrap(), [n]);
         }
-        assert_eq!(folder.names().len(), 5);
+        assert_eq!(names(&folder).len(), 5);
 
         // If someone deletes a file but not its journal, that journal must not end up with another file
-        fs::write(journal(&folder.aside(3)), "").unwrap();
+        fs::write(journal(&aside(&folder, 3)), "").unwrap();
         Storage::open_new(&folder.0).unwrap();
-        assert!(folder.aside(4).exists() && !folder.aside(3).exists());
+        assert!(aside(&folder, 4).exists() && !aside(&folder, 3).exists());
     }
 
     /// Another program, such as a virus scanner, may have the journal open
@@ -2254,8 +2255,8 @@ mod tests {
             .open(journal_of_old);
         assert!(Storage::open_new(&folder.0).is_err());
         drop(open);
-        assert!(folder.aside(1).exists());
-        let journal = fs::read(journal(&folder.aside(1))).unwrap();
+        assert!(aside(&folder, 1).exists());
+        let journal = fs::read(journal(&aside(&folder, 1))).unwrap();
         assert_eq!(journal, b"to undo a change");
     }
 
@@ -2302,7 +2303,7 @@ mod tests {
                 Err(Error::Damaged) => refused += 1,
                 Err(error) => panic!("{error:?}"),
             }
-            assert_eq!(folder.names(), ["forever-trade-desk.db"], "half a copy");
+            assert_eq!(names(&folder), ["forever-trade-desk.db"], "half a copy");
         }
         assert!(refused > 20, "{refused}");
     }
@@ -2396,33 +2397,17 @@ mod tests {
         }
     }
 
-    /// The app's folder in a test. It's deleted when the test ends.
-    struct Folder(PathBuf);
-
-    impl Folder {
-        fn new(test: &str) -> Self {
-            // People's names are in these paths, so not every letter is a plain one
-            let name = format!("forever-trade-desk-{}-{test}-é名", std::process::id());
-            Self(env::temp_dir().join(name))
-        }
-
-        fn aside(&self, n: u8) -> PathBuf {
-            self.0
-                .join(format!("forever-trade-desk (set aside {n}).db"))
-        }
-
-        fn names(&self) -> Vec<String> {
-            let entries = fs::read_dir(&self.0).unwrap();
-            let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-            let mut names: Vec<_> = names.collect();
-            names.sort();
-            names
-        }
+    /// Where the app sets an old file aside
+    fn aside(folder: &Folder, n: u8) -> PathBuf {
+        let name = format!("forever-trade-desk (set aside {n}).db");
+        folder.0.join(name)
     }
 
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    fn names(folder: &Folder) -> Vec<String> {
+        let entries = fs::read_dir(&folder.0).unwrap();
+        let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        names
     }
 }

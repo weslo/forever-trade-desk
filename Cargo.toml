@@ -16,6 +16,10 @@ eframe = { version = "0.38.1", default-features = false, features = ["accesskit"
 # With SQLite built in, so nobody has to install it
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 
+[target.'cfg(windows)'.dependencies]
+# Finds the game, and the drives it could be on
+windows-registry = "0.6.1"
+
 [[bench]]
 name = "saved_file"
 path = "tools/speed/saved_file.rs"

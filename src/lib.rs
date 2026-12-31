@@ -4,7 +4,11 @@
 
 pub mod fair_price;
 pub mod forever_trading;
+pub mod game;
 pub mod items;
 pub mod market;
 pub mod saved_file;
 pub mod storage;
+
+#[cfg(test)]
+mod test_folder;
