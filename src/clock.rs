@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
-const DAY: i64 = 24 * HOUR;
+pub const DAY: i64 = 24 * HOUR;
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -77,9 +77,17 @@ impl Clock {
         format!("{day} {}", &name(month)[..3])
     }
 
+    /// The date it was here, counted from 1970
+    pub fn day(&self, time: i64) -> i64 {
+        let text = "SELECT unixepoch(?1, 'unixepoch', 'localtime')";
+        let local: rusqlite::Result<Option<i64>> =
+            self.db.query_row(text, [time], |row| row.get(0));
+        local.ok().flatten().unwrap_or(time).div_euclid(DAY)
+    }
+
     /// If it was today, or will be
     pub fn is_today(&self, time: i64) -> bool {
-        self.local(time)[..3] == self.local(self.now())[..3]
+        self.day(time) == self.day(self.now())
     }
 
     /// Such as "at 13:56", or "on 27 December at 13:56" if that wasn't today
@@ -122,62 +130,52 @@ fn name(month: i64) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-    use std::process::Command;
-
     use super::*;
+    use crate::test_zone;
 
     /// 29 December 2026, 14:08 UTC
     const NOW: i64 = 1_798_553_280;
 
     #[test]
     fn it_shows_local_dates_and_times() {
-        // A program can't safely change its own time zone, so this test starts itself again for each one
-        const ZONE: &str = "ZONE_OF_THE_CLOCK";
         let summer = 1_784_678_400; // 22 July 2026, 00:00 UTC
         let evening = NOW - 14 * HOUR; // 00:08 UTC
         let night = NOW - 15 * HOUR; // 23:08 UTC, the day before
-        let zones = [
-            (
-                "EST5EDT",
+        let test = "clock::tests::it_shows_local_dates_and_times";
+        let zones = ["EST5EDT", "UTC0", "CET-1CEST"];
+        let Some(zone) = test_zone::each(test, &zones) else {
+            return;
+        };
+        let (words, times, days_ago) = match zone {
+            "EST5EDT" => (
                 [
                     "21 July",
                     "on 28 December at 19:08",
                     "on 28 December at 18:08",
                 ],
                 ["20:00", "09:08"],
+                [1, 1],
             ),
-            (
-                "UTC0",
+            "UTC0" => (
                 ["22 July", "at 00:08", "on 28 December at 23:08"],
                 ["00:00", "14:08"],
+                [0, 1],
             ),
-            (
-                "CET-1CEST",
+            _ => (
                 ["22 July", "at 01:08", "at 00:08"],
                 ["02:00", "15:08"],
+                [0, 0],
             ),
-        ];
-        if let Ok(zone) = env::var(ZONE) {
-            let clock = Clock::stopped(NOW);
-            let (_, words, times) = zones.into_iter().find(|(name, ..)| *name == zone).unwrap();
-            assert_eq!(
-                [clock.date(summer), clock.when(evening), clock.when(night)],
-                words
-            );
-            assert_eq!([clock.time(summer), clock.time(NOW)], times);
-            assert_eq!(clock.short_date(summer), words[0][..6]);
-            return;
-        }
-        for (zone, ..) in zones {
-            let ran = Command::new(env::current_exe().unwrap())
-                .args(["clock::tests::it_shows_local_dates_and_times", "--exact"])
-                .envs([("TZ", zone), (ZONE, zone)])
-                .output()
-                .unwrap();
-            let said = String::from_utf8_lossy(&ran.stdout);
-            assert!(said.contains("1 passed"), "{zone}: {said}");
-        }
+        };
+        let clock = Clock::stopped(NOW);
+        assert_eq!(
+            [clock.date(summer), clock.when(evening), clock.when(night)],
+            words
+        );
+        assert_eq!([clock.time(summer), clock.time(NOW)], times);
+        assert_eq!(clock.short_date(summer), words[0][..6]);
+        let ago = [evening, night].map(|time| clock.day(NOW) - clock.day(time));
+        assert_eq!(ago, days_ago);
     }
 
     #[test]
@@ -195,7 +193,8 @@ mod tests {
         ] {
             assert_eq!(clock.ago(NOW - age), words);
         }
-        assert!(clock.date(NOW - 299 * DAY).starts_with("5 March"));
+        // It's another day in some time zones
+        assert!(clock.date(NOW - 299 * DAY).ends_with(" March"));
         assert!(clock.date(NOW - 400 * DAY).ends_with(" November 2025"));
         // The same date a year ago
         assert!(!clock.is_today(NOW - 365 * DAY));

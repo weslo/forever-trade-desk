@@ -19,4 +19,6 @@ pub mod window;
 
 #[cfg(test)]
 mod test_folder;
+#[cfg(test)]
+mod test_zone;
 mod words;

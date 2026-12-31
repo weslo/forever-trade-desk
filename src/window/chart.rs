@@ -376,13 +376,15 @@ impl<'a> Chart<'a> {
             _ => 14,
         };
         let y = self.plot.bottom() + 14.0;
-        let mut day = self.today();
-        while day >= self.first {
-            let at = pos2(self.x(day), y);
-            let muted = look::TEXT_MUTED;
-            let name = self.facts.short_day_name(self.facts.dated(day));
-            parts::text(painter, at, Align::Center, small, muted, &name);
-            day -= step;
+        let mut last = String::new();
+        for day in (self.first..=self.today()).rev().step_by(step) {
+            let name = self.facts.short_day_name(day);
+            // Two days can have the same date here, which is only written once
+            if name != last {
+                let (at, muted) = (pos2(self.x(day), y), look::TEXT_MUTED);
+                parts::text(painter, at, Align::Center, small, muted, &name);
+            }
+            last = name;
         }
         let empty = self.x(self.first) - self.plot.left();
         let date = self.facts.clock.date(self.facts.dated(self.first));
@@ -574,7 +576,7 @@ impl<'a> Chart<'a> {
 
     /// A day in words, for screen readers
     fn words(&self, day: i64) -> String {
-        let name = self.facts.day_name(self.facts.dated(day));
+        let name = self.facts.day_name(day);
         let middle = self.facts.dashboard.middle(day).map(percent);
         let middle = middle.map_or(String::new(), |middle| compared(middle, "normal"));
         format!("{name}. {}: {middle}", self.facts.middle_name())

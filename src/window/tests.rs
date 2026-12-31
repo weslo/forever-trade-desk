@@ -26,9 +26,10 @@ use crate::watch::{Game, Problem, Status};
 
 const HOUR: i64 = 60 * 60;
 const DAY: i64 = 24 * HOUR;
-/// The market's newest day, when it was scanned, and what time it is
+/// The market's newest day, when it was scanned, and what time it is. Shortly after noon UTC, all of these are on the
+/// same date in every time zone.
 const TODAY: i64 = 20_815;
-const SCANNED: i64 = TODAY * DAY + 11 * HOUR;
+const SCANNED: i64 = TODAY * DAY + 12 * HOUR + 5 * 60;
 const NOW: i64 = SCANNED + 12 * 60;
 
 const BIG: Vec2 = vec2(1280.0, 900.0);
@@ -124,7 +125,7 @@ fn dashboard_of(days: i64, saved: impl Fn(u32, i64) -> Option<Saved>) -> Dashboa
             state: match id {
                 GONE => storage::State::Gone,
                 DOUBTED => storage::State::Doubted {
-                    since: SCANNED - HOUR,
+                    since: SCANNED - 3 * 60,
                 },
                 _ => storage::State::Listed,
             },
@@ -1016,7 +1017,7 @@ fn every_number_in_the_table_has_its_details() {
             "Signal",
             format!(
                 "Doubted, Low price first seen: Today, {}, Price in use: 10g 00s, Settled by: The next price, {scan}",
-                clock.time(SCANNED - HOUR)
+                clock.time(SCANNED - 3 * 60)
             ),
         ),
         (

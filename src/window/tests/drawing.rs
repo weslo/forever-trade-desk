@@ -119,7 +119,7 @@ impl Screen {
     }
 
     /// The days under the chart, from left to right: what each is called, and how many days ago it is
-    fn days(&self, days: i64) -> Vec<(String, i64)> {
+    pub fn days(&self, days: i64) -> Vec<(String, i64)> {
         let plot = self.plot();
         // The end of the scale is beside the lowest line
         let under = plot.bottom() + 4.0..=plot.bottom() + DAYS_HEIGHT;
@@ -252,6 +252,11 @@ fn the_lines_that_stand_out_have_their_names_beside_them() {
     let mut cheap = texts.iter().filter(|(text, ..)| text == name(CHEAP));
     screen.point(cheap.next().unwrap().1.center());
     assert_eq!(screen.names(), expected(CHEAP));
+    // So does the row that the keyboard is on
+    for item in [STEADY, CHEAP] {
+        screen.tab_to(name(item));
+        assert_eq!(screen.names(), expected(item));
+    }
 }
 
 #[test]

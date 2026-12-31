@@ -1152,7 +1152,6 @@ impl From<rusqlite::Error> for Error {
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
     use std::slice;
     use std::thread;
     use std::time::Duration;
@@ -1162,6 +1161,7 @@ mod tests {
     use crate::forever_trading;
     use crate::market::MarketReport;
     use crate::test_folder::Folder;
+    use crate::test_zone;
 
     const MINUTE: i64 = 60;
     const HOUR: i64 = 60 * MINUTE;
@@ -1783,24 +1783,19 @@ mod tests {
 
     #[test]
     fn midnight_is_when_it_is_on_this_computer() {
-        // A program can't safely change its own time zone, so this test starts itself again for each one
-        const HOURS: &str = "HOURS_AFTER_MIDNIGHT_UTC";
-        if let Ok(hours) = env::var(HOURS) {
-            let folder = Folder::new("midnight");
-            let midnight = Storage::open(&folder.0).unwrap().midnight;
-            assert_eq!(midnight, hours.parse::<i64>().unwrap() * HOUR);
+        let test = "storage::tests::midnight_is_when_it_is_on_this_computer";
+        let zones = ["EST5EDT", "UTC0", "CET-1CEST"];
+        let Some(zone) = test_zone::each(test, &zones) else {
             return;
-        }
-        for (zone, hours) in [("EST5EDT", "5"), ("UTC0", "0"), ("CET-1CEST", "-1")] {
-            let test = "storage::tests::midnight_is_when_it_is_on_this_computer";
-            let ran = Command::new(env::current_exe().unwrap())
-                .args([test, "--exact"])
-                .envs([("TZ", zone), (HOURS, hours)])
-                .output()
-                .unwrap();
-            let said = String::from_utf8_lossy(&ran.stdout);
-            assert!(said.contains("1 passed"), "{zone}: {said}");
-        }
+        };
+        let hours = match zone {
+            "EST5EDT" => 5,
+            "UTC0" => 0,
+            _ => -1,
+        };
+        let folder = Folder::new("midnight");
+        let midnight = Storage::open(&folder.0).unwrap().midnight;
+        assert_eq!(midnight, hours * HOUR);
     }
 
     #[test]

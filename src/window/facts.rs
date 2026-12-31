@@ -5,7 +5,7 @@ use eframe::egui::Color32;
 
 use super::look;
 use super::parts::Details;
-use crate::clock::Clock;
+use crate::clock::{Clock, DAY};
 use crate::dashboard::{Dashboard, Item, NEAR};
 use crate::fair_price;
 use crate::signals::{self, Flag, MONTH, WEEK};
@@ -74,8 +74,8 @@ impl Facts<'_> {
         Some(signals::percent(item.numbers.price_now()?, then.price))
     }
 
-    /// What a day is called, by when its newest price is from
-    pub fn day_name(&self, time: i64) -> String {
+    /// The date of a time here
+    fn date(&self, time: i64) -> String {
         if self.clock.is_today(time) {
             "Today".into()
         } else {
@@ -83,8 +83,26 @@ impl Facts<'_> {
         }
     }
 
-    /// The same, but short enough for the chart
-    pub fn short_day_name(&self, time: i64) -> String {
+    /// The date of a day's price, if the next one is from `next`. A day ends at midnight UTC. That's in the afternoon in
+    /// America, so two of them can have the same date here. Then the first one says when it ended.
+    fn date_before(&self, next: Option<i64>, time: i64) -> String {
+        let date = self.date(time);
+        if next.is_none_or(|next| self.clock.day(next) != self.clock.day(time)) {
+            return date;
+        }
+        let end = (time.div_euclid(DAY) + 1) * DAY;
+        format!("{date}, until {}", self.clock.time(end))
+    }
+
+    /// What a day on the chart is called
+    pub fn day_name(&self, day: i64) -> String {
+        let next = (day < self.dashboard.today).then(|| self.dated(day + 1));
+        self.date_before(next, self.dated(day))
+    }
+
+    /// The same, but short enough for under the chart
+    pub fn short_day_name(&self, day: i64) -> String {
+        let time = self.dated(day);
         if self.clock.is_today(time) {
             "Today".into()
         } else {
@@ -92,10 +110,11 @@ impl Facts<'_> {
         }
     }
 
-    /// How many days ago an item was last listed, counted back from the newest prices
+    /// How many days ago an item was last listed, counted back from the newest prices, by the dates here
     pub fn last_listed(&self, item: &Item) -> Option<i64> {
-        let last = &item.now.as_ref()?.prices[0];
-        Some(self.dashboard.today - last.day())
+        let last = item.now.as_ref()?.prices[0].dated();
+        let today = self.dated(self.dashboard.today);
+        Some((self.clock.day(today) - self.clock.day(last)).max(0))
     }
 
     /// The time to take a day's date from
@@ -104,7 +123,7 @@ impl Facts<'_> {
         let prices = items.filter_map(|item| item.on(day));
         let newest = prices.filter(|price| price.day() == day && price.has_time());
         let newest = newest.map(|price| price.time).max();
-        newest.unwrap_or(day * 24 * 60 * 60 + 12 * 60 * 60)
+        newest.unwrap_or(day * DAY + DAY / 2)
     }
 
     /// Where a price is from, and when
@@ -182,11 +201,14 @@ impl Facts<'_> {
         let today = days.last().map_or(0, |(day, _)| *day);
         let behind = fair_price::behind(today, &days);
         let mut lines = vec![line("Middle of", number_of(behind.len(), "day"))];
-        let prices = item.daily.iter();
-        let prices = prices.filter(|price| behind.iter().any(|(day, _)| *day == price.day()));
-        let prices: Vec<_> = prices.collect();
-        for price in &prices {
-            lines.push(line(self.clock.date(price.dated()), money(price.price)));
+        let mut prices = vec![];
+        for (n, price) in item.daily.iter().enumerate() {
+            if behind.iter().any(|(day, _)| *day == price.day()) {
+                let next = item.daily.get(n + 1).map(Saved::dated);
+                let date = self.date_before(next, price.dated());
+                lines.push(line(date, money(price.price)));
+                prices.push(price);
+            }
         }
         lines.extend(self.week_ago(item));
         Details {
@@ -281,7 +303,7 @@ impl Facts<'_> {
             Some(Flag::Doubted) => {
                 if let Some(State::Doubted { since }) = numbers.state {
                     let at = self.clock.time(since);
-                    let seen = format!("{}, {at}", self.day_name(since));
+                    let seen = format!("{}, {at}", self.date(since));
                     lines.push(line("Low price first seen", seen));
                 }
                 lines.extend(
@@ -363,6 +385,7 @@ impl Facts<'_> {
             let (then, now) = (then.source.name(), now.source.name());
             format!("Then: {then}. Now: {now}")
         };
+        let date_then = self.date_before(Some(now.dated()), then.dated());
         Details {
             title: format!(
                 "{} in {}",
@@ -371,8 +394,8 @@ impl Facts<'_> {
             ),
             color: look::TEXT_STRONG,
             lines: vec![
-                line(self.clock.date(then.dated()), money(then.price)),
-                line(self.day_name(now.dated()), money(now.price)),
+                line(date_then, money(then.price)),
+                line(self.date(now.dated()), money(now.price)),
             ],
             source,
         }
@@ -527,7 +550,7 @@ impl Facts<'_> {
         let items = self.dashboard.key_items();
         let prices = items.filter_map(|item| item.on(day).filter(|price| price.day() == day));
         Details {
-            title: self.day_name(self.dated(day)),
+            title: self.day_name(day),
             color: look::TEXT_STRONG,
             lines,
             source: match price {

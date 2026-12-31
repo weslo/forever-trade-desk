@@ -2,6 +2,7 @@
 
 use super::facts::Facts;
 use super::*;
+use crate::test_zone;
 
 /// What the window says about a market at a moment, when it shows 30 days
 fn say<T>(dashboard: &Dashboard, clock: &Clock, words: impl Fn(&Facts) -> T) -> T {
@@ -80,6 +81,68 @@ fn a_day_has_the_date_of_its_newest_price() {
     // On a day without prices, it isn't the last one's
     let with_gap = |id, ago| Some(scanned(id, ago, price(id, ago).filter(|_| ago != 5)?));
     assert_eq!(dated(&dashboard_of(40, with_gap), 5), noon(5));
+}
+
+#[test]
+fn two_days_can_have_the_same_date() {
+    // A day ends at midnight UTC. That's in the afternoon in California, and in the morning in Sydney.
+    let test = "window::tests::details::two_days_can_have_the_same_date";
+    let Some(zone) = test_zone::each(test, &["PST8", "AED-11"]) else {
+        return;
+    };
+    let end = if zone == "PST8" { "16:00" } else { "11:00" };
+
+    // Every other day was only scanned right after it started, and the ones before those until right before they ended
+    let time = |ago| (TODAY - ago) * DAY + if ago % 2 == 0 { HOUR } else { 23 * HOUR };
+    let clock = Clock::stopped(time(0) + 60);
+    let market_of = |days| {
+        dashboard_of(days, |id, ago| {
+            // Nobody has sold this one since the day ended
+            let (is_gone, ago_then) = (id == GONE, if id == GONE { ago + 1 } else { ago });
+            let price = price(id, ago_then).filter(|_| !is_gone || ago > 0)?;
+            Some(Saved {
+                time: time(ago),
+                ..scanned(id, ago, price)
+            })
+        })
+    };
+    let market = market_of(40);
+    let name = |ago| say(&market, &clock, |facts| facts.day_name(TODAY - ago));
+    let date = |ago| clock.date(time(ago));
+    assert_eq!(name(0), "Today");
+    assert_eq!(name(1), format!("Today, until {end}"));
+    assert_eq!([name(2), name(4)], [date(2), date(4)]);
+    assert_eq!(name(3), format!("{}, until {end}", date(2)));
+
+    // The same goes for the days behind a fair price, and for the price that a change is from
+    let steady = |market: &Dashboard, details: fn(&Facts, &Item) -> parts::Details| {
+        let lines = say(market, &clock, |facts| details(facts, item(market, STEADY))).lines;
+        lines
+            .into_iter()
+            .map(|(label, _)| label)
+            .collect::<Vec<_>>()
+    };
+    let fair = steady(&market, |facts, item| facts.fair(item));
+    assert_eq!(fair[1..4], [name(3), name(2), name(1)]);
+    assert_eq!(
+        steady(&market_of(2), |facts, item| facts.change(item)),
+        [name(1), name(0)]
+    );
+    // It was for sale this morning
+    let gone = item(&market, GONE);
+    assert_eq!(gone.numbers.price_now(), None);
+    assert_eq!(
+        say(&market, &clock, |facts| facts.last_listed(gone)),
+        Some(0)
+    );
+
+    // Under the chart, a date is only written once
+    let mut screen = Screen::new(view_of(market.clone()));
+    screen.window.clock = Clock::stopped(time(0) + 60);
+    screen.press(Key::Num1);
+    let short = |ago| (clock.short_date(time(ago)), ago);
+    let expected = [short(6), short(4), short(2), ("Today".into(), 0)];
+    assert_eq!(screen.days(7), expected);
 }
 
 #[test]
