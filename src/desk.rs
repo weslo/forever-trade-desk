@@ -154,9 +154,11 @@ impl Worker {
         for job in jobs {
             match job {
                 Job::News(status) => {
+                    // The number of files starts again with each watcher, but not the times
+                    let read = |status: &Status| (status.files_read, status.updates.clone());
                     // After a problem, maybe the saved data can be opened now
-                    is_old |= status.files_read != self.view.status.files_read
-                        || self.view.problem.is_some();
+                    is_old |=
+                        read(&status) != read(&self.view.status) || self.view.problem.is_some();
                     self.view.status = status;
                 }
                 Job::Order(order) => {
@@ -298,18 +300,25 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::{Duration, Instant};
 
     use rusqlite::Connection;
 
     use super::*;
     use crate::market::{Kind, MarketReport, Price, Report, Source};
+    use crate::storage::Update;
     use crate::test_folder::{Folder, file, file_of};
     use crate::watch::Game;
 
     const DAY: i64 = 24 * 60 * 60;
     /// 28 December 2026
     const LAST_DAY: i64 = 20_815;
+
+    /// Makes the saved data refuse everything that's put on a list.
+    const REFUSE: &str =
+        "CREATE TRIGGER refuse BEFORE INSERT ON lists BEGIN SELECT raise(ABORT, 'no'); END";
+    const ALLOW: &str = "DROP TRIGGER refuse";
 
     /// The app without its window, on a computer with a made-up game
     struct App {
@@ -387,6 +396,26 @@ mod tests {
 
     fn market(name: &str) -> Market {
         Market::named(name).unwrap()
+    }
+
+    /// Another program that has the saved data open
+    fn saved_data(folder: &Folder) -> Connection {
+        Connection::open(folder.0.join("App/forever-trade-desk.db")).unwrap()
+    }
+
+    /// Only the part that works for the window. It has loaded what's saved.
+    fn worker(folder: &Folder) -> Worker {
+        let app = folder.0.join("App");
+        let mut worker = Worker {
+            folder: app.clone(),
+            storage: None,
+            watch: Box::new(move || Watcher::start(app.clone(), || None, |_| {})),
+            watcher: None,
+            tell: Box::new(|_| {}),
+            view: View::default(),
+        };
+        worker.load().unwrap();
+        worker
     }
 
     #[test]
@@ -499,12 +528,17 @@ mod tests {
         app.desk.ask(Order::Watch(2));
         let mut app = app.restart(&folder);
         assert_eq!(app.items(), [(1, false), (2, true)]);
+        // The window only needs the newest view
+        for order in [Order::Watch(1), Order::StopWatching(2)] {
+            app.desk.ask(order);
+        }
         app.desk.close();
+        app.view = app.desk.news().unwrap();
+        assert_eq!(app.items(), [(1, true), (2, false)]);
         // Closing it again does nothing
-        app.desk.news();
         app.desk.close();
-        app.desk.ask(Order::Watch(1));
-        assert!(app.desk.news().is_none());
+        app.desk.ask(Order::Watch(2));
+        assert_eq!(app.desk.news(), None);
     }
 
     #[test]
@@ -512,10 +546,8 @@ mod tests {
         let folder = Folder::new("desk-refuse");
         save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
         let mut app = App::start(&folder);
-        let saved_data = Connection::open(folder.0.join("App/forever-trade-desk.db")).unwrap();
-        let refuse =
-            "CREATE TRIGGER refuse BEFORE INSERT ON lists BEGIN SELECT raise(ABORT, 'no'); END";
-        saved_data.execute_batch(refuse).unwrap();
+        let saved_data = saved_data(&folder);
+        saved_data.execute_batch(REFUSE).unwrap();
         app.desk.ask(Order::Watch(1));
         app.wait(|view| view.problem.is_some());
         assert_eq!(app.items(), [(1, false), (2, false)]);
@@ -524,7 +556,7 @@ mod tests {
             Some(Problem::Storage { is_full: false, .. })
         ));
 
-        saved_data.execute_batch("DROP TRIGGER refuse").unwrap();
+        saved_data.execute_batch(ALLOW).unwrap();
         app.desk.ask(Order::Watch(1));
         app.wait(|view| {
             let items = &view.dashboard.as_ref().unwrap().items;
@@ -532,6 +564,126 @@ mod tests {
         });
         let app = app.restart(&folder);
         assert_eq!(app.items(), [(1, true), (2, false)]);
+    }
+
+    #[test]
+    fn a_problem_stays_until_the_saved_data_works_again() {
+        let folder = Folder::new("desk-problem");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        let saved_data = saved_data(&folder);
+        saved_data.execute_batch(REFUSE).unwrap();
+        // The second one works
+        let orders = [Order::Watch(1), Order::Undo].map(Job::Order);
+        assert!(!worker.work(orders.into_iter()));
+        assert!(worker.view.problem.is_some());
+        saved_data.execute_batch(ALLOW).unwrap();
+        // It tries again with any news, even if there are no new prices
+        worker.work([Job::News(Status::default())].into_iter());
+        assert_eq!(worker.view.problem, None);
+
+        saved_data
+            .execute_batch("ALTER TABLE names RENAME TO others")
+            .unwrap();
+        worker.work([Job::Order(Order::Undo)].into_iter());
+        assert!(worker.view.problem.is_some());
+        // The window keeps what it had, and the user can put back another file
+        assert!(worker.view.dashboard.is_some());
+        assert!(worker.storage.is_none());
+        saved_data
+            .execute_batch("ALTER TABLE others RENAME TO names")
+            .unwrap();
+        worker.work([Job::News(Status::default())].into_iter());
+        assert_eq!(worker.view.problem, None);
+    }
+
+    #[test]
+    fn the_watchers_problems_are_gone_when_it_starts_again() {
+        let folder = Folder::new("desk-again");
+        let mut worker = worker(&folder);
+        for order in [Order::TryAgain, Order::StartNewFile] {
+            worker.view.status.problems = vec![Problem::Folder { why: "No".into() }];
+            worker.work([Job::Order(order)].into_iter());
+            assert_eq!(worker.view.status, Status::default());
+        }
+        worker.stop();
+    }
+
+    #[test]
+    fn it_only_loads_what_can_have_changed() {
+        let folder = Folder::new("desk-load");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        let update = |time| Update {
+            source: Source::ForeverTrading,
+            time,
+            prices: 1,
+        };
+        let status = Status {
+            files_read: 1,
+            updates: vec![update(1)],
+            ..Status::default()
+        };
+        worker.work([Job::News(status.clone())].into_iter());
+        save(&folder, "eu-normal-alliance", &[1, 2, 3], LAST_DAY + 1);
+        let mut news = |status: &Status| {
+            assert!(!worker.work([Job::News(status.clone())].into_iter()));
+            assert_eq!(&worker.view.status, status);
+            worker.view.markets.len()
+        };
+        let reading = Status {
+            reading: Some(Source::ForeverTrading),
+            ..status.clone()
+        };
+        assert_eq!(news(&reading), 1);
+        // A new watcher has also read its first file
+        let updates = vec![update(2)];
+        assert_eq!(news(&Status { updates, ..status }), 2);
+
+        // The window is closing
+        assert_eq!(worker.view.markets.len(), 2);
+        let shown = |worker: &Worker| worker.view.dashboard.as_ref().unwrap().market.clone();
+        assert_eq!(shown(&worker), market("eu-normal-alliance"));
+        let order = Order::Show(market("us-pvp-horde"));
+        assert!(worker.work([Job::Order(order), Job::Close].into_iter()));
+        assert_eq!(shown(&worker), market("eu-normal-alliance"));
+        worker.load().unwrap();
+        assert_eq!(shown(&worker), market("us-pvp-horde"));
+    }
+
+    #[test]
+    fn each_view_wakes_the_window_and_closing_waits_for_the_last_one() {
+        let folder = Folder::new("desk-wake");
+        let woken = Arc::new(AtomicU32::new(0));
+        let wake = {
+            let woken = Arc::clone(&woken);
+            move || {
+                thread::sleep(Duration::from_millis(50));
+                woken.fetch_add(1, Ordering::Relaxed);
+            }
+        };
+        let mut desk = Desk::start(folder.0.join("App"), || None, wake);
+        desk.close();
+        let woken = woken.load(Ordering::Relaxed);
+        assert!(woken >= 2);
+        assert_eq!(desk.views.try_iter().count(), woken as usize);
+    }
+
+    #[test]
+    fn a_new_file_only_has_what_the_addons_know() {
+        let folder = Folder::new("desk-new-file");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        fs::create_dir_all(addon(&folder).parent().unwrap()).unwrap();
+        fs::write(addon(&folder), file("[2589] = \"xjgh,2i,28,5;\",")).unwrap();
+        let mut app = App::start(&folder);
+        app.wait(|view| view.markets.len() == 2 && view.status.reading.is_none());
+        // The whole app has the old one open. On Windows, it can only be set aside when nobody does.
+        app.desk.ask(Order::StartNewFile);
+        app.wait(|view| view.markets.len() == 1);
+        assert_eq!(
+            (app.market(), &app.view.problem),
+            ("eu-normal-alliance", &None)
+        );
     }
 
     #[test]
