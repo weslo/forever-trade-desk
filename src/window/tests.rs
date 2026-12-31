@@ -31,6 +31,8 @@ const DAY: i64 = 24 * HOUR;
 const TODAY: i64 = 20_815;
 const SCANNED: i64 = TODAY * DAY + 12 * HOUR + 5 * 60;
 const NOW: i64 = SCANNED + 12 * 60;
+/// The scan before it, which was the last one to look for an item that nobody has ever sold
+const LOOKED: i64 = SCANNED - HOUR;
 
 const BIG: Vec2 = vec2(1280.0, 900.0);
 const SMALL: Vec2 = SMALLEST;
@@ -164,6 +166,7 @@ fn never_sold(mut market: Dashboard, id: u32) -> Dashboard {
     item.daily.clear();
     let now = item.now.as_mut().unwrap();
     now.prices.clear();
+    now.time = LOOKED;
     item.numbers = Numbers::new(now, &[]);
     item.flags = item.numbers.flags(&Thresholds::default());
     market
@@ -420,11 +423,16 @@ fn states() -> Vec<(View, &'static [&'static str])> {
                 "Middle of all 0: –",
                 "Open the auction house in the game and let it scan. Then type /reload",
                 "!Star an item",
+                "!0 busiest",
             ],
         ),
         (
             no_items,
-            &["Star an item to add it here.", "Open the auction house"],
+            &[
+                "Star an item to add it here.",
+                "Open the auction house",
+                "!Built-in list",
+            ],
         ),
         (
             view_of(never_sold(dashboard(40, price), GONE)),
@@ -1488,13 +1496,6 @@ fn a_menu_works_with_the_keyboard() {
     assert_eq!(screen.asks, [Ask::Order(Order::Hide(FALLING))]);
     is_on(&screen, &row.name);
 
-    // The arrow keys can't get out of it sideways
-    screen.press_with(Modifiers::SHIFT, Key::F10);
-    for key in [Key::ArrowLeft, Key::ArrowRight] {
-        screen.press(key);
-        is_on(&screen, "Watch");
-    }
-    // Two keys can be in the same frame
     let press = |key| Event::Key {
         key,
         physical_key: None,
@@ -1502,6 +1503,13 @@ fn a_menu_works_with_the_keyboard() {
         repeat: false,
         modifiers: Modifiers::NONE,
     };
+    // The arrow keys can't get out of it sideways, not even for one frame
+    screen.press_with(Modifiers::SHIFT, Key::F10);
+    for key in [Key::ArrowLeft, Key::ArrowRight] {
+        screen.draw(vec![press(key)]);
+        is_on(&screen, "Watch");
+    }
+    // Two keys can be in the same frame
     screen.draw(vec![
         press(Key::ArrowDown),
         press(Key::ArrowDown),
@@ -2011,6 +2019,22 @@ fn a_row_with_the_keyboard_stays_in_sight() {
     screen.settle();
     assert!(is_in_sight(&screen));
     assert!(screen.details().starts_with("Falling Leaf, "));
+
+    // A click elsewhere takes the keyboard away, and the wheel the row. Then a screen reader goes back to it.
+    let row = screen.focus().unwrap().id;
+    screen.click(pos2(300.0, 90.0), PointerButton::Primary);
+    assert!(screen.focus().is_none());
+    screen.point(pos2(400.0, 560.0));
+    screen.scroll(1000.0);
+    let request = ActionRequest {
+        action: Action::Focus,
+        target_tree: TreeId::ROOT,
+        target_node: row,
+        data: None,
+    };
+    screen.draw(vec![Event::AccessKitActionRequest(request)]);
+    screen.settle();
+    assert!(is_in_sight(&screen));
 }
 
 #[test]
@@ -2147,24 +2171,30 @@ fn details_are_never_cut_off() {
         (vec2(340.0, 900.0), view(40)),
     ] {
         let mut screen = Screen::of_size(size, view);
-        let window = Rect::from_min_size(Pos2::ZERO, size);
         let row = screen.star(FALLING).unwrap().center().y;
+        let chart = screen.thing("Day on the chart").rect;
+        let mut details = |at| {
+            screen.point(at);
+            let details = screen.shapes().into_iter().find_map(|(_, shape)| {
+                let Shape::Rect(details) = shape else {
+                    return None;
+                };
+                (details.fill == look::TOOLTIP).then_some(details.rect)
+            })?;
+            assert!(screen.inside().contains_rect(details), "{details:?}");
+            let (_, texts) = screen.layers();
+            check_room(details.shrink(9.0), &texts);
+            Some(screen.details())
+        };
         for y in [200.0, row] {
-            let mut found = 0;
-            for part in 1..20 {
-                screen.point(pos2(size.x * part as f32 / 20.0, y));
-                for (_, shape) in screen.shapes() {
-                    if let Shape::Rect(details) = shape
-                        && details.fill == look::TOOLTIP
-                    {
-                        assert!(window.contains_rect(details.rect), "{details:?}");
-                        let (_, texts) = screen.layers();
-                        check_room(details.rect.shrink(9.0), &texts);
-                        found += 1;
-                    }
-                }
-            }
+            let across = (1..20).map(|part| pos2(size.x * part as f32 / 20.0, y));
+            let found = across.filter_map(&mut details).count();
             assert!(found > 5, "{size:?}, {y}: {found}");
         }
+        // Where an item's line ends, its name is in them too
+        let down = (1..40).map(|part| chart.top() + chart.height() * part as f32 / 40.0);
+        let found = down.filter_map(|y| details(pos2(chart.right() - 1.0, y)));
+        let of_items = found.filter(|details| details.contains("Its price"));
+        assert!(of_items.count() > 0, "{size:?}");
     }
 }

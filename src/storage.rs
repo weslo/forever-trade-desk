@@ -2030,6 +2030,9 @@ mod tests {
         storage.add(source, none).unwrap();
         assert_eq!(now(&storage, 2589), gone(1));
         assert_eq!(now(&storage, 1), None);
+        // A look at just this one found its first price, and that's doubted
+        storage.add(source, doubt(1, at(2), at(2))).unwrap();
+        assert_eq!(now(&storage, 1), doubted);
     }
 
     #[test]

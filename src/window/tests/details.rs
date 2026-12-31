@@ -272,7 +272,7 @@ fn a_screen_reader_hears_all_of_it() {
 #[test]
 fn an_item_can_be_there_without_ever_having_a_price() {
     let clock = Clock::stopped(NOW);
-    let look = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
+    let look = format!("ForeverTrading {}, 1 hour ago", clock.when(LOOKED));
     let words = |details: parts::Details| details.words();
     // Nobody sells it
     let market = never_sold(dashboard(40, price), GONE);
@@ -460,6 +460,18 @@ fn a_blank_change_says_when_the_prices_start() {
                 .starts_with("3 of 7 days. ")
         );
     });
+    // This one's only price is from the first of those days
+    let market = dashboard(40, |id, ago| {
+        price(id, ago).filter(|_| id != CHEAP || ago == 29)
+    });
+    let row = say(&market, &clock, |facts| {
+        facts.row(item(&market, CHEAP)).words()
+    });
+    let start = clock.date((TODAY - 29) * DAY + DAY / 2);
+    assert!(
+        row.contains(&format!("First price in 30 days: {start}. ")),
+        "{row}"
+    );
     // On the first day, that's so for all of them
     let market = dashboard(1, price);
     let row = say(&market, &clock, |facts| {

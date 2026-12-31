@@ -672,6 +672,23 @@ mod tests {
     }
 
     #[test]
+    fn what_the_user_picks_shows_before_it_is_saved() {
+        let folder = Folder::new("desk-at-once");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        let (tell, told) = mpsc::channel();
+        let app = folder.0.join("App");
+        worker.tell = Box::new(move |view| {
+            let shown = view.dashboard.as_ref().unwrap().items[0].is_watched;
+            let saved = Storage::open(&app).unwrap().items_on(List::Watchlist);
+            tell.send((shown, saved.unwrap())).unwrap();
+        });
+        worker.work([Job::Order(Order::Watch(1))].into_iter());
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), [(true, vec![])]);
+        assert_eq!(picks(&folder).0, [vec![1], vec![]]);
+    }
+
+    #[test]
     fn picks_are_saved_in_their_order() {
         let folder = Folder::new("desk-order");
         save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);

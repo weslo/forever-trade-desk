@@ -551,10 +551,8 @@ pub struct Details {
 impl Details {
     /// All of it in words, for screen readers
     pub fn words(&self) -> String {
-        let lines = self.lines.iter().map(|(label, value)| match &value[..] {
-            "" => label.clone(),
-            _ => format!("{label}: {value}"),
-        });
+        let lines = self.lines.iter();
+        let lines = lines.map(|(label, value)| format!("{label}: {value}"));
         let parts = [self.title.clone()].into_iter().chain(lines);
         let parts = parts.chain([self.source.clone()]);
         let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();

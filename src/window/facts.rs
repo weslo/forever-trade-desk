@@ -476,10 +476,10 @@ impl Facts<'_> {
             .daily
             .partition_point(|price| price.day() < self.first_day());
         let first = item.daily.get(first)?;
-        let is_missing = item.numbers.price_now().is_some() && self.change_of(item).is_none();
         let label = format!("First price in {}", number_of(self.days(), "day"));
         // On the first day, there's nothing to compare with for any of them
-        (is_missing && self.dashboard.days > 1).then(|| line(label, self.date(first.dated())))
+        let is_missing = self.change_of(item).is_none() && self.dashboard.days > 1;
+        is_missing.then(|| line(label, self.date(first.dated())))
     }
 
     /// What there is to say where a change is missing
