@@ -22,6 +22,9 @@ use crate::market::{Doubt, Kind, Market, Price, PriceLevels, Report, Scan, Sourc
 /// The name of every file the app makes in its folder starts with this.
 const NAME: &str = "forever-trade-desk";
 
+/// The version of the app
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 const DAY: i64 = 24 * 60 * 60;
 
 /// What makes the tables. The file counts the steps it has had, in `user_version`. To change a table, add a step at the
@@ -101,7 +104,28 @@ const STEPS: [&str; 1] = ["
         name TEXT PRIMARY KEY,
         value TEXT NOT NULL
     ) STRICT, WITHOUT ROWID;
+
+    -- The addon files that were read, and by which version of the app. Where they are isn't here, because an account's
+    -- folder can name the player. `modified` is in nanoseconds since 1970.
+    CREATE TABLE files (
+        source INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        size INTEGER NOT NULL,
+        version TEXT NOT NULL,
+        PRIMARY KEY (source, modified, size)
+    ) STRICT, WITHOUT ROWID;
+
+    -- When a source last had new prices, and how many
+    CREATE TABLE updates (
+        source INTEGER PRIMARY KEY,
+        time INTEGER NOT NULL,
+        prices INTEGER NOT NULL
+    ) STRICT;
 "];
+
+/// The setting for the game's folder, if the user picked it. A copy leaves it out, because a path can have the user's
+/// name in it.
+pub const GAME_FOLDER: &str = "game folder";
 
 /// The app's saved data. Use it off the interface thread.
 pub struct Storage {
@@ -152,6 +176,26 @@ pub enum State {
     Doubted {
         since: i64,
     },
+}
+
+/// A version of a file that an addon saved. The game writes a whole new file each time, so its time and size tell one
+/// version from another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AddonFile {
+    pub source: Source,
+    /// When it last changed, in nanoseconds since 1970
+    pub modified: i64,
+    /// In bytes
+    pub size: i64,
+}
+
+/// When a source last had new prices
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Update {
+    pub source: Source,
+    /// When the app read them, in seconds since 1970, UTC
+    pub time: i64,
+    pub prices: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -227,6 +271,21 @@ impl Storage {
     /// Adding something again changes nothing. An item keeps only its newest doubt and its newest price levels, and the
     /// last name it was given.
     pub fn add(&mut self, source: Source, report: Report) -> Result<usize, Error> {
+        self.add_from(source, None, report)
+    }
+
+    /// Adds what's in an addon's file, and remembers that this version of the app has read it. `time` is when it did,
+    /// in seconds since 1970. Files with the same time count as one update.
+    pub fn add_file(&mut self, file: AddonFile, report: Report, time: i64) -> Result<usize, Error> {
+        self.add_from(file.source, Some((file, time)), report)
+    }
+
+    fn add_from(
+        &mut self,
+        source: Source,
+        file: Option<(AddonFile, i64)>,
+        report: Report,
+    ) -> Result<usize, Error> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -285,8 +344,69 @@ impl Storage {
                 add.execute(name)?;
             }
         }
+        if let Some((file, time)) = file {
+            tx.execute(
+                "INSERT INTO files (source, modified, size, version) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT DO UPDATE SET version = excluded.version",
+                (source as u8, file.modified, file.size, VERSION),
+            )?;
+            if new > 0 {
+                tx.execute(
+                    "INSERT INTO updates (source, time, prices) VALUES (?1, ?2, ?3)
+                     ON CONFLICT DO UPDATE
+                     SET time = excluded.time, prices = excluded.prices + iif(time = excluded.time, prices, 0)",
+                    (source as u8, time, new as i64),
+                )?;
+            }
+        }
         tx.commit()?;
         Ok(new)
+    }
+
+    /// The files that this version of the app has read. A newer one may find more in them, so it reads them again.
+    pub fn files_read(&self) -> Result<Vec<AddonFile>, Error> {
+        let mut rows = self
+            .db
+            .prepare("SELECT source, modified, size FROM files WHERE version = ?1")?;
+        let files = rows.query_map([VERSION], |row| {
+            Ok(AddonFile {
+                source: row.get(0)?,
+                modified: row.get(1)?,
+                size: row.get(2)?,
+            })
+        })?;
+        Ok(files.collect::<Result<_, _>>()?)
+    }
+
+    /// Forgets the files that were read, but not these, which are there now.
+    pub fn forget_files_but(&self, files: &[AddonFile]) -> Result<(), Error> {
+        let files = files
+            .iter()
+            .map(|file| format!("[{},{},{}]", file.source as u8, file.modified, file.size));
+        self.db.execute(
+            "DELETE FROM files WHERE version <> ?1
+             OR json_array(source, modified, size) NOT IN (SELECT value FROM json_each(?2))",
+            (
+                VERSION,
+                format!("[{}]", files.collect::<Vec<_>>().join(",")),
+            ),
+        )?;
+        Ok(())
+    }
+
+    /// When each source last had new prices, and how many
+    pub fn updates(&self) -> Result<Vec<Update>, Error> {
+        let mut rows = self
+            .db
+            .prepare("SELECT source, time, prices FROM updates ORDER BY source")?;
+        let updates = rows.query_map([], |row| {
+            Ok(Update {
+                source: row.get(0)?,
+                time: row.get(1)?,
+                prices: row.get(2)?,
+            })
+        })?;
+        Ok(updates.collect::<Result<_, _>>()?)
     }
 
     /// What items cost on each day from `since` on, by item and then by day. Days are counted from 1970 in UTC. On the
@@ -489,7 +609,7 @@ impl Storage {
     }
 
     /// Saves a copy of everything in a new file, as JSON. Undermine's prices aren't in it, because a copy could keep
-    /// them for too long.
+    /// them for too long, and neither is where the game is.
     pub fn export(&self, path: &Path) -> Result<(), Error> {
         // It gets its real name when it's whole, because the app could be closed before that
         let part = path.with_added_extension("part");
@@ -512,9 +632,9 @@ impl Storage {
         let (watchlist, hidden, settings, names): (String, String, String, String) = tx.query_row(
             "SELECT (SELECT json_group_array(item ORDER BY place) FROM lists WHERE list = ?1),
                     (SELECT json_group_array(item ORDER BY place) FROM lists WHERE list = ?2),
-                    (SELECT json_group_object(name, value ORDER BY name) FROM settings),
+                    (SELECT json_group_object(name, value ORDER BY name) FROM settings WHERE name <> ?3),
                     (SELECT json_group_object(item, name ORDER BY item) FROM names)",
-            [List::Watchlist as u8, List::Hidden as u8],
+            (List::Watchlist as u8, List::Hidden as u8, GAME_FOLDER),
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )?;
         write!(
@@ -2050,6 +2170,53 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_was_read_is_remembered_with_its_prices() {
+        let folder = Folder::new("files");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        let file = |modified, size| AddonFile {
+            source: Source::ForeverTrading,
+            modified,
+            size,
+        };
+        let one = || prices([price(1, HOUR, 100, 1), price(2, HOUR, 100, 1)]);
+        assert_eq!(storage.add_file(file(5, 9), one(), 100).unwrap(), 2);
+        // Another account's file, at the same time
+        let other = prices([price(3, HOUR, 100, 1)]);
+        assert_eq!(storage.add_file(file(5, 8), other, 100).unwrap(), 1);
+        let updates = |storage: &Storage| -> Vec<_> {
+            let updates = storage.updates().unwrap().into_iter();
+            updates.map(|last| (last.time, last.prices)).collect()
+        };
+        assert_eq!(updates(&storage), [(100, 3)]);
+
+        // Nothing new isn't an update, but a later price is
+        assert_eq!(storage.add_file(file(6, 9), one(), 200).unwrap(), 0);
+        assert_eq!(updates(&storage), [(100, 3)]);
+        let later = prices([price(1, 2 * HOUR, 100, 1)]);
+        assert_eq!(storage.add_file(file(7, 9), later, 300).unwrap(), 1);
+        assert_eq!(updates(&storage), [(300, 1)]);
+
+        let read = [file(5, 8), file(5, 9), file(6, 9), file(7, 9)];
+        assert_eq!(storage.files_read().unwrap(), read);
+        // One that wasn't read stays that way
+        let there = [file(7, 9), file(5, 8), file(8, 8)];
+        storage.forget_files_but(&there).unwrap();
+        assert_eq!(storage.files_read().unwrap(), [file(5, 8), file(7, 9)]);
+
+        // A new version of the app reads them again
+        let older = "UPDATE files SET version = '0.0.1' WHERE size = 8";
+        storage.db.execute(older, []).unwrap();
+        assert_eq!(storage.files_read().unwrap(), [file(7, 9)]);
+        assert_eq!(storage.add_file(file(5, 8), one(), 400).unwrap(), 0);
+        assert_eq!(storage.files_read().unwrap(), [file(5, 8), file(7, 9)]);
+        storage.db.execute(older, []).unwrap();
+        storage.forget_files_but(&there).unwrap();
+        let left = "SELECT count(*) FROM files";
+        let left: u8 = storage.db.query_row(left, [], |row| row.get(0)).unwrap();
+        assert_eq!(left, 1);
+    }
+
+    #[test]
     fn a_copy_has_everything_but_undermines_prices() {
         let folder = Folder::new("copy");
         let mut storage = Storage::open(&folder.0).unwrap();
@@ -2091,7 +2258,9 @@ mod tests {
         storage.put_on(List::Watchlist, 2589).unwrap();
         storage.put_on(List::Hidden, 13468).unwrap();
         storage.set("market", "eu-normal-alliance").unwrap();
-        storage.set("game", r"D:\Games").unwrap();
+        storage.set("made up", r"\").unwrap();
+        // This one isn't in the copy
+        storage.set(GAME_FOLDER, r"D:\Games").unwrap();
 
         let path = folder.0.join("copy.json");
         storage.export(&path).unwrap();
@@ -2101,7 +2270,7 @@ mod tests {
         let from = r#""market":"eu-normal-alliance","source":"Goonberg Terminal""#;
         let expected = r#""watchlist": [14047,2589],
 "hidden": [13468],
-"settings": {"game":"D:\\Games","market":"eu-normal-alliance"},
+"settings": {"made up":"\\","market":"eu-normal-alliance"},
 "names": {"4306":"A \"quoted\" name"},
 "prices": [
 {FROM,"day":"2024-10-03","prices":[[2589,120,null,null]]},
