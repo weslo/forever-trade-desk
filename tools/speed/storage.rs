@@ -124,6 +124,13 @@ fn main() {
     }
 
     let storage = Storage::open(&folder).unwrap();
+    let mut times: Vec<_> = (0..11)
+        .map(|_| time(|| storage.daily_of_all(&market, newest - 29).unwrap()))
+        .collect();
+    println!(
+        "Every item's prices from 30 days: {:.1} ms",
+        median(&mut times)
+    );
     let mut times: Vec<_> = (0..21)
         .map(|_| time(|| assert!(storage.now(&market, &[1]).unwrap().is_empty())))
         .collect();
