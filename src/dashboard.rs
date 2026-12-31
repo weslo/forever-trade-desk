@@ -298,6 +298,22 @@ mod tests {
     }
 
     #[test]
+    fn the_same_prices_always_give_the_same_dashboard() {
+        // Many items are as busy as others, and have days without a price
+        let cost = |item, days_ago| 10_000 + i64::from(item % 5) * 1000 + days_ago % 3 * 900;
+        let mut prices = market(40, cost);
+        prices.retain(|price| (i64::from(price.item) + price.time / DAY) % 4 > 0);
+        let folder = Folder::new("same-prices");
+        let first = load(&storage(&folder, prices.clone()));
+        assert_eq!(load(&Storage::open(&folder.0).unwrap()), first);
+
+        // It doesn't matter in which order they came
+        prices.reverse();
+        let folder = Folder::new("same-prices-reversed");
+        assert_eq!(load(&storage(&folder, prices)), first);
+    }
+
+    #[test]
     fn an_item_that_was_never_seen_is_only_gone_after_a_whole_scan() {
         let folder = Folder::new("never-seen");
         let mut storage = Storage::open(&folder.0).unwrap();
