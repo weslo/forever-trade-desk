@@ -110,11 +110,12 @@ fn words_about(view: &View, clock: &Clock) -> (String, String) {
             "Prices update by themselves after /reload or logging out".into(),
         )
     } else {
-        let right = if status.game == Game::Missing {
-            "Can’t find the game any more".into()
+        let gone = if status.game == Game::Missing {
+            ". Can’t find the game any more"
         } else {
-            String::new()
+            ""
         };
-        (format!("Read {prices} prices from {source} {when}"), right)
+        let words = format!("Read {prices} prices from {source} {when}{gone}");
+        (words, String::new())
     }
 }

@@ -303,11 +303,6 @@ fn states() -> Vec<(View, &'static [&'static str])> {
             100,
         ))
     }));
-    let without_game = |days| {
-        let mut view = view(days);
-        view.status.game = Game::Missing;
-        view
-    };
     vec![
         // Until the first view is there, and until the app has looked for the game
         (View::default(), &["Forever Trade Desk", "!Can’t find"]),
@@ -440,15 +435,15 @@ fn states() -> Vec<(View, &'static [&'static str])> {
             view(1),
             &["Found the game and ForeverTrading. Read 7,412 prices"],
         ),
-        (
-            without_game(1),
-            &[
-                "Read 7,412 prices from ForeverTrading",
-                "Can’t find the game any more",
-            ],
-        ),
-        (without_game(40), &["Can’t find the game any more"]),
+        (without_game(1), &["Read 7,412 prices from ForeverTrading"]),
+        (without_game(40), &["Read 7,412 prices from ForeverTrading"]),
     ]
+}
+
+fn without_game(days: i64) -> View {
+    let mut view = view(days);
+    view.status.game = Game::Missing;
+    view
 }
 
 /// Something in the window, as a screen reader knows it
@@ -1397,6 +1392,17 @@ fn a_menu_works_with_the_keyboard() {
     screen.press(Key::Enter);
     assert_eq!(screen.asks, [Ask::Order(Order::Hide(FALLING))]);
     is_on(&screen, &row.name);
+}
+
+#[test]
+fn the_line_at_the_bottom_says_that_the_game_is_gone() {
+    let screen = Screen::new(view(40));
+    let words = "Read 7,412 prices from ForeverTrading at ";
+    let before = screen.thing(words).name;
+    for days in [1, 40] {
+        let after = Screen::new(without_game(days)).thing(words).name;
+        assert_eq!(after, format!("{before}. Can’t find the game any more"));
+    }
 }
 
 #[test]
