@@ -4,7 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File tools/speed/measure.ps1
 #
 # It takes less than a minute. The app runs on a second desktop that Windows never shows, so nothing pops up over what
-# you're doing, and your mouse doesn't change the numbers.
+# you're doing, and your mouse doesn't change the numbers. It gets a made-up game with three accounts to watch, and a
+# folder of its own, so it reads and changes nothing of yours.
 param(
     [string]$Program = "$PSScriptRoot/../../target/release/forever-trade-desk.exe",
     [int]$Starts = 20,
@@ -49,6 +50,13 @@ public static class HiddenDesktop {
 
     public static void Close(IntPtr window) { PostMessage(window, CloseMessage, IntPtr.Zero, IntPtr.Zero); }
 
+    // How long a program has kept the processor busy. Windows counts its time in steps of 16 ms, but every cycle.
+    public static ulong Cycles(IntPtr process) {
+        ulong cycles;
+        if (!QueryProcessCycleTime(process, out cycles)) throw new Win32Exception();
+        return cycles;
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct StartupInfo {
         public int Size;
@@ -69,6 +77,8 @@ public static class HiddenDesktop {
     static extern bool CreateProcess(string program, StringBuilder arguments, IntPtr processSecurity, IntPtr threadSecurity, bool inherit, int flags, IntPtr environment, string folder, ref StartupInfo startup, out ProcessInfo process);
     [DllImport("kernel32.dll")]
     static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
     [DllImport("user32.dll")]
     static extern bool EnumDesktopWindows(IntPtr desktop, Visit visit, IntPtr extra);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -79,6 +89,23 @@ public static class HiddenDesktop {
     static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);
 }
 '@
+
+# A field in Battle.net's list, which is in protobuf: its number, its size and its bytes
+function Get-Field([int]$Number, [byte[]]$Bytes) {
+    $size = if ($Bytes.Length -lt 128) { $Bytes.Length } else { ($Bytes.Length % 128 + 128), ($Bytes.Length -shr 7) }
+    [byte[]](@($Number * 8 + 2) + $size + $Bytes)
+}
+
+$folder = Join-Path ([IO.Path]::GetTempPath()) "forever-trade-desk-measure-$PID"
+$text = [Text.Encoding]::UTF8
+foreach ($account in '1#1', '2#1', '3#1') {
+    $saved = "$folder/World of Warcraft/_forever_/WTF/Account/$account/SavedVariables"
+    New-Item -ItemType Directory $saved | Out-Null
+    [IO.File]::WriteAllText("$saved/ForeverTrading.lua", "`r`nForeverTradingDB = {`r`n}`r`n")
+}
+New-Item -ItemType Directory "$folder/Battle.net/Agent" | Out-Null
+$game = (Get-Field 2 $text.GetBytes('wowf')) + (Get-Field 3 (Get-Field 1 $text.GetBytes("$folder/World of Warcraft")))
+[IO.File]::WriteAllBytes("$folder/Battle.net/Agent/product.db", (Get-Field 1 $game))
 
 # eframe shows the window once the first frame is painted, so a visible window is a usable one.
 function Open-App {
@@ -96,7 +123,9 @@ function Close-App($app) {
     if (-not $app.WaitForExit(5000)) { throw "The window didn't close." }
 }
 
+$own = $env:ProgramData, $env:LOCALAPPDATA
 try {
+    $env:ProgramData = $env:LOCALAPPDATA = $folder
     $first = Open-App
     Close-App $first
     $times = @(1..$Starts | ForEach-Object {
@@ -108,18 +137,22 @@ try {
 
     $app = Open-App
     Start-Sleep -Seconds 5
-    $app.Refresh()
-    $before = $app.TotalProcessorTime
+    $before = [HiddenDesktop]::Cycles($app.Handle)
     Start-Sleep -Seconds $IdleSeconds
+    $cycles = [HiddenDesktop]::Cycles($app.Handle) - $before
+    $cpu = $cycles / @(Get-CimInstance Win32_Processor)[0].MaxClockSpeed / 1000
     $app.Refresh()
-    $cpu = ($app.TotalProcessorTime - $before).TotalMilliseconds
     $private = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $($app.Id)").WorkingSetPrivate
     $reserved = $app.PrivateMemorySize64
     Close-App $app
 } finally {
+    $env:ProgramData, $env:LOCALAPPDATA = $own
     # Nobody could see it or close it there
-    if ($running -and -not $running.HasExited) { $running.Kill() }
+    if ($running -and -not $running.HasExited) { $running.Kill(); $running.WaitForExit() }
+    $wasUsed = Test-Path "$folder/Forever Trade Desk/forever-trade-desk.db"
+    Remove-Item -Recurse -Force $folder
 }
+if (-not $wasUsed) { throw "The app didn't use the made-up folders." }
 
 "Start, first time:      {0:N0} ms" -f $first.StartMs
 "Start, middle of {0}:    {1:N0} ms (fastest {2:N0}, slowest {3:N0})" -f $Starts, $times[[math]::Floor($Starts / 2)], $times[0], $times[-1]

@@ -1,4 +1,4 @@
-//! Tries to crash the readers of saved addon files.
+//! Tries to crash the readers of saved addon files, and of Battle.net's list.
 //!
 //!   cd tools/fuzz && cargo run --release -- -dict=words.dict -timeout=5
 //!
@@ -16,6 +16,8 @@ compile_error!("libFuzzer needs more than Rust on Windows. GitHub runs it on eve
 
 #[path = "../../src/forever_trading.rs"]
 mod forever_trading;
+#[path = "../../src/game.rs"]
+mod game;
 #[path = "../../src/market.rs"]
 mod market;
 #[path = "../../src/saved_file.rs"]
@@ -31,4 +33,6 @@ fuzz_target!(|bytes: &[u8]| {
     let start: &[u8] = b"ForeverTradingDB={[\"realms\"]={[\"us-pvp-Horde\"]={";
     let file = [start, bytes, b"}}}"].concat();
     let _ = forever_trading::read(&file, 1_800_000_000);
+
+    let _ = game::installed(bytes);
 });
