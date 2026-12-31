@@ -101,8 +101,16 @@ A market is a region, a ruleset and a faction. `Neutral` is Blackwater, the auct
 - Windows registry: `HKLM\SOFTWARE\WOW6432Node\Blizzard Entertainment\World of Warcraft`, value `InstallPath`.
   It can point at the `_forever_` folder itself.
 - Battle.net's own list: `%PROGRAMDATA%\Battle.net\Agent\product.db` on Windows and
-  `/Users/Shared/Battle.net/Agent/product.db` on macOS. Its format isn't documented.
-- `.build.info` in the World of Warcraft folder lists what's installed. Forever is `wowf`.
+  `/Users/Shared/Battle.net/Agent/product.db` on macOS. Its format isn't documented, but it's
+  [protobuf](https://protobuf.dev/programming-guides/encoding/). Each field 1 is a product. In that, field 2 is its
+  code, and field 3 its settings, where field 1 is the folder. The folder has `/` in it on Windows too, and it's World
+  of Warcraft's, not the version's. Seen in one real list, on 2026-12-30.
+- `.build.info` in the World of Warcraft folder lists what's installed. Forever is `wowf`, there and in Battle.net's
+  list.
+- The drives that Windows knows are in the registry too: `HKLM\SYSTEM\MountedDevices` has a value for each, such as
+  `\DosDevices\C:`. For a built-in drive, it starts with `DMIO:ID:`, and for a card reader, it's the device's name. A
+  disk with an older partition table is said to have 12 bytes there, but we haven't seen one.
+- An addon is installed if it has a folder in `_forever_\Interface\AddOns`.
 - Saved files are at `_forever_\WTF\Account\<account>\SavedVariables\<addon>.lua`.
 - The game writes them only on `/reload`, logout or exit. It renames the old file to `.lua.bak` and writes a new
   one, so the file is missing for a moment.

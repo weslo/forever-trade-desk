@@ -2,8 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-010, IMP-011, IMP-029 and IMP-030 are done. Next is IMP-012, finding the game and watching the
-  files
+- **Now:** Phase 2. IMP-010 to IMP-012 and IMP-029 to IMP-031 are done. Next is IMP-013, the dashboard and the item view
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -45,7 +44,7 @@ comparison with the design.
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
 | IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Verified: V-046 |
 | IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Verified: V-042 to V-045 |
-| IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
+| IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Verified: V-047 to V-052 |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
@@ -147,12 +146,21 @@ were on 2026-12-29, and the rest on 2026-12-30. Facts and format details are in 
 | V-044 | The storage's tests | 111 planted bugs, one at a time | Pass. The tests notice 110 of them, after the gaps this showed were closed. The other one only makes it slower |
 | V-045 | One price a day, by a separate reviewer | An agent that hadn't seen how it was made read the code, wrote its own version of the rules, and compared the two over made-up files from all four sources, on Windows | Pass, after fixes. It found two slow spots and four rare cases with a wrong answer, and its version then showed one more. One thing stays: once Undermine's price for a finished day is in, nothing says any more whether the item was gone that evening. With that and DEC-042's drawbacks in its version too, both give the same 1,296,128 answers about 10,600 sets of files, each in two orders. Not looked at: a Mac, memory, real files, and a computer that changes its time zone between imports |
 | V-046 | Our own fair price | Examples worked out by hand, and 27 planted bugs. A second version of the rule, written in Python from the words in the requirements. The 53 made-up days on the design's item page. A throwaway program for the speed, on the computer from V-018 | Pass. The tests notice every planted bug. All 687,207 fair prices from 18,724 made-up items are the same in both versions, with the days behind them and the week before. 51 of the design's 53 days are too: one is rounded to whole silver there, and one is the item's first day, which has no fair price by the rule. Every day of a 90-day chart for 50 items takes 0.26 ms |
+| V-047 | Finding the game | Tests with made-up lists, folders and drives. Then each way alone on a Windows 11 computer with the game, in a throwaway copy that printed only yes or no | Pass. Battle.net's list, the registry and the usual folders each find it alone, in 0.1 ms. A card reader isn't searched. Not tried on a Mac |
+| V-048 | New prices, read by themselves | Tests that go through a save step by step. A throwaway program that saved the files of three made-up accounts 146 times in a minute, the way the game does, in pieces and with pauses. Then the app itself with a real game's files, which printed only counts: started twice, and left open until the game saved | Pass. In the end, the last price of all three accounts was saved. The app showed no problem, and was never in the way of a save. With the real files, the first start read 30,411 prices, and the second read nothing again. Nothing in the game's folder changed. When the real game saved its file, the app noticed after 0.2 seconds, and after 0.4 it had saved the 55 new prices. What it knew then was the same as after a fresh import. That was one save, from closing the game. **Not tried yet:** `/reload` in the real game, which saves the file the same way |
+| V-049 | The tests for both | 126 planted bugs, one at a time | Pass. The tests notice 124 of them, after the gaps this showed were closed. One of the others makes no difference as long as there's only one addon. The other one can only be seen on a computer with a card reader, and it was tried on one |
+| V-050 | The fuzzer, with the reader of Battle.net's list | The trial version from V-023 for a minute, and three planted bugs | Pass. No crash in 16.2 million tries, and it found every planted bug within a second |
+| V-051 | Speed | `measure.ps1` on release builds with and without this slice, in turn, with a made-up game to watch. A copy of it with a 19.3 MB file and no saved data at each start. `cargo bench` for the import. All on the computer from V-018 | Pass. Both builds open in 250 to 260 ms, and use 34 MB of memory. While idle, the app now uses 0.13% of one core instead of 0.04%. The script counts that by cycles now, because Windows counts time in steps of 16 ms. The window opens just as fast while the big file is read behind it. The program is 6.8 MB instead of 4.9, because the app now uses its storage. From a 19.3 MB file with 90 days of prices, a new scan is saved 625 ms after the game wrote it, and 863 ms at most. Not measured on a Mac or a slower computer |
+| V-052 | Both, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | Pass, after fixes. It found no wrong price, and no name that leaked. It found ten smaller things. The two that kept new prices out: once the app had fallen back to another copy of the game, it stayed there, and a file that was read while the computer's clock was over a day behind counted as read. The others were about what the window hears, stopping, a full drive, Macs and the tests. All ten are fixed, and tested. Then the reviewer's own random model, with all the rules in it, agreed with the app on 36,000 looks. The fixes themselves weren't reviewed again |
 | V-053 | The design with IMP-031's changes: what the Privacy page says is sent, no more requests after a refused key, and no fair price on an item's first day | 43 checks on the live canvas. A script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at the four boards that changed | Pass, with no errors. Nobody else has reviewed this version, and nothing has been drawn in egui yet |
 | V-054 | The saved design, with IMP-031's changes | Checksums of all 68 files against the live versions, a look at every picture that changed, and a search for private words and names | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 
-IMP-012, finding the game and watching the files.
+IMP-013, the dashboard, the item view and the watchlist.
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.
+
+Still to design too: what the app says when the drive is full, and when the system doesn't let it read the game's
+folder. It can tell both apart from the other problems.

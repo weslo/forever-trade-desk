@@ -22,6 +22,9 @@ use crate::market::{Doubt, Kind, Market, Price, PriceLevels, Report, Scan, Sourc
 /// The name of every file the app makes in its folder starts with this.
 const NAME: &str = "forever-trade-desk";
 
+/// The version of the app
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 const DAY: i64 = 24 * 60 * 60;
 
 /// What makes the tables. The file counts the steps it has had, in `user_version`. To change a table, add a step at the
@@ -101,7 +104,28 @@ const STEPS: [&str; 1] = ["
         name TEXT PRIMARY KEY,
         value TEXT NOT NULL
     ) STRICT, WITHOUT ROWID;
+
+    -- The addon files that were read, and by which version of the app. Where they are isn't here, because an account's
+    -- folder can name the player. `modified` is in nanoseconds since 1970.
+    CREATE TABLE files (
+        source INTEGER NOT NULL,
+        modified INTEGER NOT NULL,
+        size INTEGER NOT NULL,
+        version TEXT NOT NULL,
+        PRIMARY KEY (source, modified, size)
+    ) STRICT, WITHOUT ROWID;
+
+    -- When a source last had new prices, and how many
+    CREATE TABLE updates (
+        source INTEGER PRIMARY KEY,
+        time INTEGER NOT NULL,
+        prices INTEGER NOT NULL
+    ) STRICT;
 "];
+
+/// The setting for the game's folder, if the user picked it. A copy leaves it out, because a path can have the user's
+/// name in it.
+pub const GAME_FOLDER: &str = "game folder";
 
 /// The app's saved data. Use it off the interface thread.
 pub struct Storage {
@@ -152,6 +176,26 @@ pub enum State {
     Doubted {
         since: i64,
     },
+}
+
+/// A version of a file that an addon saved. The game writes a whole new file each time, so its time and size tell one
+/// version from another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AddonFile {
+    pub source: Source,
+    /// When it last changed, in nanoseconds since 1970
+    pub modified: i64,
+    /// In bytes
+    pub size: i64,
+}
+
+/// When a source last had new prices
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Update {
+    pub source: Source,
+    /// When the app read them, in seconds since 1970, UTC
+    pub time: i64,
+    pub prices: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -227,6 +271,21 @@ impl Storage {
     /// Adding something again changes nothing. An item keeps only its newest doubt and its newest price levels, and the
     /// last name it was given.
     pub fn add(&mut self, source: Source, report: Report) -> Result<usize, Error> {
+        self.add_from(source, None, report)
+    }
+
+    /// Adds what's in an addon's file, and remembers that this version of the app has read it. `time` is when it did,
+    /// in seconds since 1970. Files with the same time count as one update.
+    pub fn add_file(&mut self, file: AddonFile, report: Report, time: i64) -> Result<usize, Error> {
+        self.add_from(file.source, Some((file, time)), report)
+    }
+
+    fn add_from(
+        &mut self,
+        source: Source,
+        file: Option<(AddonFile, i64)>,
+        report: Report,
+    ) -> Result<usize, Error> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -285,8 +344,69 @@ impl Storage {
                 add.execute(name)?;
             }
         }
+        if let Some((file, time)) = file {
+            tx.execute(
+                "INSERT INTO files (source, modified, size, version) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT DO UPDATE SET version = excluded.version",
+                (source as u8, file.modified, file.size, VERSION),
+            )?;
+            if new > 0 {
+                tx.execute(
+                    "INSERT INTO updates (source, time, prices) VALUES (?1, ?2, ?3)
+                     ON CONFLICT DO UPDATE
+                     SET time = excluded.time, prices = excluded.prices + iif(time = excluded.time, prices, 0)",
+                    (source as u8, time, new as i64),
+                )?;
+            }
+        }
         tx.commit()?;
         Ok(new)
+    }
+
+    /// The files that this version of the app has read. A newer one may find more in them, so it reads them again.
+    pub fn files_read(&self) -> Result<Vec<AddonFile>, Error> {
+        let mut rows = self
+            .db
+            .prepare("SELECT source, modified, size FROM files WHERE version = ?1")?;
+        let files = rows.query_map([VERSION], |row| {
+            Ok(AddonFile {
+                source: row.get(0)?,
+                modified: row.get(1)?,
+                size: row.get(2)?,
+            })
+        })?;
+        Ok(files.collect::<Result<_, _>>()?)
+    }
+
+    /// Forgets the files that were read, but not these, which are there now.
+    pub fn forget_files_but(&self, files: &[AddonFile]) -> Result<(), Error> {
+        let files = files
+            .iter()
+            .map(|file| format!("[{},{},{}]", file.source as u8, file.modified, file.size));
+        self.db.execute(
+            "DELETE FROM files WHERE version <> ?1
+             OR json_array(source, modified, size) NOT IN (SELECT value FROM json_each(?2))",
+            (
+                VERSION,
+                format!("[{}]", files.collect::<Vec<_>>().join(",")),
+            ),
+        )?;
+        Ok(())
+    }
+
+    /// When each source last had new prices, and how many
+    pub fn updates(&self) -> Result<Vec<Update>, Error> {
+        let mut rows = self
+            .db
+            .prepare("SELECT source, time, prices FROM updates ORDER BY source")?;
+        let updates = rows.query_map([], |row| {
+            Ok(Update {
+                source: row.get(0)?,
+                time: row.get(1)?,
+                prices: row.get(2)?,
+            })
+        })?;
+        Ok(updates.collect::<Result<_, _>>()?)
     }
 
     /// What items cost on each day from `since` on, by item and then by day. Days are counted from 1970 in UTC. On the
@@ -489,7 +609,7 @@ impl Storage {
     }
 
     /// Saves a copy of everything in a new file, as JSON. Undermine's prices aren't in it, because a copy could keep
-    /// them for too long.
+    /// them for too long, and neither is where the game is.
     pub fn export(&self, path: &Path) -> Result<(), Error> {
         // It gets its real name when it's whole, because the app could be closed before that
         let part = path.with_added_extension("part");
@@ -512,9 +632,9 @@ impl Storage {
         let (watchlist, hidden, settings, names): (String, String, String, String) = tx.query_row(
             "SELECT (SELECT json_group_array(item ORDER BY place) FROM lists WHERE list = ?1),
                     (SELECT json_group_array(item ORDER BY place) FROM lists WHERE list = ?2),
-                    (SELECT json_group_object(name, value ORDER BY name) FROM settings),
+                    (SELECT json_group_object(name, value ORDER BY name) FROM settings WHERE name <> ?3),
                     (SELECT json_group_object(item, name ORDER BY item) FROM names)",
-            [List::Watchlist as u8, List::Hidden as u8],
+            (List::Watchlist as u8, List::Hidden as u8, GAME_FOLDER),
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )?;
         write!(
@@ -871,6 +991,17 @@ pub enum Error {
     Database(ffi::Error),
 }
 
+impl Error {
+    /// If there's no room left on the drive. Starting again with a new file wouldn't help then.
+    pub fn is_full(&self) -> bool {
+        match self {
+            Self::System(error) => error.kind() == ErrorKind::StorageFull,
+            Self::Database(error) => error.code == ErrorCode::DiskFull,
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -916,6 +1047,7 @@ mod tests {
     use crate::fair_price;
     use crate::forever_trading;
     use crate::market::MarketReport;
+    use crate::test_folder::Folder;
 
     const MINUTE: i64 = 60;
     const HOUR: i64 = 60 * MINUTE;
@@ -2049,6 +2181,53 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_was_read_is_remembered_with_its_prices() {
+        let folder = Folder::new("files");
+        let mut storage = Storage::open(&folder.0).unwrap();
+        let file = |modified, size| AddonFile {
+            source: Source::ForeverTrading,
+            modified,
+            size,
+        };
+        let one = || prices([price(1, HOUR, 100, 1), price(2, HOUR, 100, 1)]);
+        assert_eq!(storage.add_file(file(5, 9), one(), 100).unwrap(), 2);
+        // Another account's file, at the same time
+        let other = prices([price(3, HOUR, 100, 1)]);
+        assert_eq!(storage.add_file(file(5, 8), other, 100).unwrap(), 1);
+        let updates = |storage: &Storage| -> Vec<_> {
+            let updates = storage.updates().unwrap().into_iter();
+            updates.map(|last| (last.time, last.prices)).collect()
+        };
+        assert_eq!(updates(&storage), [(100, 3)]);
+
+        // Nothing new isn't an update, but a later price is
+        assert_eq!(storage.add_file(file(6, 9), one(), 200).unwrap(), 0);
+        assert_eq!(updates(&storage), [(100, 3)]);
+        let later = prices([price(1, 2 * HOUR, 100, 1)]);
+        assert_eq!(storage.add_file(file(7, 9), later, 300).unwrap(), 1);
+        assert_eq!(updates(&storage), [(300, 1)]);
+
+        let read = [file(5, 8), file(5, 9), file(6, 9), file(7, 9)];
+        assert_eq!(storage.files_read().unwrap(), read);
+        // One that wasn't read stays that way
+        let there = [file(7, 9), file(5, 8), file(8, 8)];
+        storage.forget_files_but(&there).unwrap();
+        assert_eq!(storage.files_read().unwrap(), [file(5, 8), file(7, 9)]);
+
+        // A new version of the app reads them again
+        let older = "UPDATE files SET version = '0.0.1' WHERE size = 8";
+        storage.db.execute(older, []).unwrap();
+        assert_eq!(storage.files_read().unwrap(), [file(7, 9)]);
+        assert_eq!(storage.add_file(file(5, 8), one(), 400).unwrap(), 0);
+        assert_eq!(storage.files_read().unwrap(), [file(5, 8), file(7, 9)]);
+        storage.db.execute(older, []).unwrap();
+        storage.forget_files_but(&there).unwrap();
+        let left = "SELECT count(*) FROM files";
+        let left: u8 = storage.db.query_row(left, [], |row| row.get(0)).unwrap();
+        assert_eq!(left, 1);
+    }
+
+    #[test]
     fn a_copy_has_everything_but_undermines_prices() {
         let folder = Folder::new("copy");
         let mut storage = Storage::open(&folder.0).unwrap();
@@ -2090,7 +2269,9 @@ mod tests {
         storage.put_on(List::Watchlist, 2589).unwrap();
         storage.put_on(List::Hidden, 13468).unwrap();
         storage.set("market", "eu-normal-alliance").unwrap();
-        storage.set("game", r"D:\Games").unwrap();
+        storage.set("made up", r"\").unwrap();
+        // This one isn't in the copy
+        storage.set(GAME_FOLDER, r"D:\Games").unwrap();
 
         let path = folder.0.join("copy.json");
         storage.export(&path).unwrap();
@@ -2100,7 +2281,7 @@ mod tests {
         let from = r#""market":"eu-normal-alliance","source":"Goonberg Terminal""#;
         let expected = r#""watchlist": [14047,2589],
 "hidden": [13468],
-"settings": {"game":"D:\\Games","market":"eu-normal-alliance"},
+"settings": {"made up":"\\","market":"eu-normal-alliance"},
 "names": {"4306":"A \"quoted\" name"},
 "prices": [
 {FROM,"day":"2024-10-03","prices":[[2589,120,null,null]]},
@@ -2132,7 +2313,7 @@ mod tests {
         storage.set("market", "us-pvp-horde").unwrap();
         assert!(matches!(storage.export(&path), Err(Error::System(_))));
         assert_eq!(fs::read_to_string(&path).unwrap(), copy);
-        assert_eq!(folder.names(), ["copy.json", "forever-trade-desk.db"]);
+        assert_eq!(names(&folder), ["copy.json", "forever-trade-desk.db"]);
     }
 
     #[test]
@@ -2142,7 +2323,7 @@ mod tests {
         fs::write(journal(&file(&folder.0)), "").unwrap();
         drop(Storage::open_new(&folder.0).unwrap());
         let storage = Storage::open_new(&folder.0).unwrap();
-        assert_eq!(folder.names().len(), 4);
+        assert_eq!(names(&folder).len(), 4);
         storage.delete_everything().unwrap();
         assert!(!folder.0.exists());
 
@@ -2151,7 +2332,7 @@ mod tests {
         fs::write(folder.0.join("notes.txt"), "").unwrap();
         fs::create_dir(folder.0.join("forever-trade-desk backup")).unwrap();
         storage.delete_everything().unwrap();
-        assert_eq!(folder.names(), ["forever-trade-desk backup", "notes.txt"]);
+        assert_eq!(names(&folder), ["forever-trade-desk backup", "notes.txt"]);
     }
 
     #[test]
@@ -2183,7 +2364,7 @@ mod tests {
             let before = everything(&two);
             assert!(one.delete_everything().is_err());
             assert!(Storage::open_new(&folder.0).is_err());
-            assert_eq!(folder.names(), ["forever-trade-desk.db"]);
+            assert_eq!(names(&folder), ["forever-trade-desk.db"]);
             assert_eq!(everything(&two), before);
         }
     }
@@ -2202,15 +2383,15 @@ mod tests {
         storage.db.execute_batch(change).unwrap();
         let after_a_crash = Folder::new("crash");
         fs::create_dir(&after_a_crash.0).unwrap();
-        for name in folder.names() {
+        for name in names(&folder) {
             fs::copy(folder.0.join(&name), after_a_crash.0.join(&name)).unwrap();
         }
-        assert_eq!(after_a_crash.names().len(), 2);
+        assert_eq!(names(&after_a_crash).len(), 2);
         assert!(fs::read(file(&after_a_crash.0)).unwrap() != saved);
 
         let storage = Storage::open(&after_a_crash.0).unwrap();
         assert_eq!(everything(&storage), before);
-        assert_eq!(after_a_crash.names(), ["forever-trade-desk.db"]);
+        assert_eq!(names(&after_a_crash), ["forever-trade-desk.db"]);
     }
 
     #[test]
@@ -2226,15 +2407,15 @@ mod tests {
             fs::write(journal(&file(&folder.0)), [n]).unwrap();
             let storage = Storage::open_new(&folder.0).unwrap();
             storage.put_on(List::Watchlist, 2589).unwrap();
-            assert_eq!(fs::read(folder.aside(n)).unwrap(), damaged);
-            assert_eq!(fs::read(journal(&folder.aside(n))).unwrap(), [n]);
+            assert_eq!(fs::read(aside(&folder, n)).unwrap(), damaged);
+            assert_eq!(fs::read(journal(&aside(&folder, n))).unwrap(), [n]);
         }
-        assert_eq!(folder.names().len(), 5);
+        assert_eq!(names(&folder).len(), 5);
 
         // If someone deletes a file but not its journal, that journal must not end up with another file
-        fs::write(journal(&folder.aside(3)), "").unwrap();
+        fs::write(journal(&aside(&folder, 3)), "").unwrap();
         Storage::open_new(&folder.0).unwrap();
-        assert!(folder.aside(4).exists() && !folder.aside(3).exists());
+        assert!(aside(&folder, 4).exists() && !aside(&folder, 3).exists());
     }
 
     /// Another program, such as a virus scanner, may have the journal open
@@ -2254,8 +2435,8 @@ mod tests {
             .open(journal_of_old);
         assert!(Storage::open_new(&folder.0).is_err());
         drop(open);
-        assert!(folder.aside(1).exists());
-        let journal = fs::read(journal(&folder.aside(1))).unwrap();
+        assert!(aside(&folder, 1).exists());
+        let journal = fs::read(journal(&aside(&folder, 1))).unwrap();
         assert_eq!(journal, b"to undo a change");
     }
 
@@ -2302,7 +2483,7 @@ mod tests {
                 Err(Error::Damaged) => refused += 1,
                 Err(error) => panic!("{error:?}"),
             }
-            assert_eq!(folder.names(), ["forever-trade-desk.db"], "half a copy");
+            assert_eq!(names(&folder), ["forever-trade-desk.db"], "half a copy");
         }
         assert!(refused > 20, "{refused}");
     }
@@ -2328,6 +2509,23 @@ mod tests {
             let is = storage.db.pragma_query_value(None, name, |row| row.get(0));
             assert_eq!(is, Ok(value), "{name}");
         }
+    }
+
+    #[test]
+    fn a_full_drive_can_be_told_from_other_problems() {
+        let folder = Folder::new("full");
+        let mut storage = open_fast(&folder.0);
+        // The file can't grow
+        storage.db.pragma_update(None, "max_page_count", 1).unwrap();
+        let many: Vec<_> = (1..=1000)
+            .map(|item| price(item, MIDNIGHT, 5, None))
+            .collect();
+        let full = storage.add(Source::ForeverTrading, prices(many));
+        assert!(full.unwrap_err().is_full());
+
+        fs::create_dir_all(file(&folder.0.join("other"))).unwrap(); // a folder where the file should be
+        let cannot_open = Storage::open(&folder.0.join("other")).err().unwrap();
+        assert!(!cannot_open.is_full());
     }
 
     #[test]
@@ -2396,33 +2594,17 @@ mod tests {
         }
     }
 
-    /// The app's folder in a test. It's deleted when the test ends.
-    struct Folder(PathBuf);
-
-    impl Folder {
-        fn new(test: &str) -> Self {
-            // People's names are in these paths, so not every letter is a plain one
-            let name = format!("forever-trade-desk-{}-{test}-é名", std::process::id());
-            Self(env::temp_dir().join(name))
-        }
-
-        fn aside(&self, n: u8) -> PathBuf {
-            self.0
-                .join(format!("forever-trade-desk (set aside {n}).db"))
-        }
-
-        fn names(&self) -> Vec<String> {
-            let entries = fs::read_dir(&self.0).unwrap();
-            let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-            let mut names: Vec<_> = names.collect();
-            names.sort();
-            names
-        }
+    /// Where the app sets an old file aside
+    fn aside(folder: &Folder, n: u8) -> PathBuf {
+        let name = format!("forever-trade-desk (set aside {n}).db");
+        folder.0.join(name)
     }
 
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    fn names(folder: &Folder) -> Vec<String> {
+        let entries = fs::read_dir(&folder.0).unwrap();
+        let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        names
     }
 }

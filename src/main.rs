@@ -5,6 +5,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
+use forever_trade_desk::watch::{Game, Status, Watcher};
+use forever_trade_desk::{game, storage};
 
 #[cfg(all(feature = "test-port", not(debug_assertions)))]
 compile_error!("`test-port` opens a port with no password, so it's for development builds only.");
@@ -23,11 +25,26 @@ fn main() -> eframe::Result {
             .with_icon(egui::IconData::default()),
         ..Default::default()
     };
+    // It reads new prices until the window is closed. The window doesn't show any of it yet.
+    let _watcher = storage::folder().map(|folder| Watcher::start(folder, game::find, tell));
     eframe::run_native(
         NAME,
         options,
         Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))),
     )
+}
+
+/// Says in the terminal what's going on, in development builds. It leaves out where things are, because a path can name
+/// someone.
+fn tell(status: &Status) {
+    if cfg!(debug_assertions) {
+        let is_found = matches!(status.game, Game::Found { .. });
+        let (reading, updates) = (status.reading, &status.updates);
+        let problems = status.problems.len();
+        eprintln!(
+            "Game found: {is_found}, reading: {reading:?}, problems: {problems}, {updates:?}"
+        );
+    }
 }
 
 struct App;

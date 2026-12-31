@@ -11,10 +11,13 @@
 use std::fmt::Write;
 use std::fs;
 use std::path::Path;
-use std::time::Instant;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use forever_trade_desk::market::{Market, Source};
 use forever_trade_desk::storage::Storage;
+use forever_trade_desk::watch::{Status, Watcher};
 use forever_trade_desk::{forever_trading, saved_file};
 
 const ITEMS: i64 = 7_700;
@@ -80,6 +83,42 @@ fn main() {
     println!("What the dashboard needs for 50 items: {show:.0} ms");
 
     drop(storage);
+
+    // By itself, with the time it takes to notice
+    let game = folder.join("World of Warcraft/_forever_");
+    let account = game.join("WTF").join("Account").join("1#1");
+    let path = account.join("SavedVariables").join("ForeverTrading.lua");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let today = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let mut now = today.as_secs() as i64 - 20 * BETWEEN_SCANS;
+    fs::write(&path, file(now)).unwrap();
+    let (tell, news) = mpsc::channel();
+    let watcher = Watcher::start(
+        folder.join("watched"),
+        move || Some(game.clone()),
+        move |status| tell.send(status.clone()).unwrap(),
+    );
+    let wait_until_read = |files| {
+        let is_done = |status: &Status| status.files_read == files && status.reading.is_none();
+        while !is_done(&news.recv().unwrap()) {}
+    };
+    let mut files = 1;
+    wait_until_read(files);
+    let mut slowest: f64 = 0.0;
+    let by_itself = median(11, || {
+        now += BETWEEN_SCANS;
+        files += 1;
+        let contents = file(now);
+        // It looks every half second, and the game can save at any moment in between
+        thread::sleep(Duration::from_millis(u64::from(files) * 45));
+        fs::write(&path, contents).unwrap();
+        let time = time(|| wait_until_read(files));
+        slowest = slowest.max(time);
+        time
+    });
+    watcher.stop();
+    println!("By itself, after the game saves one more: {by_itself:.0} ms (slowest {slowest:.0})");
+
     fs::remove_dir_all(folder).unwrap();
 }
 
