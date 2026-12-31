@@ -22,6 +22,8 @@ updated 2026-12-14).
 
 - Send GET requests to `https://api.undermine.exchange` with `Authorization: ApiKey <key>` and
   `Accept-Encoding: gzip`, which costs fewer points.
+- Say what the app is in each one, which is our own rule (REQ-060):
+  `User-Agent: forever-trade-desk/0.1.0 (+https://github.com/weslo/forever-trade-desk)`.
 - Every answer is wrapped: `{"request": {...}, "result": {...}}`. Prices are in copper. Times are in UTC.
 - The limit is 3,000 points in any hour. The docs don't say what the answer is when you go over it.
 - No key gives 401, and a malformed key gives 403.
@@ -44,7 +46,9 @@ What to watch for:
   `seen` says when it was last for sale. `hourly.json` carries the last price forward in the same way.
 - New prices come about once an hour. The docs say that isn't guaranteed (checked 2026-12-30).
 - A day's price is the price at the moment with the most units listed. It isn't a low, a close or an average.
-- Undermine can stop the API at any time, and it promises nothing about accuracy.
+- Undermine can stop the API or end anyone's access at any time, without notice (checked 2026-12-30). It promises
+  nothing about accuracy.
+- We don't know what it answers once a key has been turned off. Count every 401 and 403 as a refusal.
 - The API is for personal or research use, and never for a service offered to others.
 
 **The 30-day rule.** Undermine says its data comes partly from Blizzard's API, so using it may fall under

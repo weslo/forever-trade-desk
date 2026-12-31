@@ -120,7 +120,8 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 - Show a notice only when there's something the user can do. All other news goes in the status line, and the prices stay
   on screen.
 - Answer a press right under what was pressed, with a message.
-- Try again without being asked, after 1, 5 and then every 15 minutes, and say when.
+- When something can't be reached, try again without being asked, after 1, 5 and then every 15 minutes, and say when.
+- When Undermine refuses the key, don't try again. Send nothing more until the user adds a key or starts the app again.
 - Keep what the user typed.
 - Before deleting, ask once in the same place. Put the safe button where the first one was, so a double click can't
   delete anything.

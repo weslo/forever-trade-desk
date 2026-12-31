@@ -60,15 +60,19 @@ touches the running game.
   Windows, and in `~/Library/Application Support/Forever Trade Desk` on a Mac.
 - If you add an Undermine key, it's kept by Windows Credential Manager or macOS Keychain. It's sent to
   one place: Undermine, with each request, because Undermine issued it and checks it.
+- Every request the app sends says which app it's from: its name, its version and a link to this page.
 - The app takes prices from your addon files, not people. It skips character, seller and guild names.
 - It can check GitHub for a new version, but only if you turn that on.
 
 ## Undermine Exchange
 
 If you add a key, [Undermine's terms](https://undermine.exchange/terms.html) apply to you. Among other
-things, they allow personal, non-commercial use and one key per person.
+things, they allow personal, non-commercial use and one key per person. Undermine can turn a key off at any
+time. The app then goes on with the prices your addons save.
 
-Undermine Exchange and Blizzard Entertainment didn't make this app and don't endorse it.
+Undermine Exchange and Blizzard Entertainment didn't make this app and don't endorse it. Do you run Undermine
+Exchange, and is something about this app a problem for you? Please
+[open an Issue](https://github.com/weslo/forever-trade-desk/issues).
 
 ## More
 

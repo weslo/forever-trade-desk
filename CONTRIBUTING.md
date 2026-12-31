@@ -156,6 +156,8 @@ rest come with the code they're about, as the
 
 - One module makes every request to Undermine. It allows only `https://api.undermine.exchange`, refuses
   redirects, and always verifies TLS.
+- Every request says what the app is, in its `User-Agent`: the app's name, its version and a link to this repo. Then
+  whoever runs the server can see what's asking, and reach us. Nothing else goes in it.
 - Checking for updates is a separate setting, off by default. It contacts GitHub only, and it never
   downloads or installs anything.
 - The app's **Privacy** page lists every address it can contact, what it sends and where data is kept. It
@@ -178,6 +180,11 @@ rest come with the code they're about, as the
 - One key per person. Never ship, share or pool a key.
 - Never put Undermine's data in the repo, a release or test files.
 - Sharing data between users or hosting anything needs the owner's decision and Undermine's permission.
+- Nothing else waits for Undermine's OK, and we may never hear from them
+  ([DEC-057](docs/plans/forever-trade-desk/REQUIREMENTS.md#undermine-for-history-and-our-own-fair-price)). If they
+  object, stop working on that part and ask the owner.
+- Read both pages again before Phase 3 and before every release. Undermine doesn't announce a change to its terms.
+  Only the date on them shows it.
 
 **The repo**
 

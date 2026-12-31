@@ -14,8 +14,8 @@ where they start ([DEC-039](../REQUIREMENTS.md#signals-instead-of-sentences)).
 
 | Folder | Holds | Saved from |
 |---|---|---|
-| [`canvas`](canvas) | Every screen and state, each on its own board | The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt), version `1798679114-fbae` |
-| [`design-system`](design-system/README.md) | The colours, type, parts and words they share | The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB), version `1798679105-7e5b` |
+| [`canvas`](canvas) | Every screen and state, each on its own board | The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt), version `1798694347-5853` |
+| [`design-system`](design-system/README.md) | The colours, type, parts and words they share | The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB), version `1798694248-200b` |
 | [`pictures`](pictures) | What each board looks like | |
 
 The live versions are private claude.ai artifacts that only the owner can open. These files are exact copies, and they
