@@ -2,7 +2,7 @@
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
 - **Updated:** 2026-12-30
-- **Now:** Phase 2. IMP-010 is done, and IMP-011 is next
+- **Now:** Phase 2. IMP-010 and IMP-030 are done. Next are IMP-011, our own fair price, and IMP-029, one price a day
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -42,11 +42,13 @@ comparison with the design.
 | IMP-008 | Reader for saved addon files, with limits, fuzzing and a benchmark | REQ-009, REQ-011, REQ-050 | Verified: V-022 to V-025 |
 | IMP-009 | Storage, with export and delete | REQ-003, REQ-008, REQ-020 | Verified: V-026 to V-030 |
 | IMP-010 | ForeverTrading import: markets, days, names, and what's for sale now | REQ-010, REQ-021 to REQ-024, REQ-028 | Verified: V-034 to V-039 |
-| IMP-011 | Fair price, checked against the addon's own Lua | REQ-027 | Planned |
+| IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Planned |
+| IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Planned |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Planned |
 | IMP-013 | Dashboard, item view, watchlist, and every signal but Buy and Sell | REQ-002, REQ-004, REQ-029 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Planned |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
+| IMP-030 | Undermine for history, and our own fair price: the changed rules and design | REQ-018, REQ-020 to REQ-022, REQ-025, REQ-027, REQ-056, REQ-059 | Verified: V-040, V-041 |
 | IMP-028 | Signals instead of sentences: the changed design, [saved in the repo](mockup/README.md), and the rules behind each flag | REQ-029, REQ-030, REQ-035, REQ-037, REQ-044, REQ-056, REQ-058 | Verified: V-031 to V-033 |
 
 ### Phase 3: Undermine
@@ -58,8 +60,8 @@ finds nothing.
 |---|---|---|---|
 | IMP-016 | The key: getting and pasting it, its type, the credential store, remember and forget | REQ-005, REQ-006, REQ-008, REQ-038 | Planned |
 | IMP-017 | The one module that talks to Undermine | REQ-007, REQ-019 | Planned |
-| IMP-018 | Current prices, missing days, the point budget and working offline | REQ-002, REQ-017 to REQ-019, REQ-021, REQ-026, REQ-036 | Planned |
-| IMP-019 | Sources labelled and compared | REQ-022, REQ-023, REQ-025 | Planned |
+| IMP-018 | Newest prices every hour, history every day, the point budget and working offline | REQ-002, REQ-017 to REQ-022, REQ-026, REQ-036, REQ-059 | Planned |
+| IMP-019 | Sources labelled and compared | REQ-023, REQ-025 | Planned |
 
 ### Phase 4: More addons
 
@@ -92,7 +94,7 @@ Gate: the owner approves the release.
 
 ## Evidence
 
-V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-039 from Phase 2. V-001 to V-025 were on
+V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-041 from Phase 2. V-001 to V-025 were on
 2026-12-29, and the rest on 2026-12-30. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
@@ -136,10 +138,13 @@ V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and V-017 to V-039
 | V-037 | The fuzzer, with the new reader | The trial version from V-023, four copies for 75 seconds, and six planted bugs. Then the first run of the real one on GitHub, for a minute | Pass. No crash in 35.6 million tries here, with 34 MB of memory at most, or in 11.2 million on GitHub. The trial version found every planted bug within 7 seconds |
 | V-038 | Nothing private is saved | A test with marked names in every table that the app must not read. Then a throwaway program that took every text in those tables of a real file, looked for it in the saved data and its copy, and printed only counts | Pass. Of 209 texts with four letters or more, the only ones that turned up are also in an item's name, the server's name or a time |
 | V-039 | The import, by a separate reviewer | An agent that hadn't seen how it was made read the code and tried to break it, on Windows | It found no crash and nothing private. Of its nine findings, five are fixed. The worst two: with two accounts on one market, a day could close with the wrong one's price, and the app guessed which server a `?` market is on. Two are how the addon saves things, and the [data sources](../../data-sources.md) say so now. Two are left: looking for an item that was never seen gets slower with each scan, to 6 ms after 22,000 of them, and if two files have names in different languages, the last one read counts. The new version wasn't reviewed again |
+| V-040 | The design with Undermine as the history, and our own fair price | 43 checks on the live canvas. Then a script that pressed, hovered, typed into and tabbed through everything on all 17 boards, one that looked for text that's cut off, and a look at every board that changed. After the last change to one board, all of it ran again on a copy | Pass, with no errors. Nobody else has reviewed this version, nothing has been drawn in egui yet, and no screen reader was used |
+| V-041 | The saved design, with IMP-030's changes | Checksums of all 68 files against the live versions, a look at every picture that changed, and a search for private words and names | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 
-IMP-011, the fair price. The owner decides on the proposal in Q-004.
+IMP-011, our own fair price, and IMP-029, one price a day. IMP-012, finding the game and watching the files, doesn't
+depend on either.
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.
