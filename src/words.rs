@@ -67,10 +67,10 @@ pub fn limit(tenths: i64) -> String {
     times(tenths).replace(".0", "")
 }
 
-/// How many of something, such as "1 day"
-pub fn number_of(number: usize, what: &str) -> String {
+/// How many of something, such as "1 day" or "7,412 prices"
+pub fn number_of(number: i64, what: &str) -> String {
     let s = if number == 1 { "" } else { "s" };
-    format!("{number} {what}{s}")
+    format!("{} {what}{s}", count(number))
 }
 
 /// What a market is called, such as "EU Normal, Alliance"

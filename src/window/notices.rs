@@ -43,10 +43,10 @@ pub fn show(ui: &Ui, space: Rect, view: &View, clock: &Clock, state: &mut State)
     let widths = notice
         .buttons
         .iter()
-        .map(|(label, _)| Button::new(label).width(painter));
-    let buttons = widths.map(|width| width + 8.0).sum::<f32>() + 4.0;
+        .map(|(label, _)| Button::new(label).width(painter) + 8.0);
+    let buttons = widths.sum::<f32>();
     let left = space.left() + 47.0;
-    let right = space.right() - 17.0 - buttons;
+    let right = space.right() - 21.0 - buttons;
     let soft = look::TEXT_SOFT;
     let words = parts::paragraph(
         painter,
@@ -77,11 +77,11 @@ pub fn show(ui: &Ui, space: Rect, view: &View, clock: &Clock, state: &mut State)
     let sentence = format!("{}. {}", notice.title, notice.words);
     parts::say(ui, "notice", place, Role::Alert, &sentence);
 
-    let mut end = place.right() - 17.0;
-    for (label, answer) in notice.buttons.into_iter().rev() {
-        let button = Button::new(label);
-        end -= button.width(painter);
-        if button.show(ui, pos2(end, top)).clicked() {
+    let mut left = place.right() - 9.0 - buttons;
+    for (label, answer) in notice.buttons {
+        let button = Button::new(label).show(ui, pos2(left, top));
+        left = button.rect.right() + 8.0;
+        if button.clicked() {
             match answer {
                 Answer::Ask(ask) => state.asks.push(ask),
                 Answer::NotNow => {
@@ -90,7 +90,6 @@ pub fn show(ui: &Ui, space: Rect, view: &View, clock: &Clock, state: &mut State)
                 }
             }
         }
-        end -= 8.0;
     }
     Some(height)
 }
@@ -130,10 +129,11 @@ fn notices(view: &View, clock: &Clock, state: &State) -> Vec<Notice> {
         .collect()
 }
 
-/// The reason as the rest of the app writes
+/// The reason as the rest of the app writes. The computer's own don't always end like a sentence.
 fn reason(why: &str) -> String {
     let why = why.split(" (os error").next().unwrap_or_default();
-    why.replace('\'', "’")
+    let end = if why.ends_with('.') { "" } else { "." };
+    why.replace('\'', "’") + end
 }
 
 fn full_drive() -> Notice {

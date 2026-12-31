@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 use std::sync::Arc;
 
+use eframe::egui::accesskit::Live;
 use eframe::egui::emath::GuiRounding as _;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
@@ -57,7 +58,7 @@ pub fn text(
     paint(painter, at, end, style, text)
 }
 
-/// Paints one line of text from its left end. Where there's no more room, it ends in "…".
+/// Paints one line of text from its left end. Where there's no more room, it ends in "…", and this says so.
 pub fn text_within(
     painter: &Painter,
     at: Pos2,
@@ -65,10 +66,13 @@ pub fn text_within(
     style: Type,
     color: Color32,
     text: &str,
-) -> Rect {
+) -> bool {
     let mut job = job(style, color, text);
     job.wrap = TextWrapping::truncate_at_width(width);
-    paint(painter, at, Align::Min, style, painter.layout_job(job))
+    let text = painter.layout_job(job);
+    let is_cut_off = text.elided;
+    paint(painter, at, Align::Min, style, text);
+    is_cut_off
 }
 
 fn paint(painter: &Painter, at: Pos2, end: Align, style: Type, text: Arc<Galley>) -> Rect {
@@ -124,10 +128,17 @@ pub fn panel(painter: &Painter, rect: Rect) -> Rect {
     rect.shrink(2.0)
 }
 
-/// Tells a screen reader what's written somewhere. `id` is only for telling places apart.
+/// Tells a screen reader what's written somewhere. News is read out by itself. `id` is only for telling places apart.
 pub fn say(ui: &Ui, id: impl Hash + Debug, rect: Rect, role: Role, words: &str) {
     let place = ui.interact(rect, ui.scope_id().with(("words", id)), Sense::hover());
     place.widget_info(|| WidgetInfo::labeled(role, true, words));
+    let live = match role {
+        Role::Alert => Live::Assertive,
+        Role::Status => Live::Polite,
+        _ => return,
+    };
+    ui.ctx()
+        .accesskit_node_builder(place.id, |node| node.set_live(live));
 }
 
 /// A bar that's filled up to a part between 0 and 1
@@ -148,6 +159,9 @@ pub fn heading(ui: &Ui, at: Pos2, words: &str) -> Rect {
 /// The heading of a panel, with a short note at the right. `top` is where its line of text starts.
 pub fn panel_head(ui: &Ui, inner: Rect, top: f32, side: f32, words: &str, note: &str) {
     heading(ui, pos2(inner.left() + side, top + 11.0), words);
+    if note.is_empty() {
+        return;
+    }
     // It stands on the same line as the heading, which is a little larger
     let at = pos2(inner.right() - side, top + 12.0);
     let muted = look::TEXT_MUTED;
@@ -169,8 +183,8 @@ pub fn control(ui: &Ui, id: Id, rect: Rect, role: Role, name: &str) -> Response 
     control.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Shows that a control has the keyboard, and scrolls to it in a list. The ring goes around it, or just inside where
-/// there's no room.
+/// Shows that a control has the keyboard, and scrolls to it in a list, also after it moved there. The ring goes around
+/// it, or just inside where there's no room.
 pub fn focus_ring(ui: &Ui, control: &Response, is_inside: bool) {
     if !control.has_focus() {
         return;
@@ -183,7 +197,14 @@ pub fn focus_ring(ui: &Ui, control: &Response, is_inside: bool) {
     };
     let rect = control.rect.expand(around);
     ui.painter().rect_stroke(rect, radius, ring, kind);
-    if control.gained_focus() {
+    // How far down its list it is, whatever part of that is in sight
+    let place = (rect.top() - ui.min_rect().top()).round() as i64;
+    let now = Some((control.id, place));
+    let last = ui.data_mut(|data| {
+        let last = data.get_temp_mut_or_default(Id::unique("what has the keyboard"));
+        std::mem::replace(last, now)
+    });
+    if last != now || control.gained_focus() {
         ui.scroll_to_rect(rect.expand(around), None);
     }
 }
@@ -201,6 +222,8 @@ pub fn button_face(painter: &Painter, rect: Rect, is_hovered: bool) {
 
 pub struct Button<'a> {
     label: &'a str,
+    /// The item it's about, if there's one
+    item: Option<u32>,
     /// The one thing to do on a screen without prices
     is_main: bool,
     /// Opens a page in the browser. An arrow says so.
@@ -211,9 +234,15 @@ impl<'a> Button<'a> {
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
+            item: None,
             is_main: false,
             is_page: false,
         }
+    }
+
+    pub fn about(self, item: u32) -> Self {
+        let item = Some(item);
+        Self { item, ..self }
     }
 
     pub fn main(label: &'a str) -> Self {
@@ -238,6 +267,11 @@ impl<'a> Button<'a> {
         }
     }
 
+    /// What egui knows it by
+    pub fn id(&self, ui: &Ui) -> Id {
+        ui.scope_id().with(("button", self.label, self.item))
+    }
+
     pub fn width(&self, painter: &Painter) -> f32 {
         let arrow = if self.is_page { 20.0 } else { 0.0 };
         width(painter, self.style(), self.label).ceil() + 30.0 + arrow
@@ -248,8 +282,7 @@ impl<'a> Button<'a> {
         let painter = ui.painter();
         let size = vec2(self.width(painter), BUTTON_HEIGHT);
         let rect = Rect::from_min_size(at.round(), size);
-        let id = ui.scope_id().with(("button", self.label));
-        let button = control(ui, id, rect, Role::Button, self.label);
+        let button = control(ui, self.id(ui), rect, Role::Button, self.label);
         let color = if self.is_main {
             let fill = if button.hovered() {
                 look::CORAL_HOVER
@@ -381,9 +414,10 @@ fn icon(painter: &Painter, middle: Pos2, size: f32, line: Stroke, way: &[(f32, f
     painter.line(points(rect, 16.0, way), line);
 }
 
-pub fn tick(painter: &Painter, middle: Pos2, color: Color32) {
+pub fn tick(painter: &Painter, middle: Pos2, size: f32) {
+    let line = Stroke::new(1.5 * size / 16.0, look::GOLD_VALUE);
     let way = [(3.2, 8.4), (6.4, 11.6), (12.8, 4.6)];
-    icon(painter, middle, 16.0, Stroke::new(1.5, color), &way);
+    icon(painter, middle, size, line, &way);
 }
 
 pub fn chevron(painter: &Painter, middle: Pos2) {
@@ -476,9 +510,10 @@ impl Hover {
         !self.is_off && !self.by_keyboard && ui.rect_contains_pointer(rect)
     }
 
-    /// If the keyboard is on this
-    pub fn has_keyboard(&self, control: &Response) -> bool {
-        !self.is_off && self.by_keyboard && control.has_focus()
+    /// If the keyboard is on this. In a list, it has to be in sight.
+    pub fn has_keyboard(&self, ui: &Ui, control: &Response) -> bool {
+        let is_in_sight = ui.clip_rect().contains(control.rect.center());
+        !self.is_off && self.by_keyboard && control.has_focus() && is_in_sight
     }
 
     /// Shows details about `what`: under it, or above it if there's no room. They line up with its right side, or with
@@ -508,7 +543,7 @@ impl Hover {
 pub struct Details {
     pub title: String,
     pub color: Color32,
-    /// Labels with their values
+    /// Labels with their values. The name of what it's about has no value.
     pub lines: Vec<(String, String)>,
     pub source: String,
 }
@@ -516,8 +551,10 @@ pub struct Details {
 impl Details {
     /// All of it in words, for screen readers
     pub fn words(&self) -> String {
-        let lines = self.lines.iter();
-        let lines = lines.map(|(label, value)| format!("{label}: {value}"));
+        let lines = self.lines.iter().map(|(label, value)| match &value[..] {
+            "" => label.clone(),
+            _ => format!("{label}: {value}"),
+        });
         let parts = [self.title.clone()].into_iter().chain(lines);
         let parts = parts.chain([self.source.clone()]);
         let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();
@@ -537,14 +574,27 @@ impl Details {
         );
         let muted = look::TEXT_MUTED;
         let source = paragraph(&painter, inner, look::SMALL, muted, &self.source);
-        let line = look::DETAILS.line;
-        let facts = self.lines.len() as f32 * line;
+        let (soft, strong) = (look::TEXT_SOFT, look::TEXT_STRONG);
+        let facts = self.lines.iter().map(|(label, value)| {
+            let value = painter.layout_job(job(look::DETAILS, strong, value));
+            // A long name goes on under itself, and not under the value
+            let taken = if value.is_empty() {
+                0.0
+            } else {
+                value.size().x + 14.0
+            };
+            let room = (inner - taken).max(0.0);
+            let label = paragraph(&painter, room, look::CONTROL, soft, label);
+            (label, value)
+        });
+        let facts: Vec<_> = facts.collect();
+        let facts_height = facts.iter().map(|(label, _)| label.size().y).sum::<f32>();
         let source_height = if self.source.is_empty() {
             0.0
         } else {
             5.0 + source.size().y
         };
-        let height = 11.0 + title.size().y + facts + source_height + 13.0;
+        let height = 11.0 + title.size().y + facts_height + source_height + 13.0;
 
         let side = what.left() + what.width() * end.to_factor();
         let left = side - DETAILS_WIDTH * end.to_factor();
@@ -572,27 +622,12 @@ impl Details {
             Arc::clone(&title),
         );
         y += title.size().y;
-        for (label, value) in &self.lines {
-            let middle = y + line / 2.0;
-            let soft = look::TEXT_SOFT;
-            text(
-                &painter,
-                pos2(left, middle),
-                Align::Min,
-                look::CONTROL,
-                soft,
-                label,
-            );
-            let strong = look::TEXT_STRONG;
-            text(
-                &painter,
-                pos2(right, middle),
-                Align::Max,
-                look::DETAILS,
-                strong,
-                value,
-            );
-            y += line;
+        for (label, value) in facts {
+            let height = label.size().y;
+            let at = pos2(right - value.size().x, y);
+            lines(&painter, pos2(left, y), look::CONTROL, label);
+            lines(&painter, at, look::DETAILS, value);
+            y += height;
         }
         lines(&painter, pos2(left, y + 5.0), look::SMALL, source);
     }

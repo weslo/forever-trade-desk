@@ -16,7 +16,7 @@ mod tests;
 
 use std::path::PathBuf;
 
-use eframe::egui::{Color32, Context, Event, Key, Rect, Ui, pos2, vec2};
+use eframe::egui::{Color32, Context, Event, Key, Rect, Ui, Vec2, pos2, vec2};
 
 use crate::clock::Clock;
 use crate::dashboard::NEAR;
@@ -33,6 +33,9 @@ pub const PAGE: Color32 = look::PAGE;
 
 /// The space between panels
 const GAP: f32 = 14.0;
+
+/// Everything has room in a window of this size, so it's the smallest one.
+pub const SMALLEST: Vec2 = vec2(960.0, 640.0);
 
 /// What the user asked for that the window can't do by itself
 #[derive(Clone, Debug, PartialEq)]
@@ -112,6 +115,7 @@ impl Window {
         // If it's smaller than this, the rest is cut off
         let window = Rect::from_min_size(window.min, window.size().max(vec2(800.0, 480.0)));
         let ctx = ui.ctx().clone();
+        limit_zoom(&ctx);
         let state = &mut self.state;
         state.is_small = window.width() < 1200.0 || window.height() < 800.0;
         let (days, sort) = (state.days, state.sort);
@@ -153,6 +157,19 @@ impl Window {
             state.item = item;
             ctx.request_discard("something above it changed");
         }
+    }
+}
+
+/// Ctrl with + or − makes everything larger or smaller. egui does that by itself, in steps of 10%, and this stops it
+/// where a part of the window would no longer have room.
+fn limit_zoom(ctx: &Context) {
+    let zoom = ctx.zoom_factor();
+    let fits = ctx.content_rect().size() * zoom / SMALLEST;
+    // The window's size isn't exact after a zoom, so a little less still counts
+    let most = (fits.min_elem() * 10.0 + 0.01).floor().max(10.0) / 10.0;
+    if zoom > most {
+        ctx.set_zoom_factor(most);
+        ctx.request_discard("it was too large");
     }
 }
 

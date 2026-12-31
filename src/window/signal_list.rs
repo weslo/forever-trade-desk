@@ -3,7 +3,7 @@
 use eframe::egui::{Align, Rect, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
 
 use super::State;
-use super::facts::Facts;
+use super::facts::{Facts, with_name};
 use super::look;
 use super::parts;
 use crate::dashboard::Item;
@@ -73,10 +73,6 @@ fn show_item(
     if state.hover.is_on(ui, row) {
         ui.painter().rect_filled(row, 0.0, look::FIELD);
     }
-    if state.hover.is_on(ui, row) || state.hover.has_keyboard(&control) {
-        state.hover.explain(row, Align::Max, facts.flag(item));
-        state.hover.item = Some(item.id);
-    }
 
     let painter = ui.painter();
     let bottom = row.bottom() - 1.0;
@@ -124,7 +120,15 @@ fn show_item(
     }
     let at = pos2(left + flags, y);
     let name = &item.name;
-    parts::text_within(painter, at, end - at.x, look::ITEM, strong, name);
+    let is_cut_off = parts::text_within(painter, at, end - at.x, look::ITEM, strong, name);
+    if state.hover.is_on(ui, row) || state.hover.has_keyboard(ui, &control) {
+        let mut details = facts.flag(item);
+        if is_cut_off {
+            details = with_name(details, item);
+        }
+        state.hover.explain(row, Align::Max, details);
+        state.hover.item = Some(item.id);
+    }
     parts::focus_ring(ui, &control, true);
 }
 

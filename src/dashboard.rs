@@ -143,11 +143,12 @@ impl Dashboard {
         })
     }
 
-    /// The same for 7 days ago. If there were no prices yet, it's for the first day that had some.
-    pub fn middle_a_week_ago(&self) -> Option<f64> {
+    /// The day a week ago, and the same for it. If there were no prices yet, it's the first day that had some.
+    pub fn middle_a_week_ago(&self) -> Option<(i64, f64)> {
         let week_ago = self.today - signals::WEEK as i64;
         let day = week_ago.max(self.first_day);
-        self.middle(day).filter(|_| day - week_ago <= CLOSE)
+        let middle = self.middle(day).filter(|_| day - week_ago <= CLOSE)?;
+        Some((day, middle))
     }
 
     /// How many key items are below normal, near it and above it
@@ -446,8 +447,12 @@ mod tests {
             let dashboard = load(&storage(&folder, prices));
             let percent = |middle: Option<f64>| (middle.unwrap() * 100.0).round() as i64;
             assert_eq!(percent(dashboard.middle(TODAY)), now, "{name}");
-            let then = dashboard.middle_a_week_ago();
-            assert_eq!(percent(then), a_week_ago, "{name}");
+            let (day, then) = dashboard.middle_a_week_ago().unwrap();
+            assert_eq!(
+                (day, percent(Some(then))),
+                (TODAY - 7, a_week_ago),
+                "{name}"
+            );
             let spread = match now {
                 ..-5 => [24, 0, 0],
                 -5..=5 => [0, 24, 0],
@@ -484,18 +489,24 @@ mod tests {
         assert_eq!(dashboard.spread(), [7, 11, 6]);
         // There are prices from 6 days ago, but not from 7
         assert_eq!(dashboard.middle(TODAY - 7), None);
-        assert_eq!(dashboard.middle_a_week_ago(), Some(0.0));
+        assert_eq!(dashboard.middle_a_week_ago(), Some((TODAY - 6, 0.0)));
     }
 
     #[test]
     fn with_few_days_the_market_is_compared_with_its_first_one() {
         // It got cheaper every day. A day that's 4 days off is too far from a week ago.
-        for (days, expected) in [(4, None), (5, Some(17)), (6, Some(20)), (8, Some(26))] {
+        let expected = [
+            (4, None),
+            (5, Some((4, 17))),
+            (6, Some((5, 20))),
+            (8, Some((7, 26))),
+        ];
+        for (days, expected) in expected {
             let folder = Folder::new("few-days");
             let prices = market(days, |_, ago| 1000 + 100 * ago);
             let then = load(&storage(&folder, prices)).middle_a_week_ago();
-            let percent = then.map(|middle| (middle * 100.0).round() as i64);
-            assert_eq!(percent, expected, "{days}");
+            let then = then.map(|(day, then)| (TODAY - day, (then * 100.0).round() as i64));
+            assert_eq!(then, expected, "{days}");
         }
     }
 

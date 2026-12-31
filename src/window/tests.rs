@@ -9,11 +9,11 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use eframe::egui::accesskit::{Action, ActionRequest, NodeId, Toggled, TreeId};
+use eframe::egui::accesskit::{Action, ActionRequest, Live, NodeId, Toggled, TreeId};
 use eframe::egui::epaint::{ClippedShape, TextShape};
 use eframe::egui::{
-    FullOutput, Modifiers, OutputCommand, PointerButton, Pos2, RawInput, Role, Shape, Stroke, Vec2,
-    ViewportId,
+    FullOutput, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton, Pos2,
+    Rangef, RawInput, Role, Shape, Stroke, TouchPhase, ViewportId,
 };
 
 use super::*;
@@ -33,7 +33,7 @@ const SCANNED: i64 = TODAY * DAY + 12 * HOUR + 5 * 60;
 const NOW: i64 = SCANNED + 12 * 60;
 
 const BIG: Vec2 = vec2(1280.0, 900.0);
-const SMALL: Vec2 = vec2(960.0, 640.0);
+const SMALL: Vec2 = SMALLEST;
 
 // The items of the made-up market, the busiest first
 const FALLING: u32 = 1;
@@ -156,6 +156,17 @@ fn dashboard_of(days: i64, saved: impl Fn(u32, i64) -> Option<Saved>) -> Dashboa
         items: items.collect(),
         thresholds: Thresholds::default(),
     }
+}
+
+/// The same items, but this one never had a price that's kept
+fn never_sold(mut market: Dashboard, id: u32) -> Dashboard {
+    let item = market.items.iter_mut().find(|item| item.id == id).unwrap();
+    item.daily.clear();
+    let now = item.now.as_mut().unwrap();
+    now.prices.clear();
+    item.numbers = Numbers::new(now, &[]);
+    item.flags = item.numbers.flags(&Thresholds::default());
+    market
 }
 
 fn market(name: &str) -> Market {
@@ -285,6 +296,13 @@ fn states() -> Vec<(View, &'static [&'static str])> {
     for item in &mut Arc::make_mut(first_scan.dashboard.as_mut().unwrap()).items {
         item.is_watched = false;
     }
+    let mut nothing_busy = view(40);
+    let items = &mut Arc::make_mut(nothing_busy.dashboard.as_mut().unwrap()).items;
+    items.retain(|item| item.is_watched);
+    items.iter_mut().for_each(|item| item.is_key = false);
+    let mut no_items = view(3);
+    let items = &mut Arc::make_mut(no_items.dashboard.as_mut().unwrap()).items;
+    items.clear();
     let mut old = view(40);
     Arc::make_mut(old.dashboard.as_mut().unwrap()).newest = NOW - 3 * DAY;
     let mut long_names = view(40);
@@ -396,6 +414,26 @@ fn states() -> Vec<(View, &'static [&'static str])> {
         (view(400), &["Signals"]),
         (nothing_watched, &["Star an item to add it here."]),
         (nothing_special, &["0 of 10 items", "Many listed: 3× usual"]),
+        (
+            nothing_busy,
+            &[
+                "Middle of all 0: –",
+                "Open the auction house in the game and let it scan. Then type /reload",
+                "!Star an item",
+            ],
+        ),
+        (
+            no_items,
+            &["Star an item to add it here.", "Open the auction house"],
+        ),
+        (
+            view_of(never_sold(dashboard(40, price), GONE)),
+            &["Gone Fishing Rod. None listed. Listed: 0. ForeverTrading at"],
+        ),
+        (
+            view_of(never_sold(dashboard(3, price), DOUBTED)),
+            &["Doubtful Gem. Signal: Doubted. Doubted low price: Today, "],
+        ),
         (without(RISING, true), &["Rising Bread is hidden", "Undo"]),
         (
             without(WATCHED, false),
@@ -460,6 +498,9 @@ struct Thing {
     is_button: bool,
     /// If it's the chosen one
     is_on: bool,
+    role: Role,
+    /// How a screen reader reads it out by itself when it changes
+    live: Option<Live>,
 }
 
 /// What's written somewhere, and where
@@ -518,7 +559,7 @@ impl Screen {
 
     fn draw(&mut self, events: Vec<Event>) {
         let mut input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
+            screen_rect: Some(self.inside()),
             events,
             focused: true,
             ..RawInput::default()
@@ -534,6 +575,11 @@ impl Screen {
         }
         self.output = output;
         self.asks.extend(self.window.asks());
+    }
+
+    /// The whole window. If everything in it is larger, it has less room.
+    fn inside(&self) -> Rect {
+        Rect::from_min_size(Pos2::ZERO, self.size / self.ctx.zoom_factor())
     }
 
     fn press(&mut self, key: Key) {
@@ -571,6 +617,22 @@ impl Screen {
     fn point(&mut self, at: Pos2) {
         self.draw(vec![Event::PointerMoved(at)]);
         self.draw(vec![]);
+    }
+
+    /// Turns the wheel, and lets the pointer rest.
+    fn scroll(&mut self, by: f32) {
+        self.draw(vec![Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, by),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        }]);
+        // It's smooth
+        for _ in 0..60 {
+            self.draw(vec![]);
+        }
+        assert!(self.is_idle());
     }
 
     fn click(&mut self, at: Pos2, button: PointerButton) {
@@ -611,6 +673,8 @@ impl Screen {
                 is_reachable: node.supports_action(Action::Focus),
                 is_button: matches!(node.role(), Role::Button | Role::MenuItem),
                 is_on: node.toggled() == Some(Toggled::True),
+                role: node.role(),
+                live: node.live(),
             }
         });
         things.collect()
@@ -748,7 +812,7 @@ impl Screen {
     fn layers(&self) -> (Vec<Text>, Vec<Text>) {
         let mut texts = self.texts();
         // The status line is painted after the rest of the window
-        let status = self.size.y - STATUS_HEIGHT;
+        let status = self.inside().bottom() - STATUS_HEIGHT;
         let last = texts.iter().rposition(|(_, rect)| rect.top() > status);
         let on_top = texts.split_off(last.map_or(0, |last| last + 1));
         (texts, on_top)
@@ -813,6 +877,26 @@ fn every_state_says_what_it_should() {
     }
 }
 
+/// Checks that the window has room for each text.
+fn check_texts(screen: &Screen) {
+    check_room(screen.inside(), &screen.texts());
+}
+
+fn check_room(window: Rect, texts: &[Text]) {
+    assert!(!texts.is_empty());
+    for (n, (text, rect)) in texts.iter().enumerate() {
+        assert!(window.contains_rect(*rect), "{text:?} sticks out");
+        for (other, place) in &texts[n + 1..] {
+            let both = rect.intersect(*place);
+            let is_covered = both.width() > 1.0 && both.height() > 1.0;
+            assert!(
+                !is_covered,
+                "{text:?} and {other:?} at {rect:?}, {window:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn no_text_covers_another() {
     for (size, scale) in [
@@ -822,20 +906,10 @@ fn no_text_covers_another() {
         (SMALL, 1.25),
         (vec2(1920.0, 1080.0), 1.0),
     ] {
-        let window = Rect::from_min_size(Pos2::ZERO, size);
         in_every_state(size, scale, |screen, _| {
             for key in [Key::Num1, Key::Num2, Key::Num3] {
                 screen.press(key);
-                let texts = screen.texts();
-                assert!(!texts.is_empty());
-                for (n, (text, rect)) in texts.iter().enumerate() {
-                    assert!(window.contains_rect(*rect), "{text:?} sticks out");
-                    for (other, place) in &texts[n + 1..] {
-                        let both = rect.intersect(*place);
-                        let is_covered = both.width() > 1.0 && both.height() > 1.0;
-                        assert!(!is_covered, "{text:?} and {other:?} at {rect:?}, {size:?}");
-                    }
-                }
+                check_texts(screen);
             }
         });
     }
@@ -926,7 +1000,7 @@ fn every_number_in_the_table_has_its_details() {
     let clock = Clock::stopped(NOW);
     let day = |ago: i64| clock.date((TODAY - ago) * DAY + DAY / 2);
     let scan = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
-    let undermine = "Undermine, last scan each day";
+    let undermine = "Undermine, busiest hour each day";
     let mut screen = Screen::new(view(40));
     for (item, column, expected) in [
         (
@@ -1108,6 +1182,11 @@ fn the_rest_of_the_numbers_have_their_details_too() {
     ] {
         screen.point(screen.thing(thing).rect.center());
         assert_eq!(&screen.details(), expected, "{thing}");
+    }
+    // The keyboard needs that one the most
+    for days in ["7 days", "30 days", "90 days"] {
+        screen.tab_to(days);
+        assert_eq!(screen.details(), keys, "{days}");
     }
 
     // The list of signals and the names beside the chart say the same as the table
@@ -1325,6 +1404,12 @@ fn a_row_has_a_menu() {
             assert!(!screen.has("Copy the name"));
         }
     }
+    // The star is part of the row
+    let star = screen.thing("Watch Many Buttons").rect.center();
+    screen.click(star, PointerButton::Secondary);
+    assert_eq!(screen.on_top()[2], "Copy the name");
+    screen.press(Key::Escape);
+    assert_eq!(screen.asks, [Ask::Order(Order::Hide(STEADY))]);
     // Only the other button opens it
     screen.click(screen.cell(MANY, "Item"), PointerButton::Primary);
     assert!(!screen.has("Copy the name"));
@@ -1341,6 +1426,14 @@ fn a_row_has_a_menu() {
     assert_eq!(screen.on_top().len(), 3);
     for choice in screen.on_top() {
         assert!(window.contains_rect(screen.thing(&choice).rect), "{choice}");
+    }
+    // Also if the window gets smaller while it's open
+    let mut screen = Screen::new(view(40));
+    screen.click(screen.cell(CHEAP, "Listed"), PointerButton::Secondary);
+    screen.size = SMALL;
+    screen.draw(vec![]);
+    for choice in ["Watch", "Hide from the dashboard", "Copy the name"] {
+        assert!(window.contains_rect(screen.thing(choice).rect), "{choice}");
     }
 }
 
@@ -1394,6 +1487,47 @@ fn a_menu_works_with_the_keyboard() {
     screen.press(Key::Enter);
     assert_eq!(screen.asks, [Ask::Order(Order::Hide(FALLING))]);
     is_on(&screen, &row.name);
+
+    // The arrow keys can't get out of it sideways
+    screen.press_with(Modifiers::SHIFT, Key::F10);
+    for key in [Key::ArrowLeft, Key::ArrowRight] {
+        screen.press(key);
+        is_on(&screen, "Watch");
+    }
+    // Two keys can be in the same frame
+    let press = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    screen.draw(vec![
+        press(Key::ArrowDown),
+        press(Key::ArrowDown),
+        press(Key::Enter),
+    ]);
+    assert_eq!(screen.copied, ["Falling Leaf"]);
+    // A screen reader picks a choice without going there first
+    screen.press_with(Modifiers::SHIFT, Key::F10);
+    screen.asks.clear();
+    let request = ActionRequest {
+        action: Action::Click,
+        target_tree: TreeId::ROOT,
+        target_node: screen.thing("Hide from the dashboard").id,
+        data: None,
+    };
+    screen.draw(vec![Event::AccessKitActionRequest(request)]);
+    assert_eq!(screen.asks, [Ask::Order(Order::Hide(FALLING))]);
+
+    // The star has the same one, and gets the keyboard back
+    for (modifiers, key) in [(Modifiers::NONE, Key::Menu), (Modifiers::SHIFT, Key::F10)] {
+        screen.tab_to("Watch Rising Bread");
+        screen.press_with(modifiers, key);
+        is_on(&screen, "Watch");
+        screen.press(Key::Escape);
+        is_on(&screen, "Watch Rising Bread");
+    }
 }
 
 #[test]
@@ -1611,6 +1745,53 @@ fn the_figures_say_where_the_market_is() {
 }
 
 #[test]
+fn a_problem_has_a_reason_that_ends_like_a_sentence() {
+    let mut screen = Screen::new(View::default());
+    for (why, reason) in [
+        // On Windows, on a Mac, and from the app itself
+        ("Access is denied. (os error 5)", "Access is denied."),
+        ("Permission denied (os error 13)", "Permission denied."),
+        ("It can't be opened.", "It can’t be opened."),
+    ] {
+        let mut view = view(40);
+        view.status.problems = vec![Problem::Folder { why: why.into() }];
+        screen.open(view.clone());
+        let words = format!("Can’t look in the game’s folder. {reason} Check that ");
+        assert!(screen.has(&words), "{why}");
+        view.status.problems = vec![Problem::Storage {
+            is_full: false,
+            why: why.into(),
+        }];
+        screen.open(view);
+        let words = format!("Can’t open your saved data. {reason} A new file ");
+        assert!(screen.has(&words), "{why}");
+    }
+}
+
+#[test]
+fn news_is_read_out_by_itself() {
+    let mut view = without(RISING, true);
+    view.status.problems = vec![bad_file(false)];
+    let screen = Screen::new(view);
+    let mut news = screen.things();
+    news.retain(|thing| thing.live.is_some());
+    for (words, role, live) in [
+        (
+            "Can’t read ForeverTrading’s file. ",
+            Role::Alert,
+            Live::Assertive,
+        ),
+        ("Rising Bread is hidden", Role::Status, Live::Polite),
+        ("Read 7,412 prices", Role::Status, Live::Polite),
+    ] {
+        let place = news.iter().position(|thing| thing.name.starts_with(words));
+        let thing = news.remove(place.unwrap());
+        assert_eq!((thing.role, thing.live), (role, Some(live)));
+    }
+    assert!(news.is_empty(), "{news:?}");
+}
+
+#[test]
 fn a_problem_comes_with_a_way_out() {
     let mut screen = Screen::new(View::default());
     let no_prices = |problem| View {
@@ -1660,6 +1841,21 @@ fn a_problem_comes_with_a_way_out() {
         screen.click_on(button);
         assert_eq!(screen.asks, [ask]);
     }
+}
+
+#[test]
+fn the_buttons_of_a_notice_are_in_reading_order() {
+    let mut view = view(40);
+    view.problem = Some(damaged());
+    let mut screen = Screen::new(view);
+    let first = screen.tab_to("Try again").rect;
+    screen.press(Key::Tab);
+    let second = screen.focus().unwrap();
+    assert_eq!(second.name, "Use a new file");
+    assert_eq!(first.right() + 8.0, second.rect.left());
+    // The notice ends 12 from the side of the window, and its last button 17 before that
+    let end = screen.thing("Can’t open your saved data").rect.right();
+    assert_eq!(second.rect.right(), end - 17.0);
 }
 
 #[test]
@@ -1752,6 +1948,156 @@ fn an_item_that_left_the_table_keeps_its_place() {
 }
 
 #[test]
+fn the_keyboard_goes_on_where_an_item_left_or_came_back() {
+    let mut screen = Screen::new(View::default());
+    let change = |screen: &mut Screen, view: View| {
+        screen.window.set(view);
+        screen.draw(vec![]);
+        screen.settle();
+        screen.focus().unwrap()
+    };
+    for (item, thing, is_hidden) in [
+        (RISING, "Watch Rising Bread", true),
+        (RISING, "Rising Bread. Signal: Rising. Price", true),
+        (WATCHED, "Stop watching Watched Pot", false),
+    ] {
+        screen.open(view(40));
+        screen.focus_on(thing);
+        let undo = change(&mut screen, without(item, is_hidden));
+        assert_eq!(undo.name, "Undo", "{thing}");
+        assert!(screen.has_ring(undo.rect));
+        let row = change(&mut screen, view(40));
+        assert_eq!(row.rect.y_range(), screen.star(item).unwrap().y_range());
+        assert_eq!(row.role, Role::Label);
+    }
+    // It stays where it is if that wasn't the item
+    screen.focus_on("Watch Cheap Trick");
+    for view in [without(RISING, true), view(40)] {
+        assert_eq!(change(&mut screen, view).name, "Watch Cheap Trick");
+    }
+}
+
+#[test]
+fn a_row_with_the_keyboard_stays_in_sight() {
+    let mut screen = Screen::of_size(SMALL, view(40));
+    // The list of items ends above the status line
+    let list = |screen: &Screen| {
+        let head = screen.thing("Item").rect.bottom();
+        Rangef::new(head, SMALL.y - STATUS_HEIGHT)
+    };
+    let is_in_sight = |screen: &Screen| {
+        let row = screen.focus().unwrap().rect;
+        list(screen).contains(row.top()) && list(screen).contains(row.bottom())
+    };
+    screen.point(pos2(400.0, 560.0));
+    screen.tab_to("Falling Leaf. Signal: Falling. Price");
+    assert!(is_in_sight(&screen));
+    assert!(screen.details().starts_with("Falling Leaf, "));
+    // The wheel can turn it away, and then it doesn't explain what isn't there
+    screen.scroll(-1000.0);
+    assert!(!is_in_sight(&screen));
+    assert_eq!(screen.details(), "");
+    screen.scroll(1000.0);
+    assert!(screen.details().starts_with("Falling Leaf, "));
+
+    // After new prices, it's the last one in the list
+    let mut later = view(40);
+    let items = &mut Arc::make_mut(later.dashboard.as_mut().unwrap()).items;
+    let place = items.iter().position(|item| item.id == FALLING).unwrap();
+    let falling = items.remove(place);
+    items.push(falling);
+    screen.window.set(later);
+    screen.draw(vec![]);
+    screen.settle();
+    assert!(is_in_sight(&screen));
+    assert!(screen.details().starts_with("Falling Leaf, "));
+}
+
+#[test]
+fn everything_can_be_larger_if_there_is_room() {
+    let ctrl = Modifiers::CTRL.plus(Modifiers::COMMAND);
+    let is_close = |a: f32, b: f32| (a - b).abs() < 0.001;
+    let mut screen = Screen::new(view(40));
+    for (size, most) in [
+        (SMALL, 1.0),
+        (vec2(3000.0, 700.0), 1.0),
+        (BIG, 1.3),
+        (vec2(1920.0, 1280.0), 2.0),
+    ] {
+        screen.size = size;
+        screen.draw(vec![]);
+        // One step less fits too
+        screen.ctx.set_zoom_factor(most - 0.1);
+        screen.draw(vec![]);
+        assert!(is_close(screen.output.pixels_per_point, most - 0.1));
+        for _ in 0..3 {
+            screen.press_with(ctrl, Key::Plus);
+            assert!(is_close(screen.output.pixels_per_point, most), "{size:?}");
+        }
+        for key in [Key::Num1, Key::Num2, Key::Num3] {
+            screen.press(key);
+            check_texts(&screen);
+        }
+    }
+    // The window gets smaller
+    screen.size = SMALL;
+    screen.draw(vec![]);
+    assert_eq!(screen.output.pixels_per_point, 1.0);
+    check_texts(&screen);
+}
+
+#[test]
+fn a_name_that_is_cut_off_is_whole_in_the_details() {
+    let long = |item| {
+        format!(
+            "{} With a Name That Is Too Long for Every Place",
+            name(item)
+        )
+    };
+    let rising = long(RISING);
+    for size in [BIG, SMALL] {
+        let mut view = view(40);
+        for item in &mut Arc::make_mut(view.dashboard.as_mut().unwrap()).items {
+            item.name = long(item.id);
+        }
+        let mut screen = Screen::of_size(size, view);
+        let signal = screen.thing(&format!("{rising}. Rising. "));
+        let right = screen.thing("Day on the chart").rect.right();
+        let (texts, _) = screen.layers();
+        let beside_the_chart = texts.iter().find(|(text, place)| {
+            *text == rising && (right..right + 200.0).contains(&place.left())
+        });
+        // In the table, it's the title
+        for (at, expected) in [
+            (
+                signal.rect.center(),
+                format!("Rising, {rising}, Fair price now: "),
+            ),
+            (
+                beside_the_chart.unwrap().1.center(),
+                format!("50% above normal, {rising}, Price now: "),
+            ),
+            (screen.cell(STEADY, "Item"), long(STEADY)),
+        ] {
+            screen.point(at);
+            let details = screen.details();
+            assert!(details.starts_with(&expected), "{details}");
+        }
+    }
+    // A short one isn't there again
+    let mut screen = Screen::new(view(40));
+    screen.point(screen.cell(STEADY, "Item"));
+    assert_eq!(screen.details(), "");
+}
+
+#[test]
+fn one_price_is_one() {
+    let mut view = view(40);
+    view.status.updates[0].prices = 1;
+    assert!(Screen::new(view).has("Read 1 price from ForeverTrading at "));
+}
+
+#[test]
 fn an_idle_window_is_not_drawn_again() {
     in_every_state(BIG, 1.0, |screen, _| {
         screen.settle();
@@ -1788,9 +2134,19 @@ fn it_works_at_any_size() {
 
 #[test]
 fn details_are_never_cut_off() {
+    let mut long_names = view(40);
+    for item in &mut Arc::make_mut(long_names.dashboard.as_mut().unwrap()).items {
+        item.name = format!("{} With a Name That Goes On and On and On", item.name);
+    }
     // The last one is narrower than the window can be, so there the chart is near the right edge
-    for size in [BIG, SMALL, vec2(340.0, 900.0)] {
-        let mut screen = Screen::of_size(size, view(40));
+    for (size, view) in [
+        (BIG, view(40)),
+        (BIG, long_names.clone()),
+        (SMALL, view(40)),
+        (SMALL, long_names),
+        (vec2(340.0, 900.0), view(40)),
+    ] {
+        let mut screen = Screen::of_size(size, view);
         let window = Rect::from_min_size(Pos2::ZERO, size);
         let row = screen.star(FALLING).unwrap().center().y;
         for y in [200.0, row] {
@@ -1802,6 +2158,8 @@ fn details_are_never_cut_off() {
                         && details.fill == look::TOOLTIP
                     {
                         assert!(window.contains_rect(details.rect), "{details:?}");
+                        let (_, texts) = screen.layers();
+                        check_room(details.rect.shrink(9.0), &texts);
                         found += 1;
                     }
                 }

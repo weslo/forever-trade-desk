@@ -10,7 +10,7 @@ use crate::clock::Clock;
 use crate::desk::View;
 use crate::market::Market;
 use crate::watch::Game;
-use crate::words::{self, count};
+use crate::words::{self, number_of};
 
 pub const TOP_HEIGHT: f32 = 48.0;
 pub const STATUS_HEIGHT: f32 = 28.0;
@@ -102,11 +102,11 @@ fn words_about(view: &View, clock: &Clock) -> (String, String) {
             Game::Found { .. } => ("Watching for new prices".into(), "Found the game".into()),
         };
     };
-    let (prices, source) = (count(last.prices), last.source.name());
+    let (prices, source) = (number_of(last.prices, "price"), last.source.name());
     let when = clock.when(last.time);
     if is_first_day && is_found {
         (
-            format!("Found the game and {source}. Read {prices} prices {when}"),
+            format!("Found the game and {source}. Read {prices} {when}"),
             "Prices update by themselves after /reload or logging out".into(),
         )
     } else {
@@ -115,7 +115,7 @@ fn words_about(view: &View, clock: &Clock) -> (String, String) {
         } else {
             ""
         };
-        let words = format!("Read {prices} prices from {source} {when}{gone}");
+        let words = format!("Read {prices} from {source} {when}{gone}");
         (words, String::new())
     }
 }

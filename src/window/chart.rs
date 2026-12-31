@@ -7,7 +7,7 @@ use eframe::egui::{
 };
 
 use super::State;
-use super::facts::{Facts, percent, shade, strong_shade};
+use super::facts::{Facts, percent, shade, strong_shade, with_name};
 use super::look;
 use super::parts::{self, RADIUS};
 use crate::dashboard::Item;
@@ -85,6 +85,9 @@ fn views(ui: &Ui, inner: Rect, facts: &Facts, state: &mut State) {
         if control.clicked() {
             state.days = days;
         }
+        if state.hover.has_keyboard(ui, &control) {
+            state.hover.explain(group, Align::Max, facts.views());
+        }
         let (style, color) = if is_on {
             painter.rect_filled(button, 0.0, look::BUTTON);
             (look::CONTROL_BOLD, look::GOLD_VALUE)
@@ -114,7 +117,8 @@ fn views(ui: &Ui, inner: Rect, facts: &Facts, state: &mut State) {
 fn figures(ui: &Ui, inner: Rect, facts: &Facts, state: &mut State) {
     let dashboard = facts.dashboard;
     let middle = dashboard.middle(dashboard.today).map(percent);
-    let week_ago = dashboard.middle_a_week_ago().map(percent);
+    let week_ago = dashboard.middle_a_week_ago();
+    let week_ago = week_ago.map(|(_, middle)| percent(middle));
     let [below, near, above] = dashboard.spread();
     let known = |percent: Option<i64>| percent.map_or("\u{2013}".into(), change);
     let strong = look::TEXT_STRONG;
@@ -128,7 +132,7 @@ fn figures(ui: &Ui, inner: Rect, facts: &Facts, state: &mut State) {
     let (blue, coral) = (look::PRICE_BELOW, look::PRICE_ABOVE);
     let figures = [
         (facts.middle_name(), known(middle), color),
-        ("7 days ago".into(), known(week_ago), strong),
+        (facts.week_ago_name(), known(week_ago), strong),
         ("Below normal".into(), below.to_string(), blue),
         ("Within 5%".into(), near.to_string(), strong),
         ("Above normal".into(), above.to_string(), coral),
@@ -324,6 +328,7 @@ impl<'a> Chart<'a> {
         self.beyond(ui, look::TEXT_STRONG, |day| {
             self.facts.dashboard.middle(day)
         });
+        self.starts_on(ui);
         self.names(ui, &picked, on, state);
         if let Some(day) = day.or(state.day) {
             parts::upright(painter, self.x(day), self.plot.y_range(), look::OUTLINE);
@@ -386,14 +391,21 @@ impl<'a> Chart<'a> {
             }
             last = name;
         }
-        let empty = self.x(self.first) - self.plot.left();
+    }
+
+    /// Says when the prices start, if that's after the left side: before the lines, or over them if there's no room.
+    fn starts_on(&self, ui: &Ui) {
+        if self.first == self.start {
+            return;
+        }
         let date = self.facts.clock.date(self.facts.dated(self.first));
         let words = format!("Prices start on {date}");
-        if empty > parts::width(painter, small, &words) + 20.0 {
-            let at = pos2(self.x(self.first) - 12.0, self.plot.top() + 14.0);
-            let soft = look::TEXT_SOFT;
-            parts::text(painter, at, Align::Max, small, soft, &words);
-        }
+        let (painter, style) = (ui.painter(), look::CHART);
+        let left = self.x(self.first) - 12.0 - parts::width(painter, style, &words);
+        let at = pos2(left.max(self.plot.left() + 8.0), self.plot.top() + 14.0);
+        let soft = look::TEXT_SOFT;
+        let place = parts::text(painter, at, Align::Min, style, soft, &words);
+        parts::say(ui, "start", place, Role::Label, &words);
     }
 
     /// Fills the space between the middle line and normal.
@@ -530,8 +542,10 @@ impl<'a> Chart<'a> {
             let value = change(name.percent);
             parts::text(painter, number, Align::Max, bold, shade, &value);
             let at = pos2(left + 49.0, name.y);
-            parts::text_within(painter, at, NAMES_WIDTH - 49.0, style, color, &words);
+            let width = NAMES_WIDTH - 49.0;
+            let is_cut_off = parts::text_within(painter, at, width, style, color, &words);
             let is_on = state.hover.explain_on(ui, place, || match name.item {
+                Some(item) if is_cut_off => with_name(self.facts.against_normal(item), item),
                 Some(item) => self.facts.against_normal(item),
                 None => self.facts.middle(),
             });
@@ -569,7 +583,7 @@ impl<'a> Chart<'a> {
             info
         });
         parts::focus_ring(ui, &slider, true);
-        if state.hover.has_keyboard(&slider) {
+        if state.hover.has_keyboard(ui, &slider) {
             self.explain(state, day, None);
         }
     }

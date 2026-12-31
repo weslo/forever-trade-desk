@@ -1,7 +1,7 @@
 //! What the window paints besides its words: lines, colours and marks
 
+use eframe::egui::Mesh;
 use eframe::egui::epaint::{ColorMode, PathShape};
-use eframe::egui::{Mesh, Rangef};
 
 use super::*;
 
@@ -322,6 +322,44 @@ fn the_space_between_the_middle_and_normal_is_blue_or_coral() {
 }
 
 #[test]
+fn a_chart_with_few_days_says_when_they_start() {
+    let clock = Clock::stopped(NOW);
+    let mut screen = Screen::new(View::default());
+    for size in [BIG, SMALL] {
+        screen.size = size;
+        // Until day 7, the chart starts with the first one
+        screen.open(view(6));
+        assert!(!screen.has("Prices start on "));
+        for days in [7, 10, 24, 27, 29, 40, 89, 90] {
+            screen.open(view(days));
+            for (key, shown) in [(Key::Num1, 7), (Key::Num2, 30), (Key::Num3, 90)] {
+                screen.press(key);
+                let words = format!(
+                    "Prices start on {}",
+                    clock.date((TODAY - days + 1) * DAY + DAY / 2)
+                );
+                let texts = screen.texts().into_iter();
+                let mut places = texts.filter_map(|(text, place)| (text == words).then_some(place));
+                let place = places.next();
+                assert_eq!(place.is_some(), days < shown, "{days} of {shown}");
+                assert_eq!((places.next(), screen.has(&words)), (None, days < shown));
+                // It's before the lines, or else at the left side
+                let Some(place) = place else {
+                    continue;
+                };
+                let plot = screen.plot();
+                let start = plot.right() - plot.width() * (days - 1) as f32 / (shown - 1) as f32;
+                assert!(plot.contains_rect(place));
+                let is_before = (start - 12.0 - place.right()).abs() < 1.5;
+                assert!(is_before || (place.left() - plot.left() - 8.0).abs() < 1.5);
+                let has_room = start - plot.left() > place.width() + 22.0;
+                assert!(is_before || !has_room, "{days} of {shown}");
+            }
+        }
+    }
+}
+
+#[test]
 fn the_days_are_under_the_chart() {
     let clock = Clock::stopped(NOW);
     let name = |ago| match ago {
@@ -635,6 +673,90 @@ fn a_bar_shows_how_far_a_price_is_from_fair() {
         let change = crate::words::change(price / 10 - 100);
         let row = beside(&screen, Rangef::new(20.0, 1260.0), y);
         assert!(row.contains(&(change, color)), "{row:?}");
+    }
+}
+
+#[test]
+fn a_very_long_number_is_there_without_its_bar() {
+    let mut screen = Screen::new(View::default());
+    // How many times its fair price an item costs today
+    for (times, has_bar) in [(2, true), (10, true), (11, false), (12_000, false)] {
+        for size in [BIG, SMALL] {
+            screen.size = size;
+            let price = |_, ago| Some((if ago == 0 { 1000 * times } else { 1000 }, 100));
+            screen.open(view_of(dashboard(40, price)));
+            let row = screen.star(STEADY).unwrap();
+            let words = crate::words::change((times - 1) * 100);
+            let mut texts = screen.texts().into_iter();
+            let is_it = |(text, place): &(String, Rect)| {
+                *text == words && row.y_range().contains(place.center().y)
+            };
+            let number = texts.find(is_it).unwrap().1;
+            let mut shapes = screen.shapes().into_iter();
+            let bar = shapes.find_map(|(_, shape)| match shape {
+                Shape::Rect(bar) => (bar.rect.height() == 8.0
+                    && row.y_range().contains(bar.rect.center().y))
+                .then_some(bar.rect),
+                _ => None,
+            });
+            assert_eq!(bar.is_some(), has_bar, "{words}, {size:?}");
+            assert!(
+                bar.is_none_or(|bar| bar.right() + 3.0 < number.left()),
+                "{words}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_step_that_is_done_has_a_tick() {
+    let mut screen = Screen::new(View::default());
+    for is_installed in [false, true] {
+        let addons = [Source::ForeverTrading];
+        let status = Status {
+            game: found(),
+            installed: addons.into_iter().filter(|_| is_installed).collect(),
+            ..Status::default()
+        };
+        screen.open(View {
+            status,
+            ..View::default()
+        });
+        let steps = [
+            "ForeverTrading is installed.",
+            "Install ForeverTrading.",
+            "Open the auction house in the game and let it scan.",
+            "Type /reload, or log out.",
+        ];
+        let steps = steps.into_iter().filter(|words| screen.has(words));
+        for (n, words) in steps.enumerate() {
+            let row = screen.thing(words).rect;
+            let place =
+                Rect::from_center_size(row.left_center() + vec2(11.0, 0.0), vec2(22.0, 22.0));
+            let is_done = n == 0 && is_installed;
+            let shapes = screen.shapes();
+            let line = shapes.iter().find_map(|(_, shape)| match shape {
+                Shape::Rect(step) if step.rect == place => Some(step.stroke),
+                _ => None,
+            });
+            let color = if is_done {
+                look::GOLD
+            } else {
+                look::CONTROL_BORDER
+            };
+            assert_eq!(line, Some(Stroke::new(1.0, color)), "{words}");
+            let has_tick = shapes.iter().any(|(_, shape)| match shape {
+                Shape::Path(tick) => {
+                    let color = ColorMode::Solid(look::GOLD_VALUE);
+                    tick.stroke.color == color && place.contains_rect(shape.visual_bounding_rect())
+                }
+                _ => false,
+            });
+            assert_eq!(has_tick, is_done, "{words}");
+            let number = beside(&screen, place.x_range(), place.center().y);
+            let expected = [(format!("{}", n + 1), look::GOLD_VALUE)];
+            assert_eq!(number, if is_done { &[] } else { &expected[..] });
+        }
     }
 }
 

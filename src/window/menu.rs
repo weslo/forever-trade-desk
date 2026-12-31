@@ -1,8 +1,8 @@
 //! Menus: the markets to pick from, and what can be done with an item.
 
 use eframe::egui::{
-    Align, Area, Context, EventFilter, Id, Key, Modifiers, Order as Layer, Pos2, Rect, Response,
-    Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Align, Area, Context, EventFilter, Id, InputState, Key, Modifiers, Order as Layer, Pos2, Rect,
+    Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 
 use super::look;
@@ -25,7 +25,6 @@ pub struct Menu {
     on: usize,
     /// What the keyboard goes back to when it closes
     from: Option<Id>,
-    is_new: bool,
 }
 
 enum About {
@@ -62,7 +61,6 @@ impl Menu {
             at: button.rect.right_bottom() + vec2(0.0, 4.0),
             on: markets.position(is_shown).unwrap_or_default(),
             from: button.has_focus().then_some(button.id),
-            is_new: true,
         }
     }
 
@@ -76,7 +74,6 @@ impl Menu {
             at,
             on: 0,
             from: from.map(|from| from.id),
-            is_new: true,
         }
     }
 
@@ -127,8 +124,10 @@ impl Menu {
         let height = (rows as f32 * ROW_HEIGHT + 2.0 * EDGE).min(window.height() - 16.0);
         let left = left.min(window.right() - 8.0 - width).max(8.0);
         let mut top = self.at.y;
-        if top + height > window.bottom() - 8.0 {
-            top = (top - height).max(8.0);
+        let lowest = window.bottom() - 8.0 - height;
+        if top > lowest {
+            // The window can be smaller than when it opened
+            top = (top - height).min(lowest).max(8.0);
         }
         Rect::from_min_size(pos2(left, top), vec2(width, height))
     }
@@ -175,6 +174,12 @@ pub fn show(ctx: &Context, view: &View, state: &mut State) {
         let close = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
         is_closed |= close(Key::Escape) | close(Key::Tab);
     });
+    // A key picks the row that the arrow keys moved to, although egui hears of that one frame later
+    let by_key =
+        |input: &InputState| input.key_pressed(Key::Enter) || input.key_pressed(Key::Space);
+    if picked.is_some() && ctx.input(by_key) {
+        picked = Some(menu.on);
+    }
     let is_picked = picked.is_some();
     match picked.map(|n| choices.swap_remove(n).pick) {
         Some(Pick::Order(order)) => state.asks.push(Ask::Order(order)),
@@ -188,7 +193,6 @@ pub fn show(ctx: &Context, view: &View, state: &mut State) {
             (None, None) => {}
         });
     } else {
-        menu.is_new = false;
         state.menu = Some(menu);
     }
 }
@@ -218,9 +222,9 @@ fn show_choice(
         // The keyboard stays in the menu until it closes
         let filter = EventFilter {
             tab: true,
+            horizontal_arrows: true,
             vertical_arrows: true,
             escape: true,
-            ..EventFilter::default()
         };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(control.id, filter));
     }
@@ -238,7 +242,7 @@ fn show_choice(
     let (mut style, mut color) = (look::BODY, look::TEXT);
     if matches!(menu.about, About::Markets) {
         (style, color) = if choice.is_on {
-            parts::tick(painter, pos2(left + 8.0, y), look::GOLD_VALUE);
+            parts::tick(painter, pos2(left + 8.0, y), 16.0);
             (look::BODY_BOLD, look::GOLD_VALUE)
         } else {
             (look::ITEM, look::TEXT_STRONG)
@@ -270,7 +274,7 @@ pub fn step(ctx: &Context, view: &View, state: &mut State) {
             input.num_presses(Key::ArrowUp),
         )
     });
-    if rows > 0 && !menu.is_new {
+    if rows > 0 {
         menu.on = (menu.on + down + up * (rows - 1)) % rows;
     }
 }

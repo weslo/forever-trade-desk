@@ -58,11 +58,10 @@ fn no_prices(ui: &Ui, space: Rect, view: &View, state: &mut State) {
         let row = Rect::from_min_size(page.at, vec2(inner.width(), 32.0));
         let y = row.center().y;
         let number = Rect::from_center_size(pos2(row.left() + 11.0, y), vec2(22.0, 22.0));
+        step(painter, number, (!is_done).then_some(n + 1));
         let color = if is_done {
-            parts::tick(painter, number.center(), look::GOLD_VALUE);
             look::TEXT_MUTED
         } else {
-            step(painter, number, n + 1);
             look::TEXT
         };
         let at = pos2(number.right() + 12.0, y);
@@ -81,10 +80,13 @@ fn no_prices(ui: &Ui, space: Rect, view: &View, state: &mut State) {
     page.line(look::BODY, soft, words, Role::Label);
 }
 
-/// The number of a step, in a box
-fn step(painter: &Painter, place: Rect, number: usize) {
-    let line = Stroke::new(1.0, look::CONTROL_BORDER);
-    painter.rect_stroke(place, RADIUS, line, StrokeKind::Inside);
+/// The number of a step, in a box. One that's done has a tick.
+fn step(painter: &Painter, place: Rect, number: Option<usize>) {
+    let edge = number.map_or(look::GOLD, |_| look::CONTROL_BORDER);
+    painter.rect_stroke(place, RADIUS, Stroke::new(1.0, edge), StrokeKind::Inside);
+    let Some(number) = number else {
+        return parts::tick(painter, place.center(), 14.0);
+    };
     let (style, gold) = (look::SMALL_BOLD, look::GOLD_VALUE);
     let number = number.to_string();
     parts::text(painter, place.center(), Align::Center, style, gold, &number);

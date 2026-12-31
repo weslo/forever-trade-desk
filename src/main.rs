@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use eframe::{egui, glow};
 use forever_trade_desk::clock::Clock;
 use forever_trade_desk::desk::{Desk, Order};
-use forever_trade_desk::window::{Ask, PAGE, Window};
+use forever_trade_desk::window::{Ask, PAGE, SMALLEST, Window};
 use forever_trade_desk::{game, storage, system};
 
 #[cfg(all(feature = "test-port", not(debug_assertions)))]
@@ -21,7 +21,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 900.0])
-            .with_min_inner_size([960.0, 640.0])
+            .with_min_inner_size(SMALLEST)
             // No icon yet. Without this, it would be egui's.
             .with_icon(egui::IconData::default()),
         ..Default::default()

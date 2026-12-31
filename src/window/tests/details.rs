@@ -1,7 +1,8 @@
 //! The facts behind the numbers in markets of another kind: with one source, with gaps, and with few days
 
-use super::facts::Facts;
+use super::facts::{Facts, percent};
 use super::*;
+use crate::signals;
 use crate::test_zone;
 
 /// What the window says about a market at a moment, when it shows 30 days
@@ -266,4 +267,259 @@ fn a_screen_reader_hears_all_of_it() {
         "Many Buttons. Many listed. Listed: 520. Usually listed: 100. Compared to usual: 5.2×. Threshold: 3×. {scan}"
     );
     assert_eq!(screen.thing("Many Buttons. Many listed").name, expected);
+}
+
+#[test]
+fn an_item_can_be_there_without_ever_having_a_price() {
+    let clock = Clock::stopped(NOW);
+    let look = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
+    let words = |details: parts::Details| details.words();
+    // Nobody sells it
+    let market = never_sold(dashboard(40, price), GONE);
+    say(&market, &clock, |facts| {
+        let gone = item(&market, GONE);
+        assert_eq!(facts.last_listed(gone), None);
+        let flag = format!("None listed. Listed: 0. {look}");
+        for details in [
+            facts.flag(gone),
+            facts.price(gone),
+            facts.fair(gone),
+            facts.against_fair(gone),
+            facts.against_normal(gone),
+            facts.change(gone),
+        ] {
+            assert_eq!(words(details), flag);
+        }
+        let listed = format!("0 listed. Many listed at: 3×. {look}");
+        assert_eq!(words(facts.listed(gone)), listed);
+        let row = format!("Gone Fishing Rod. Signal: None listed. Listed: 0. {look}");
+        assert_eq!(words(facts.row(gone)), row);
+    });
+    // Its first price is doubted
+    let market = never_sold(dashboard(40, price), DOUBTED);
+    say(&market, &clock, |facts| {
+        let doubted = item(&market, DOUBTED);
+        let since = format!("Today, {}", clock.time(SCANNED - 3 * 60));
+        let flag =
+            format!("Doubted. Low price first seen: {since}. Settled by: The next price. {look}");
+        assert_eq!(words(facts.flag(doubted)), flag);
+        assert_eq!(words(facts.price(doubted)), flag);
+        let row = format!(
+            "Doubtful Gem. Signal: Doubted. Doubted low price: {since}. Listed: 100. {look}"
+        );
+        assert_eq!(words(facts.row(doubted)), row);
+    });
+}
+
+#[test]
+fn a_doubted_price_shows_before_there_are_flags() {
+    let clock = Clock::stopped(NOW);
+    let since = |now| {
+        let clock = Clock::stopped(now);
+        let market = dashboard(3, price);
+        say(&market, &clock, |facts| {
+            let doubted = item(&market, DOUBTED);
+            assert_eq!(value(&facts.price(doubted), "Doubted low price"), {
+                value(&facts.row(doubted), "Doubted low price")
+            });
+            assert_eq!(
+                value(&facts.price(item(&market, STEADY)), "Doubted low price"),
+                None
+            );
+            value(&facts.price(doubted), "Doubted low price").unwrap()
+        })
+    };
+    let (first, day) = (SCANNED - 3 * 60, clock.date(SCANNED));
+    assert_eq!(since(NOW), format!("Today, {}", clock.time(first)));
+    assert_eq!(
+        since(NOW + 2 * DAY),
+        format!("{day}, {}", clock.time(first))
+    );
+}
+
+#[test]
+fn a_change_of_the_market_is_rounded_like_one_of_an_item() {
+    for normal in 1..=400 {
+        for price in 1..=800 {
+            let change = f64::from(price) / f64::from(normal) - 1.0;
+            let expected = signals::percent(price.into(), normal.into());
+            assert_eq!(percent(change), expected, "{price}, {normal}");
+        }
+    }
+    // Halfway between two items
+    for (change, expected) in [
+        (0.285, 29),
+        (0.2849, 28),
+        (-0.285, -29),
+        (0.005, 1),
+        (0.0, 0),
+    ] {
+        assert_eq!(percent(change), expected, "{change}");
+    }
+}
+
+#[test]
+fn a_day_without_prices_says_which_day_they_are_from() {
+    let clock = Clock::stopped(NOW);
+    // The last scan before the break found only some of them
+    let market = dashboard_of(40, |id, ago| {
+        let is_there = !(5..=8).contains(&ago) && (ago != 9 || id < DOUBTED);
+        is_there.then_some(scanned(id, ago, price(id, ago)?))
+    });
+    let from = |ago| say(&market, &clock, |facts| facts.day(TODAY - ago, None).source);
+    let last = clock.date((TODAY - 9) * DAY + DAY / 2);
+    assert_eq!(from(4), "ForeverTrading");
+    for ago in 5..=8 {
+        assert_eq!(from(ago), format!("ForeverTrading on {last}"));
+    }
+    assert_eq!(from(9), "ForeverTrading");
+}
+
+#[test]
+fn an_item_that_is_back_says_since_when() {
+    let clock = Clock::stopped(NOW);
+    let date = |ago: i64| clock.date((TODAY - ago) * DAY + DAY / 2);
+    // One item was gone for 8 days, and one for longer than the chart goes back
+    let market = dashboard_of(40, |id, ago| {
+        let is_there = match id {
+            STEADY => !(1..=8).contains(&ago),
+            CHEAP => !(1..=38).contains(&ago),
+            _ => true,
+        };
+        is_there.then_some(scanned(id, ago, price(id, ago)?))
+    });
+    let scan = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
+    let words = |details: parts::Details| details.words();
+    say(&market, &clock, |facts| {
+        let steady = item(&market, STEADY);
+        assert_eq!((steady.numbers.fair, steady.flags.len()), (None, 0));
+        let why = format!(
+            "Price before this one: {}. Fair price uses: The 7 days before",
+            date(9)
+        );
+        let no_fair = format!("No fair price. {why}. {scan}");
+        assert_eq!(words(facts.fair(steady)), no_fair);
+        assert_eq!(words(facts.against_fair(steady)), no_fair);
+        assert_eq!(
+            words(facts.flag(steady)),
+            format!("No signal. {why}. {scan}")
+        );
+        let row = words(facts.row(steady));
+        assert!(
+            row.contains(&format!("Price now: 8g 00s. {why}. 30-day change: ")),
+            "{row}"
+        );
+        // The first day of the view had a price
+        assert!(facts.change(steady).title.ends_with(" in 30 days"));
+
+        let cheap = item(&market, CHEAP);
+        let few = "1 of 7 days. Days of prices: 1. Signals need: 7";
+        assert_eq!(words(facts.change(cheap)), format!("{few}. {scan}"));
+        let row = words(facts.row(cheap));
+        let why = format!(
+            "Price before this one: {}. Fair price uses: The 7 days before",
+            date(39)
+        );
+        assert!(
+            row.contains(&format!("{why}. First price in 30 days: Today. ")),
+            "{row}"
+        );
+    });
+}
+
+#[test]
+fn a_blank_change_says_when_the_prices_start() {
+    let clock = Clock::stopped(NOW);
+    // This one has been there for 10 days, so there's nothing to compare with
+    let market = dashboard(40, |id, ago| {
+        price(id, ago).filter(|_| id != CHEAP || ago < 10)
+    });
+    let scan = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
+    let start = format!(
+        "First price in 30 days: {}",
+        clock.date((TODAY - 9) * DAY + DAY / 2)
+    );
+    say(&market, &clock, |facts| {
+        let cheap = item(&market, CHEAP);
+        let change = facts.change(cheap).words();
+        assert_eq!(change, format!("No 30-day change. {start}. {scan}"));
+        assert!(
+            facts
+                .row(cheap)
+                .words()
+                .contains(&format!("{start}. Listed: "))
+        );
+        // The others have a change, or a flag that says why not
+        for id in [STEADY, GONE] {
+            assert!(!facts.row(item(&market, id)).words().contains("First price"));
+        }
+        assert!(
+            facts
+                .change(item(&market, NEW))
+                .words()
+                .starts_with("3 of 7 days. ")
+        );
+    });
+    // On the first day, that's so for all of them
+    let market = dashboard(1, price);
+    let row = say(&market, &clock, |facts| {
+        facts.row(item(&market, STEADY)).words()
+    });
+    assert!(!row.contains("First price"), "{row}");
+}
+
+#[test]
+fn a_week_is_counted_from_the_newest_price() {
+    let labels = |now| {
+        let clock = Clock::stopped(now);
+        let market = dashboard(40, price);
+        let mut screen = Screen::new(View::default());
+        screen.window.clock = Clock::stopped(now);
+        screen.open(view_of(market.clone()));
+        say(&market, &clock, |facts| {
+            let middle = facts.middle().lines;
+            let labels = middle.into_iter().map(|(label, _)| label);
+            let mut labels: Vec<_> = labels.skip(1).take(2).collect();
+            let fair = facts.fair(item(&market, FALLING)).lines;
+            labels.push(fair.last().unwrap().0.clone());
+            // The same words are under the chart
+            assert!(screen.shows(&labels[0]) && screen.has(&format!("{}: 0%", labels[0])));
+            labels
+        })
+    };
+    assert_eq!(labels(NOW), ["7 days ago", "30 days ago", "7 days ago"]);
+    let before = ["7 days before", "30 days before", "7 days before"];
+    assert_eq!(labels(NOW + DAY), before);
+    // With fewer days, it's the first one
+    let clock = Clock::stopped(NOW);
+    let name = |days| {
+        say(&dashboard(days, price), &clock, |facts| {
+            facts.week_ago_name()
+        })
+    };
+    assert_eq!(
+        [name(4), name(5), name(8)],
+        ["7 days ago", "4 days ago", "7 days ago"]
+    );
+}
+
+#[test]
+fn a_fair_price_says_what_each_source_has_of_a_day() {
+    let clock = Clock::stopped(NOW);
+    let from = |market: &Dashboard| {
+        say(market, &clock, |facts| {
+            facts.fair(item(market, STEADY)).source
+        })
+    };
+    let (undermine, scans) = (
+        "Undermine, busiest hour each day",
+        "ForeverTrading, last scan each day",
+    );
+    assert_eq!(from(&dashboard(40, price)), undermine);
+    assert_eq!(from(&only_scans(40)), scans);
+    let mixed = dashboard_of(40, |id, ago| {
+        let saved = if ago == 2 { scanned } else { by_day };
+        Some(saved(id, ago, price(id, ago)?))
+    });
+    assert_eq!(from(&mixed), format!("{undermine}. {scans}"));
 }
