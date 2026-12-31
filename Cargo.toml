@@ -12,7 +12,10 @@ publish = false
 test-port = ["eframe/inspection"]
 
 [dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow"] }
+# `clipboard` is for copying the name of an item
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "glow"] }
+# Lets the user pick the game's folder
+rfd = { version = "0.18.0", default-features = false }
 # With SQLite built in, so nobody has to install it
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 

@@ -4,17 +4,18 @@
 // Without this, Windows opens a console behind the window. Development builds keep it for messages.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use eframe::egui;
-use forever_trade_desk::watch::{Game, Status, Watcher};
-use forever_trade_desk::{game, storage};
+use std::sync::{Arc, OnceLock};
+
+use eframe::{egui, glow};
+use forever_trade_desk::clock::Clock;
+use forever_trade_desk::desk::{Desk, Order};
+use forever_trade_desk::window::{Ask, PAGE, Window};
+use forever_trade_desk::{game, storage, system};
 
 #[cfg(all(feature = "test-port", not(debug_assertions)))]
 compile_error!("`test-port` opens a port with no password, so it's for development builds only.");
 
 const NAME: &str = "Forever Trade Desk";
-
-/// `page` in the design system: the window behind the panels.
-const PAGE: egui::Color32 = egui::Color32::from_rgb(0x15, 0x18, 0x1c);
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -25,35 +26,51 @@ fn main() -> eframe::Result {
             .with_icon(egui::IconData::default()),
         ..Default::default()
     };
-    // It reads new prices until the window is closed. The window doesn't show any of it yet.
-    let _watcher = storage::folder().map(|folder| Watcher::start(folder, game::find, tell));
+    let folder = storage::folder().ok_or("The system doesn't say where apps keep their data.");
+    let folder = folder.map_err(|error| eframe::Error::AppCreation(error.into()))?;
+    // It loads the saved data while the window opens
+    let window = Arc::new(OnceLock::<egui::Context>::new());
+    let wake = {
+        let window = Arc::clone(&window);
+        move || {
+            if let Some(window) = window.get() {
+                window.request_repaint();
+            }
+        }
+    };
+    let desk = Desk::start(folder, game::find, wake);
     eframe::run_native(
         NAME,
         options,
-        Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))),
+        Box::new(move |cc| {
+            let _ = window.set(cc.egui_ctx.clone());
+            Ok(Box::new(App {
+                desk,
+                window: Window::new(&cc.egui_ctx, Clock::default()),
+            }))
+        }),
     )
 }
 
-/// Says in the terminal what's going on, in development builds. It leaves out where things are, because a path can name
-/// someone.
-fn tell(status: &Status) {
-    if cfg!(debug_assertions) {
-        let is_found = matches!(status.game, Game::Found { .. });
-        let (reading, updates) = (status.reading, &status.updates);
-        let problems = status.problems.len();
-        eprintln!(
-            "Game found: {is_found}, reading: {reading:?}, problems: {problems}, {updates:?}"
-        );
-    }
+struct App {
+    desk: Desk,
+    window: Window,
 }
 
-struct App;
-
 impl App {
-    fn new(ctx: &egui::Context) -> Self {
-        // The design is always dark, so the window's frame is too.
-        ctx.set_theme(egui::Theme::Dark);
-        Self
+    fn follow(&self, ask: Ask, frame: &eframe::Frame) {
+        match ask {
+            Ask::Order(order) => self.desk.ask(order),
+            Ask::ChooseFolder => {
+                let picker = rfd::FileDialog::new().set_parent(frame);
+                let picker = picker.set_title("Choose your World of Warcraft folder");
+                if let Some(folder) = picker.pick_folder() {
+                    self.desk.ask(Order::UseFolder(folder));
+                }
+            }
+            Ask::GetForeverTrading => system::show_forever_trading(),
+            Ask::ShowFile(path) => system::show_file(&path),
+        }
     }
 }
 
@@ -62,29 +79,20 @@ impl eframe::App for App {
         PAGE.to_normalized_gamma_f32()
     }
 
-    fn ui(&mut self, _: &mut egui::Ui, _: &mut eframe::Frame) {}
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use eframe::App as _;
-
-    use super::*;
-
-    #[test]
-    fn an_idle_window_is_not_drawn_again() {
-        let ctx = egui::Context::default();
-        let mut app = App::new(&ctx);
-        let mut next_repaint = Duration::ZERO;
-        for _ in 0..5 {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                app.ui(ui, &mut eframe::Frame::_new_kittest());
-            });
-            output.textures_delta.clear();
-            next_repaint = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    fn logic(&mut self, _: &egui::Context, _: &mut eframe::Frame) {
+        if let Some(view) = self.desk.news() {
+            self.window.set(view);
         }
-        assert_eq!(next_repaint, Duration::MAX);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.window.show(ui);
+        for ask in self.window.asks() {
+            self.follow(ask, frame);
+        }
+    }
+
+    fn on_exit(&mut self, _: Option<&glow::Context>) {
+        self.desk.close();
     }
 }
