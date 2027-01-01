@@ -658,6 +658,28 @@ impl Storage {
         })
     }
 
+    /// Every item that has a name, by its number
+    pub fn names(&self) -> Result<BTreeMap<u32, String>, Error> {
+        let built_in = items::BUILT_IN.map(|(item, name)| (item, name.to_owned()));
+        let mut names = BTreeMap::from(built_in);
+        let mut rows = self.db.prepare("SELECT item, name FROM names")?;
+        for name in rows.query_map([], |row| row.try_into())? {
+            let (item, name) = name?;
+            names.insert(item, name);
+        }
+        Ok(names)
+    }
+
+    /// If the app has seen an item in any market, or the user has put it on a list. It may not have a name.
+    pub fn knows(&self, item: u32) -> Result<bool, Error> {
+        // SQLite would go through every price if it weren't told to go through the days
+        let mut rows = self.db.prepare(
+            "SELECT EXISTS (SELECT 1 FROM lists WHERE item = ?1) OR EXISTS
+                 (SELECT 1 FROM days CROSS JOIN prices ON prices.day = days.id WHERE item = ?1)",
+        )?;
+        Ok(rows.query_row([item], |row| row.get(0))?)
+    }
+
     /// The days that a market has prices from, `since` or later, and their numbers in the file. The newest comes first.
     fn day_ids(&self, market: &Market, since: i64) -> Result<Vec<(i64, i64)>, Error> {
         let mut rows = self.db.prepare(
@@ -2236,6 +2258,13 @@ mod tests {
             .unwrap();
         let all = [14047, 1, 2, 3].map(|item| storage.name(item).unwrap());
         assert_eq!(all, ["New name", "Same name", "Same name", "Item 3"]);
+
+        // All of them at once. The one without a name isn't there.
+        let names = storage.names().unwrap();
+        assert_eq!(names.len(), items::BUILT_IN.len() + 2);
+        for (item, name) in names {
+            assert_eq!(storage.name(item).unwrap(), name);
+        }
     }
 
     #[test]

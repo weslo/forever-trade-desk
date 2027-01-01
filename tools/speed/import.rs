@@ -1,5 +1,6 @@
 //! Times how long prices take to get from ForeverTrading's file onto the screen. REQ-051 says under a second for a new
-//! scan. It also times how soon the saved ones are there after a start, which is a part of REQ-047.
+//! scan. It also times how soon the saved ones are there after a start, which is a part of REQ-047, and how long a search
+//! takes.
 //!
 //!   cargo bench --bench import
 //!
@@ -18,11 +19,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
 use forever_trade_desk::clock::Clock;
+use forever_trade_desk::dashboard::Dashboard;
 use forever_trade_desk::desk::Desk;
-use forever_trade_desk::market::{Market, Source};
+use forever_trade_desk::market::Source;
+use forever_trade_desk::signals::Thresholds;
 use forever_trade_desk::storage::Storage;
 use forever_trade_desk::window::Window;
-use forever_trade_desk::{forever_trading, saved_file};
+use forever_trade_desk::{forever_trading, saved_file, search};
 
 const ITEMS: i64 = 7_700;
 const FOLLOWED: i64 = 220;
@@ -44,7 +47,6 @@ fn main() {
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("made-up.lua");
-    let market = Market::named("eu-normal-alliance").unwrap();
 
     let contents = file(START);
     let size = contents.len() as f64 / 1024.0 / 1024.0;
@@ -76,15 +78,22 @@ fn main() {
     });
     println!("With one more scan: {one_more:.0} ms");
 
-    let items: Vec<_> = (0..50).map(|n| item(n * 150) as u32).collect();
-    let show = median(21, || {
-        time(|| {
-            assert_eq!(storage.now(&market, &items).unwrap().len(), 50);
-            let since = now / DAY - DAYS;
-            assert!(storage.daily(&market, &items, since).unwrap().len() > 4_000);
-        })
-    });
-    println!("What the dashboard needs for 50 items: {show:.0} ms");
+    let market = storage.markets().unwrap().remove(0);
+    let watched: Vec<_> = (0..26).map(|n| item(n * 150) as u32).collect();
+    let load = || Dashboard::load(&storage, &market, &watched, &[], &Thresholds::default());
+    let show = median(21, || time(|| assert!(load().unwrap().items.len() > 40)));
+    println!("Loading the dashboard, with the 24 busiest items and 26 watched ones: {show:.0} ms");
+    let dashboard = load().unwrap();
+    for text in ["i", "item 2", "made-up item 77"] {
+        let find = median(21, || {
+            time(|| {
+                let found = search::find(&storage, text, &watched).unwrap();
+                let items = dashboard.load_items(&storage, &found, &watched, &[]);
+                assert_eq!(items.unwrap().len(), search::MOST);
+            })
+        });
+        println!("Looking for \"{text}\": {find:.1} ms");
+    }
 
     drop(storage);
 

@@ -1,9 +1,10 @@
-//! What the dashboard shows of a market: its key commodities, the watchlist, and the numbers behind them.
+//! What the dashboard shows of a market: its key commodities, the watchlist, and the numbers behind them. It also has
+//! everything that an item's page shows.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use crate::market::Market;
+use crate::market::{Market, PriceLevels, Source};
 use crate::signals::{self, Flag, MONTH, Numbers, Thresholds};
 use crate::storage::{Error, KnownMarket, Now, Saved, Storage};
 
@@ -29,6 +30,8 @@ pub struct Dashboard {
     pub days: usize,
     /// Everything in the table, the busiest first
     pub items: Vec<Item>,
+    /// When each source last scanned the market
+    pub scans: Vec<(Source, i64)>,
     /// Where the flags start
     pub thresholds: Thresholds,
 }
@@ -38,12 +41,16 @@ pub struct Item {
     pub id: u32,
     pub name: String,
     pub is_watched: bool,
+    /// If the user doesn't want it on the dashboard
+    pub is_hidden: bool,
     /// If it's one of the key commodities, which the market's numbers and the chart are about
     pub is_key: bool,
     /// It's nothing if nobody has looked for the item in this market.
     pub now: Option<Now>,
     /// One price for each day that has any, the oldest first
     pub daily: Vec<Saved>,
+    /// How many were listed at each price, when a source last looked that closely
+    pub levels: Option<(Source, PriceLevels)>,
     pub numbers: Numbers,
     /// The most important one comes first
     pub flags: Vec<Flag>,
@@ -70,59 +77,84 @@ impl Dashboard {
         let only_watched = watched.iter().filter(|item| !key_items.contains(item));
         let ids: Vec<_> = key_items.iter().chain(only_watched).copied().collect();
 
-        let now = storage.now(market, &ids)?;
-        // An item's numbers go by its own last 30 days, and its last price can be from long ago.
-        let last_days = now.iter().filter_map(|now| Some(now.prices.first()?.day()));
-        let start = today - LONGEST_VIEW;
-        let first = last_days.min().unwrap_or(today).min(start) - MONTH;
-        let daily = storage.daily(market, &ids, first)?;
-        let daily = daily.chunk_by(|a, b| a.item == b.item);
-        let mut daily: BTreeMap<_, _> = daily.map(|days| (days[0].item, days.to_vec())).collect();
-        // The chart also needs the last price before its first day, and that can be from even longer ago.
-        let is_late = |id: &u32| daily.get(id).is_none_or(|days| days[0].day() > start);
-        let late: Vec<_> = ids.iter().copied().filter(is_late).collect();
-        for price in storage.before(market, &late, first)? {
-            daily.entry(price.item).or_default().insert(0, price);
-        }
-        let mut now: BTreeMap<_, _> = now.into_iter().map(|now| (now.item, now)).collect();
-
-        let mut items = vec![];
-        for id in ids {
-            let (is_key, is_watched) = (key_items.contains(&id), watched.contains(&id));
-            let (now, daily) = (now.remove(&id), daily.remove(&id).unwrap_or_default());
-            let numbers = match &now {
-                Some(now) => Numbers::new(now, &daily),
-                // Nobody knows if someone is selling it
-                None if !is_watched => continue,
-                None => Numbers::default(),
-            };
-            items.push(Item {
-                id,
-                name: storage.name(id)?,
-                is_watched,
-                is_key,
-                now,
-                daily,
-                numbers,
-                flags: numbers.flags(thresholds),
-            });
-        }
-        items.sort_by_cached_key(|item| {
-            let old = item
-                .daily
-                .partition_point(|price| price.day() <= today - MONTH);
-            Reverse(signals::turnover(&item.daily[old..]))
-        });
-
-        Ok(Self {
+        let mut dashboard = Self {
             market: market.clone(),
             newest: *newest,
             first_day,
             today,
             days,
-            items,
+            items: vec![],
+            scans: storage.last_scans(market)?,
             thresholds: *thresholds,
-        })
+        };
+        dashboard.items = dashboard.load_items(storage, &ids, watched, hidden)?;
+        for item in &mut dashboard.items {
+            item.is_key = key_items.contains(&item.id);
+        }
+        // Without a look at it, nobody knows if someone is selling it
+        dashboard
+            .items
+            .retain(|item| item.now.is_some() || item.is_watched);
+        dashboard.items.sort_by_cached_key(|item| {
+            let old = item
+                .daily
+                .partition_point(|price| price.day() <= today - MONTH);
+            Reverse(signals::turnover(&item.daily[old..]))
+        });
+        Ok(dashboard)
+    }
+
+    /// Any items of this market, in this order. They don't have to be on the dashboard, and then they aren't key items.
+    pub fn load_items(
+        &self,
+        storage: &Storage,
+        ids: &[u32],
+        watched: &[u32],
+        hidden: &[u32],
+    ) -> Result<Vec<Item>, Error> {
+        let now = storage.now(&self.market, ids)?;
+        let mut now: BTreeMap<_, _> = now.into_iter().map(|now| (now.item, now)).collect();
+        // An item's numbers go by its own last 30 days, and its last price can be from long ago. Most go back as far as
+        // each other, and then it's faster to read them together.
+        let start = self.today - LONGEST_VIEW;
+        let mut groups: BTreeMap<_, Vec<u32>> = BTreeMap::new();
+        for id in ids {
+            let last_day = now.get(id).and_then(|now| Some(now.prices.first()?.day()));
+            let first = last_day.unwrap_or(start).min(start) - MONTH;
+            groups.entry(first).or_default().push(*id);
+        }
+        let mut daily: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for (first, ids) in groups {
+            for price in storage.daily(&self.market, &ids, first)? {
+                daily.entry(price.item).or_default().push(price);
+            }
+            // The chart also needs the last price before its first day, and that can be from even longer ago.
+            let is_late = |id: &u32| daily.get(id).is_none_or(|days| days[0].day() > start);
+            let late: Vec<_> = ids.into_iter().filter(is_late).collect();
+            for price in storage.before(&self.market, &late, first)? {
+                daily.entry(price.item).or_default().insert(0, price);
+            }
+        }
+
+        let item = |id: &u32| {
+            let (now, daily) = (now.remove(id), daily.remove(id).unwrap_or_default());
+            let numbers = now.as_ref().map(|now| Numbers::new(now, &daily));
+            let numbers = numbers.unwrap_or_default();
+            let levels = storage.levels(&self.market, *id)?.into_iter();
+            Ok(Item {
+                id: *id,
+                name: storage.name(*id)?,
+                is_watched: watched.contains(id),
+                is_hidden: hidden.contains(id),
+                is_key: false,
+                now,
+                daily,
+                levels: levels.max_by_key(|(source, levels)| (levels.time, Reverse(*source))),
+                numbers,
+                flags: numbers.flags(&self.thresholds),
+            })
+        };
+        ids.iter().map(item).collect()
     }
 
     pub fn key_items(&self) -> impl Iterator<Item = &Item> {
@@ -410,6 +442,87 @@ mod tests {
         assert_eq!(some(|item| item.is_watched), [40, 9, 3]);
         assert_eq!(some(|item| !item.is_key), [9, 3]);
         assert_eq!(dashboard.key_items().count(), 24);
+    }
+
+    #[test]
+    fn any_item_has_what_its_page_shows() {
+        let folder = Folder::new("any-item");
+        let mut prices = market(30, |_, _| 1000);
+        // Too few of this one are for sale, and the last ones were sold long ago
+        prices.extend([205, 200, 190].map(|ago| price(7, ago, 900 + ago, 2)));
+        let mut storage = storage(&folder, prices);
+        let levels = |item, ago, price| PriceLevels {
+            item,
+            time: NOW - ago * DAY,
+            levels: vec![(price, 3), (price + 1, 2)],
+        };
+        let market = Market::named("eu-normal-alliance").unwrap();
+        for (source, levels) in [
+            (
+                Source::ForeverTrading,
+                vec![levels(7, 190, 5), levels(14_047, 0, 6)],
+            ),
+            (
+                Source::GoonbergTerminal,
+                vec![levels(7, 189, 7), levels(14_047, 1, 8)],
+            ),
+        ] {
+            let report = MarketReport {
+                levels,
+                scans: vec![Scan {
+                    time: NOW - 60,
+                    complete: false,
+                }],
+                ..MarketReport::default()
+            };
+            let report = Report {
+                markets: [(market.clone(), report)].into(),
+                ..Report::default()
+            };
+            storage.add(source, report).unwrap();
+        }
+        let dashboard = load(&storage);
+        assert_eq!(
+            dashboard.scans,
+            [
+                (Source::ForeverTrading, NOW),
+                (Source::GoonbergTerminal, NOW - 60)
+            ]
+        );
+        // Whoever looked last
+        let newest = |item: &Item| {
+            let (source, levels) = item.levels.clone().unwrap();
+            (source, levels.levels[0].0)
+        };
+        let runecloth = item(&dashboard, 14_047);
+        assert_eq!(newest(runecloth), (Source::ForeverTrading, 6));
+        assert_eq!(item(&dashboard, 14_342).levels, None);
+
+        let other = |id, watched: &[u32], hidden: &[u32]| {
+            let items = dashboard.load_items(&storage, &[id], watched, hidden);
+            items.unwrap().remove(0)
+        };
+        let rare = other(7, &[5], &[7]);
+        assert_eq!((rare.id, rare.name.as_str()), (7, "Item 7"));
+        assert!(rare.is_hidden && !rare.is_watched && !rare.is_key);
+        assert!(other(7, &[7], &[]).is_watched);
+        assert_eq!(newest(&rare), (Source::GoonbergTerminal, 7));
+        // Its own last 30 days count, however long ago they were
+        let days: Vec<_> = rare.daily.iter().map(|price| TODAY - price.day()).collect();
+        assert_eq!((days, rare.numbers.days), (vec![205, 200, 190], 3));
+        assert_eq!(rare.numbers.normal, Some(1100));
+        assert_eq!(rare.flags, [Flag::NoneListed]);
+        // Nobody has ever seen this one, but the scan would have
+        let unseen = other(8, &[], &[]);
+        assert_eq!((unseen.last(), unseen.daily.len()), (None, 0));
+        assert_eq!(unseen.flags, [Flag::NoneListed]);
+        // Several at once are the same, and in this order
+        let several = dashboard.load_items(&storage, &[8, 14_047, 7], &[5], &[7]);
+        let runecloth = Item {
+            is_key: false,
+            ..runecloth.clone()
+        };
+        assert_eq!(several.unwrap(), [unseen, runecloth, rare]);
     }
 
     #[test]

@@ -142,9 +142,11 @@ fn dashboard_of(days: i64, saved: impl Fn(u32, i64) -> Option<Saved>) -> Dashboa
             id,
             name: name(id).into(),
             is_watched: matches!(id, STEADY | WATCHED | UNSEEN),
+            is_hidden: false,
             is_key: id < WATCHED,
             now,
             daily,
+            levels: None,
             flags: numbers.flags(&Thresholds::default()),
             numbers,
         }
@@ -156,6 +158,7 @@ fn dashboard_of(days: i64, saved: impl Fn(u32, i64) -> Option<Saved>) -> Dashboa
         today: TODAY,
         days: days.min(30) as usize,
         items: items.collect(),
+        scans: vec![(Source::ForeverTrading, SCANNED)],
         thresholds: Thresholds::default(),
     }
 }
