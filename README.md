@@ -6,8 +6,8 @@ what things cost, what they usually cost, and what stands out today. Its history
 what your auction addons already save. Either one works alone, and everything stays on your computer.
 
 **Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app is being built. So far it
-shows the dashboard and a page for each item, with ForeverTrading's prices. A search finds any item by name or ID. The
-settings and Undermine come next.
+shows the dashboard and a page for each item, with ForeverTrading's prices. A search finds any item by name or ID. In
+Settings, you change your watchlist and when a flag shows. Undermine comes next.
 
 ## What it will do
 
@@ -61,7 +61,8 @@ in the game's folder, and it never touches the running game.
 
 - Nothing is uploaded. There are no accounts, servers, ads or usage tracking.
 - Your prices, lists and settings are in one file on your computer. It's in `%LOCALAPPDATA%\Forever Trade Desk` on
-  Windows, and in `~/Library/Application Support/Forever Trade Desk` on a Mac.
+  Windows, and in `~/Library/Application Support/Forever Trade Desk` on a Mac. On the app's Privacy page, you can save
+  a copy, or delete it all.
 - If you add an Undermine key, it's kept by Windows Credential Manager or macOS Keychain. It's sent to
   one place: Undermine, with each request, because Undermine issued it and checks it.
 - Every request the app sends says which app it's from: its name, its version and a link to this page.
