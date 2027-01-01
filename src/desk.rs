@@ -1286,6 +1286,11 @@ mod tests {
             ..status.clone()
         };
         assert_eq!(news(&reading), 1);
+        let tomorrow = Status {
+            today: 1,
+            ..status.clone()
+        };
+        assert_eq!(news(&tomorrow), 1);
         // A new watcher has also read its first file
         let updates = vec![update(2)];
         assert_eq!(news(&Status { updates, ..status }), 2);

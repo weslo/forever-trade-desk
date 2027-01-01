@@ -45,7 +45,7 @@ comparison with the design.
 | IMP-011 | Our own [fair price](REQUIREMENTS.md#the-fair-price) | REQ-027 | Verified: V-046 |
 | IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Verified: V-042 to V-045 |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Verified: V-047 to V-052 |
-| IMP-013 | Dashboard, watchlist, and every signal but Buy and Sell | REQ-002 to REQ-004, REQ-014, REQ-016, REQ-017, REQ-022, REQ-029 to REQ-033, REQ-035 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Verified: V-055 to V-069 |
+| IMP-013 | Dashboard, watchlist, and every signal but Buy and Sell | REQ-002 to REQ-004, REQ-014, REQ-016, REQ-017, REQ-022, REQ-029 to REQ-033, REQ-035 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Verified: V-055 to V-069, V-082 |
 | IMP-032 | An item's page, and finding an item by name or ID. It was a part of IMP-013, which got too big for one review | REQ-033 to REQ-036, REQ-042 to REQ-044, REQ-057, REQ-058 | Verified: V-070 to V-081 |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
@@ -183,6 +183,7 @@ format details are in [data sources](../../data-sources.md).
 | V-079 | What the app depends on | `cargo audit` and `cargo deny` | Pass. The page and the search need no new package. No known security problems, and the three unmaintained ones from V-020 are the same |
 | V-080 | The design with IMP-032's changes | Like V-065 | Pass, with no errors on all 17 boards. Checksums show that the live files are the ones that were checked |
 | V-081 | The saved design, with IMP-032's changes | Like V-069 | Pass. The files are the same, and nothing private is in them |
+| V-082 | A new day, in a window that nobody touches | Tests that go through days of 23, 24 and 25 hours minute by minute, in three time zones, and draw every state of the window two days later. Seven planted bugs. Release builds with and without this, open at midnight in a made-up time zone, on a desktop that isn't shown. `measure.ps1` | Pass. The new dates were there 386 ms after midnight, and all of them were what a newly opened window says. Without this, 52 things in the window were still wrong 12 seconds later. While idle, both builds use 0.13% of one core. The tests notice every planted bug. Not tried with a computer that really slept, or on a Mac |
 
 ## Next
 

@@ -1,7 +1,8 @@
 //! Keeps the saved data up to date. It reads what the addons saved when the app starts, and again whenever it changes.
 //!
 //! The game saves an addon's file on `/reload`, logout and exit: it moves the old one aside and writes a new one. So
-//! twice a second, this looks at when each file changed and how big it is, and reads the ones that are new.
+//! twice a second, this looks at when each file changed and how big it is, and reads the ones that are new. That's also
+//! how the app notices that a new day has started.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,6 +14,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::clock::Clock;
 use crate::market::{Report, Source};
 use crate::storage::{self, AddonFile, GAME_FOLDER, Storage, Update};
 use crate::{forever_trading, game, saved_file};
@@ -43,6 +45,9 @@ const ADDONS: [Addon; 1] = [Addon {
 /// What the window can say about the game and the addons
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
+    /// The date here, counted from 1970. The window goes by its own clock, but it has to hear of a new day, or it would
+    /// still say "Today" about the one before.
+    pub today: i64,
     pub game: Game,
     /// The game isn't in the folder that the user picked last, so the app still uses the one before.
     pub is_wrong_folder: bool,
@@ -145,6 +150,7 @@ impl Watcher {
 }
 
 struct Worker {
+    clock: Clock,
     /// The app's own
     folder: PathBuf,
     find: Box<dyn Fn() -> Option<PathBuf> + Send>,
@@ -190,6 +196,7 @@ impl Worker {
         tell: impl FnMut(&Status) + Send + 'static,
     ) -> Self {
         Self {
+            clock: Clock::default(),
             folder,
             find: Box::new(find),
             tell: Box::new(tell),
@@ -225,6 +232,7 @@ impl Worker {
 
     /// Reads what's new, and says how long to wait before the next look. `now` is in seconds since 1970.
     fn look(&mut self, now: i64) -> Duration {
+        self.status.today = self.clock.day(now);
         let storage = self.storage.take().map_or_else(|| self.open(), Ok);
         let looked = storage.map_err(Problem::from).and_then(|mut storage| {
             let pause = self.look_with(&mut storage, now)?;
@@ -420,10 +428,12 @@ mod tests {
     use crate::market::Market;
     use crate::saved_file::MAX_SIZE;
     use crate::test_folder::{Folder, file, file_of};
+    use crate::test_zone;
 
     /// 1 January 2100, so the files that a test makes aren't from the future
     const NOW: i64 = 4_102_444_800;
     const MINUTE: i64 = 60;
+    const HOUR: i64 = 60 * MINUTE;
 
     /// Two prices of an item, and one of another, all from 22 December 2026
     const LINEN: &str = "[2589] = \"xjgh,2i,28,5;xjgs,2n,14,5;\",";
@@ -555,6 +565,7 @@ mod tests {
             assert_eq!((&told.game, &told.installed), (&found, &installed));
         }
         let status = Status {
+            today: Clock::default().day(NOW),
             game: found,
             installed,
             files_read: 2,
@@ -565,6 +576,39 @@ mod tests {
         assert_eq!(app.status, status);
         assert_eq!(computer.told.lock().unwrap().last(), Some(&status));
         assert_eq!(computer.reads(), 2);
+    }
+
+    #[test]
+    fn a_new_day_is_news_at_midnight_here() {
+        // The first one has summer time
+        let zones = ["EST5EDT", "UTC0", "IST-5:30"];
+        let test = "watch::tests::a_new_day_is_news_at_midnight_here";
+        let Some(zone) = test_zone::each(test, &zones) else {
+            return;
+        };
+        // When 14 March and 7 November 2027 start here, after they do in UTC, and how many hours they have
+        let days = match zone {
+            "EST5EDT" => [(5 * HOUR, 23), (4 * HOUR, 25)],
+            "UTC0" => [(0, 24); 2],
+            _ => [(-5 * HOUR - 30 * MINUTE, 24); 2],
+        };
+        for (day, (after, hours)) in [20_891, 21_129].into_iter().zip(days) {
+            let start = day * DAY + after;
+            let computer = Computer::new("new-day");
+            let mut app = computer.start();
+            let mut news = |time| {
+                let today = app.status_after_a_look(time).today;
+                (today, computer.news())
+            };
+            assert_eq!(news(start - 1), (day - 1, 1), "{zone}");
+            for minutes in 0..hours * 60 {
+                assert_eq!(news(start + minutes * MINUTE), (day, 2), "{zone}");
+            }
+            let end = start + hours * HOUR;
+            assert_eq!(news(end), (day + 1, 3), "{zone}");
+            // The computer's clock was wrong, and the user sets it right
+            assert_eq!(news(end - 1), (day, 4), "{zone}");
+        }
     }
 
     #[test]
