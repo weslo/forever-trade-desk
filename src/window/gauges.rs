@@ -60,8 +60,7 @@ pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) 
     };
     // This one goes from 0 to 5 times as many as usual, and counts in tenths
     let usual = |tenths: i64| tenths as f32 / 50.0;
-    // On the first day, as many as that day is no comparison
-    let compared = numbers.times_usual().filter(|_| numbers.days > 1);
+    let compared = numbers.times_usual();
     let is_gone = numbers.listed == Some(0);
     let none_listed = Zone {
         part: 0.024,

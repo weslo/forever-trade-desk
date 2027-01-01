@@ -132,6 +132,8 @@ pub fn apply(ctx: &Context) {
     visuals.text_cursor.stroke = Stroke::new(1.0, TEXT_STRONG);
     visuals.text_cursor.blink = false;
     ctx.set_visuals_of(Theme::Dark, visuals);
+    // As in Windows
+    ctx.options_mut(|options| options.input_options.max_double_click_delay = 0.5);
     ctx.style_mut_of(Theme::Dark, |look| {
         // Nothing moves by itself
         look.animation_time = 0.0;

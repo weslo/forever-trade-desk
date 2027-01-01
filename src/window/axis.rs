@@ -98,7 +98,7 @@ impl Axis<'_> {
     ) -> Option<i64> {
         let id = ui.scope_id().with("day on the chart");
         let slider = ui.interact(area, id, Sense::focusable_noninteractive());
-        if slider.has_focus() {
+        if parts::is_focused(ui.ctx(), id) {
             let today = self.today();
             let filter = EventFilter {
                 horizontal_arrows: true,

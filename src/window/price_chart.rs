@@ -20,7 +20,7 @@ const NAMES_GAP: f32 = 12.0;
 
 pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) {
     let inner = parts::panel(ui.painter(), rect);
-    let (top, sources) = (inner.top() + 12.0, facts.sources_of(item));
+    let (top, sources) = (inner.top() + 12.0, facts.sources_shown(item));
     parts::panel_head(ui, inner, top, 18.0, "Daily price", &sources);
     Chart::new(inner, item, facts, state.is_small).show(ui, state);
 }
@@ -378,6 +378,14 @@ mod tests {
                 let mut words: Vec<_> = ticks.iter().map(|price| money(*price)).collect();
                 words.dedup();
                 assert_eq!(words.len(), ticks.len(), "{about}");
+                // Nothing of a line's price is cut off
+                let least = |price| match price {
+                    1_000_000.. => 10_000,
+                    10_000.. => 100,
+                    _ => 1,
+                };
+                let is_whole = |price: &i64| price % least(*price) == 0;
+                assert!(ticks.iter().all(is_whole), "{about}");
             }
             price = price * 17 / 10 + 1;
         }

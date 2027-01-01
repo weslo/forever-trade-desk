@@ -5,8 +5,9 @@ house prices from addon files and the Undermine Exchange API. It's built with Ru
 SQLite file, for Windows first and macOS second.
 
 **Where it stands:** the design is approved. The app finds the game, reads ForeverTrading's prices by itself, and shows
-them on the dashboard, with the signals and the watchlist. It has no page for an item yet, no search, no settings and no
-Undermine. The [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
+them on the dashboard, with the signals and the watchlist. Each item has its own page, and a search finds it. There are
+no settings yet, and no Undermine. The
+[implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
 
 ## What matters, in order
 
@@ -61,7 +62,8 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `src/lib.rs` | Everything else, as a library that the speed tools use too |
 | `src/window.rs`, `src/window/` | What the window shows, and what the user does there: a file for each part. `look.rs` is the design system in code, and `facts.rs` has the hover details |
 | `src/desk.rs` | Works for the window on a thread of its own: loads what it shows, and saves what the user picks |
-| `src/dashboard.rs` | What the dashboard shows of a market |
+| `src/dashboard.rs` | What the window shows of a market and its items |
+| `src/search.rs` | Finds items by name or ID |
 | `src/signals.rs` | The numbers behind the signals, the flags, and which items are the busiest |
 | `src/watch.rs` | Reads new prices from the addons' files by itself, on a thread of its own, and says what it's doing |
 | `src/game.rs` | Finds the game on this computer, and where its addons save |

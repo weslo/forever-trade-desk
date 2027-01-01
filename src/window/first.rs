@@ -70,7 +70,7 @@ fn no_prices(ui: &Ui, space: Rect, view: &View, state: &mut State) {
         if n == 0 && !is_installed {
             let button = Button::page("Get ForeverTrading");
             let left = row.right() - button.width(painter);
-            if button.show(ui, pos2(left, row.top())).clicked() {
+            if parts::is_pressed(&button.show(ui, pos2(left, row.top()))) {
                 state.asks.push(Ask::GetForeverTrading);
             }
         }
@@ -114,7 +114,7 @@ fn no_game(ui: &Ui, space: Rect, view: &View, state: &mut State) {
     let button = Button::main("Choose the folder");
     let left = inner.right() - button.width(painter);
     let top = inner.top() + (44.0 - BUTTON_HEIGHT) / 2.0;
-    if button.show(ui, pos2(left, top)).clicked() {
+    if parts::is_pressed(&button.show(ui, pos2(left, top))) {
         state.asks.push(Ask::ChooseFolder);
     }
     if is_wrong {

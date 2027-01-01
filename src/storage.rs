@@ -1026,13 +1026,12 @@ impl Saved {
         self.kind != Kind::Daily && !self.is_guess()
     }
 
-    /// The time to take its date from. If only the day is known, it's the middle of it, which is on that same date
-    /// nearly everywhere.
+    /// The time to take its date from. A closing price always counts from a time on its own date here. A price for a
+    /// whole day has the middle of that, which is on the same date nearly everywhere.
     pub fn dated(&self) -> i64 {
-        if self.has_time() {
-            self.time
-        } else {
-            self.day() * DAY + DAY / 2
+        match self.kind {
+            Kind::Daily => self.day() * DAY + DAY / 2,
+            Kind::Closing | Kind::Seen => self.time,
         }
     }
 
@@ -1659,6 +1658,9 @@ mod tests {
             };
             let found = storage.daily(&here(), &[item], 0).unwrap();
             assert_eq!(found, [expected], "{midnight} {item}");
+            // Here, it always has the date that the addon gave it
+            let dated = date(found[0].dated(), storage.midnight);
+            assert_eq!(dated, price.time / DAY, "{midnight} {item}");
         }
     }
 

@@ -108,11 +108,11 @@ mod tests {
         assert_eq!(find("wbar"), [3]);
         assert_eq!(find("rba"), []);
 
-        // The ones on the dashboard come right after the one that's called that
-        let first = [7, 5, 3, 1, 2];
+        // The ones on the dashboard come right after the one that's called that, and in the dashboard's order
+        let first = [1, 5, 3, 7, 2];
         assert_eq!(
             find_after(&first, "bar"),
-            [6, 2, 7, 1, 3, 12_360, 11_371, 4]
+            [6, 2, 1, 7, 3, 12_360, 11_371, 4]
         );
         assert_eq!(find_after(&first, "gold"), [7, 4]);
         assert_eq!(find_after(&first, "rod"), [5]);

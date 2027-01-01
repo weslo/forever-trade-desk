@@ -1,6 +1,6 @@
 //! Finding an item: the field in the top bar, and the menu under it
 
-use eframe::egui::accesskit::ActionData;
+use eframe::egui::epaint::ColorMode;
 
 use super::*;
 use crate::desk::Found;
@@ -9,7 +9,7 @@ const FIELD: &str = "Find an item by name or ID";
 const ALL: [u32; 3] = [WATCHED, GONE, UNSEEN];
 
 /// The same view, but with what the search found
-fn answer(mut view: View, text: &str, items: &[u32]) -> View {
+pub fn answer(mut view: View, text: &str, items: &[u32]) -> View {
     let all = &view.dashboard.as_ref().unwrap().items;
     let item = |id: &u32| all.iter().find(|item| item.id == *id).unwrap().clone();
     view.found = Some(Found {
@@ -115,12 +115,6 @@ fn key(key: Key) -> Event {
 }
 
 impl Screen {
-    fn set(&mut self, view: View) {
-        self.window.set(view);
-        self.draw(vec![]);
-        self.settle();
-    }
-
     /// What's in the field
     fn typed(&self) -> String {
         self.thing(FIELD).value
@@ -288,6 +282,37 @@ fn enter_waits_for_the_answer() {
 }
 
 #[test]
+fn enter_opens_the_item_that_the_user_moved_to() {
+    let mut screen = screen("o", &ALL);
+    let moved = |screen: &mut Screen, text: &str| {
+        screen.open(answer(view(40), "o", &ALL));
+        screen.find("o");
+        screen.type_in(text);
+        screen.press(Key::ArrowDown);
+        assert!(screen.is_on(GONE, "2 of 3"));
+        screen.asks.clear();
+    };
+    // The answer to the last letter isn't there yet, and it doesn't have that item
+    moved(&mut screen, "t");
+    screen.press(Key::Enter);
+    assert_eq!(screen.asks, [open(GONE), find("")]);
+    screen.set(answer(view(40), "ot", &[CHEAP, WATCHED]));
+    assert_eq!(screen.thing(name(GONE)).role, Role::Heading);
+
+    // It stays picked in a newer answer that has it, wherever it is there
+    moved(&mut screen, "t");
+    screen.set(answer(view(40), "ot", &[CHEAP, WATCHED, GONE]));
+    assert!(screen.is_on(GONE, "3 of 3"));
+    // Without it, Enter goes by the text again, and that's still looked for
+    moved(&mut screen, "tx");
+    screen.set(answer(view(40), "ot", &[CHEAP, WATCHED]));
+    screen.press(Key::Enter);
+    assert_eq!(screen.asks, []);
+    screen.set(answer(view(40), "otx", &[STEADY]));
+    assert_eq!(screen.asks, [open(STEADY), find("")]);
+}
+
+#[test]
 fn nothing_opens_if_nothing_is_found() {
     let mut screen = screen("glove", &[]);
     screen.find("glove");
@@ -319,8 +344,9 @@ fn esc_empties_the_field_and_leaves_it() {
             screen.focus_on(from);
         }
         screen.find("o");
-        // The same key again isn't from somewhere else
+        // The same key again isn't from somewhere else, and neither is a look at the game
         screen.press_with(ctrl(), Key::F);
+        screen.go_away();
         screen.press(Key::Escape);
         assert_eq!(screen.asks, [find("o"), find("")]);
         assert!(screen.typed().is_empty() && screen.picked().is_none());
@@ -382,13 +408,8 @@ fn a_click_opens_an_item_or_watches_it() {
     screen.open(answer(view(40), "o", &ALL));
     screen.find("o");
     screen.asks.clear();
-    let request = ActionRequest {
-        action: Action::Click,
-        target_tree: TreeId::ROOT,
-        target_node: screen.thing(row).id,
-        data: None,
-    };
-    screen.draw(vec![Event::AccessKitActionRequest(request)]);
+    let row = screen.thing(row).id;
+    screen.assist(Action::Click, row, None);
     assert_eq!(screen.asks, [open(GONE), find("")]);
 }
 
@@ -459,6 +480,54 @@ fn a_price_in_the_menu_has_its_details() {
 }
 
 #[test]
+fn a_name_that_is_cut_off_in_the_menu_is_whole_in_its_details() {
+    let long = "Falling Leaf With a Name That Goes On and On and On and On";
+    let mut found = answer(view(40), "o", &[FALLING, CHEAP]);
+    found.found.as_mut().unwrap().items[0].name = long.into();
+    let mut screen = Screen::new(found);
+    screen.find("o");
+    let mut details = |row: &str| {
+        let row = screen.thing(row).rect;
+        screen.point(row.left_center() + vec2(60.0, 0.0));
+        let on_top = screen.on_top();
+        // The last line of the menu comes before its details
+        let note = on_top
+            .iter()
+            .position(|text| text.starts_with("Enter opens"));
+        on_top[note.unwrap() + 1..].to_vec()
+    };
+    assert_eq!(details("Falling Leaf With"), [long, "Item 1"]);
+    assert_eq!(details("Cheap Trick"), [""; 0]);
+}
+
+#[test]
+fn nothing_beside_the_menu_explains_itself() {
+    let mut screen = screen("o", &ALL);
+    for page in [None, Some(FALLING)] {
+        screen.open(answer(view(40), "o", &ALL));
+        let at = if let Some(item) = page {
+            screen.open_page(item);
+            screen.thing("Listed: ").rect.right_center() - vec2(10.0, 0.0)
+        } else {
+            screen.cell(CHEAP, "Price")
+        };
+        screen.point(at);
+        assert!(!screen.details().is_empty());
+        screen.find("o");
+        let menu = screen.on_top();
+        for moved in [1.0, 2.0] {
+            screen.point(at - vec2(moved, 0.0));
+            assert_eq!(screen.on_top(), menu);
+        }
+        assert_eq!(screen.window.state.item, None);
+        // Without the menu, it does again
+        screen.press(Key::Escape);
+        screen.point(at);
+        assert!(!screen.details().is_empty());
+    }
+}
+
+#[test]
 fn letters_and_digits_go_into_the_field() {
     let mut screen = screen("3", &[MANY]);
     screen.press_with(ctrl(), Key::F);
@@ -482,6 +551,23 @@ fn a_menu_or_a_page_can_be_open_already() {
     screen.click_on("Market: ");
     screen.press_with(ctrl(), Key::F);
     assert!(!screen.is_in_field() && screen.has("US PvP, Horde"));
+    screen.press(Key::Escape);
+    // With a text in the field, the search's own menu isn't there for a moment either
+    screen.find("o");
+    screen.press(Key::Tab);
+    screen.click_on("Market: ");
+    let keys = [
+        Event::ModifiersChanged(ctrl()),
+        Event::Key {
+            key: Key::F,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: ctrl(),
+        },
+    ];
+    screen.draw(keys.into());
+    assert!(!screen.has("Enter opens it. "));
     screen.press(Key::Escape);
 
     // Esc leaves the search before it leaves the page
@@ -533,13 +619,8 @@ fn an_item_from_the_search_stays_when_the_search_ends() {
 #[test]
 fn a_screen_reader_can_write_into_the_field() {
     let mut screen = screen("o", &ALL);
-    let request = ActionRequest {
-        action: Action::SetValue,
-        target_tree: TreeId::ROOT,
-        target_node: screen.thing(FIELD).id,
-        data: Some(ActionData::Value("o".into())),
-    };
-    screen.draw(vec![Event::AccessKitActionRequest(request)]);
+    let (field, text) = (screen.thing(FIELD).id, ActionData::Value("o".into()));
+    screen.assist(Action::SetValue, field, Some(text));
     screen.settle();
     assert_eq!(
         (screen.asks.clone(), screen.typed()),
@@ -599,12 +680,68 @@ fn the_menu_is_where_the_design_has_it() {
                 _ => None,
             });
         let menu = menu.unwrap();
-        assert_eq!(menu.min, field.left_bottom() + vec2(0.0, 4.0));
+        assert_eq!(menu.min, field.left_bottom() + vec2(0.0, 6.0));
         // A row for each item, and one for the keys
-        assert_eq!(menu.size(), vec2(380.0, 4.0 * 32.0 + 12.0));
+        assert_eq!(menu.size(), vec2(450.0, 4.0 * 32.0 + 12.0));
         let row = screen.thing("Watched Pot. Item 9. ").rect;
         assert_eq!(row.min, menu.min + vec2(2.0, 6.0));
-        assert_eq!(row.size(), vec2(376.0, 32.0));
+        assert_eq!(row.size(), vec2(446.0, 32.0));
+    }
+}
+
+#[test]
+fn the_menu_shows_which_item_is_picked_and_which_are_watched() {
+    let mut screen = screen("o", &ALL);
+    // There's a magnifying glass in the field
+    let field = screen.thing(FIELD).rect;
+    let glass = Rect::from_min_size(field.min, vec2(32.0, field.height()));
+    let is_glass = |(_, shape): (Rect, &Shape)| match shape {
+        Shape::Circle(circle) => glass.contains(circle.center),
+        _ => false,
+    };
+    assert!(screen.shapes().into_iter().any(is_glass));
+
+    screen.find("o");
+    let rows = [
+        "Watched Pot. Item ",
+        "Gone Fishing Rod. Item ",
+        "Unseen Dagger. Item ",
+    ]
+    .map(|row| screen.thing(row).rect);
+    for (n, row) in rows.iter().enumerate() {
+        let mut lit = screen.filled(look::BUTTON);
+        lit.retain(|place| place.x_range() == row.x_range());
+        assert_eq!(lit, [*row]);
+        let star =
+            Rect::from_center_size(pos2(row.right() - 19.5, row.center().y), vec2(16.0, 16.0));
+        // The first one and the last one have a star already
+        let is_watched = n != 1;
+        assert_eq!(screen.has_full_star(star), is_watched);
+        let line = |screen: &Screen| {
+            let mut shapes = screen.shapes().into_iter();
+            shapes.find_map(|(_, shape)| match shape {
+                Shape::Path(path) if star.contains_rect(shape.visual_bounding_rect()) => {
+                    Some(path.stroke.color.clone())
+                }
+                _ => None,
+            })
+        };
+        let solid = |color| Some(ColorMode::Solid(color));
+        let (gold, grey) = (look::GOLD_VALUE, look::OUTLINE);
+        assert_eq!(line(&screen), solid(if is_watched { gold } else { grey }));
+        // The space around it belongs to it too, and its line says so
+        let beside = star.center() - vec2(13.0, 12.0);
+        screen.point(beside);
+        assert_eq!(line(&screen), solid(gold));
+        screen.asks.clear();
+        screen.click(beside, PointerButton::Primary);
+        let order = if is_watched {
+            Order::StopWatching
+        } else {
+            Order::Watch
+        };
+        assert_eq!(screen.asks, [Ask::Order(order(ALL[n]))]);
+        screen.press(Key::ArrowDown);
     }
 }
 
@@ -614,14 +751,27 @@ fn a_wide_menu_stays_inside_the_window() {
     let mut long = answer(view(40), "o", &ALL);
     let dashboard = Arc::make_mut(long.dashboard.as_mut().unwrap());
     dashboard.market = market("us-roleplay-pvp-alliance");
-    for (size, view) in [
-        (SMALL, long),
-        (vec2(300.0, 900.0), answer(view(40), "o", &ALL)),
+    // This one's is short, so it's further right, and the menu is narrower
+    let mut short = answer(view(40), "o", &ALL);
+    let dashboard = Arc::make_mut(short.dashboard.as_mut().unwrap());
+    dashboard.market = market("us-pvp-horde");
+    let normal = answer(view(40), "o", &ALL);
+    for (size, view, is_whole) in [
+        (SMALL, long, true),
+        (SMALL, short, false),
+        // Smaller than the window can be
+        (vec2(700.0, 900.0), normal.clone(), false),
+        (vec2(300.0, 900.0), normal, false),
     ] {
         let mut screen = Screen::of_size(size, view);
+        let field = screen.thing(FIELD).rect;
         screen.find("o");
         let row = screen.thing("Watched Pot. Item 9. ").rect;
-        assert!(row.left() >= 8.0, "{row:?}");
-        assert!(size.x < 400.0 || row.right() < size.x - 8.0, "{row:?}");
+        let menu = row.expand2(vec2(2.0, 0.0));
+        let width = (size.x - 8.0 - field.left()).clamp(380.0, 450.0);
+        assert_eq!(menu.width(), width, "{size:?}");
+        assert_eq!(menu.width() == 450.0, is_whole, "{size:?}");
+        let left = field.left().min(size.x - 8.0 - width).max(8.0);
+        assert_eq!(menu.left(), left, "{size:?}");
     }
 }

@@ -70,17 +70,18 @@ fn newest(item: &Item, source: Source, scanned: Option<i64>) -> Option<&Saved> {
 
 /// What the app uses a source for
 fn used_for(item: &Item, source: Source) -> &'static str {
-    let Some((newest, past)) = item.daily.split_last() else {
-        return "\u{2013}";
-    };
     let is_from = |price: &Saved| price.source == source;
-    let (is_now, is_past) = (is_from(newest), past.iter().any(is_from));
-    match (is_now, is_past) {
+    // If nobody is selling the item, all of its prices are from the past
+    let (is_now, past) = match item.daily.split_last() {
+        Some((now, past)) if item.numbers.price_now().is_some() => (is_from(now), past),
+        _ => (false, &item.daily[..]),
+    };
+    match (is_now, past.iter().any(is_from)) {
+        (false, false) => "\u{2013}",
         _ if item.daily.iter().all(is_from) => "All prices",
         (true, true) => "Both",
         (true, false) => "Price now",
         (false, true) => "Past days",
-        (false, false) => "\u{2013}",
     }
 }
 
@@ -158,8 +159,13 @@ pub fn show(
         if state.hover.is_on(ui, row) {
             painter.rect_filled(row, 0.0, look::FIELD);
         }
+        if n + 1 < sources.len() {
+            let bottom = row.bottom() - 1.0;
+            parts::line(painter, row.x_range(), bottom, look::ROW_LINE);
+        }
         let details = || facts.about_source(item, source, newest, scanned);
-        parts::explained(ui, ("source", n), row, &words, &mut state.hover, details);
+        let id = ("source", source.name());
+        parts::explained(ui, id, row, &words, &mut state.hover, details);
 
         let (y, soft) = (row.center().y - 0.5, look::TEXT_SOFT);
         let at = |column: usize| pos2(columns[column].1, y);
@@ -178,10 +184,6 @@ pub fn show(
         let color = if used_for == "\u{2013}" { muted } else { soft };
         parts::text(painter, at(2), Align::Min, look::BODY, color, used_for);
         parts::text_within(painter, at(3), width(3), look::CONTROL, soft, gives);
-        if n + 1 < sources.len() {
-            let bottom = row.bottom() - 1.0;
-            parts::line(painter, row.x_range(), bottom, look::ROW_LINE);
-        }
     }
 }
 

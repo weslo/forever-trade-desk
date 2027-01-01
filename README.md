@@ -6,7 +6,8 @@ what things cost, what they usually cost, and what stands out today. Its history
 what your auction addons already save. Either one works alone, and everything stays on your computer.
 
 **Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app is being built. So far it
-shows the dashboard, with ForeverTrading's prices. An item's own page, the search, the settings and Undermine come next.
+shows the dashboard and a page for each item, with ForeverTrading's prices. A search finds any item by name or ID. The
+settings and Undermine come next.
 
 ## What it will do
 

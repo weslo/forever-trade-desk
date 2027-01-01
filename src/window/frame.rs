@@ -37,7 +37,7 @@ pub fn top(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
     if state.page.is_some() {
         let id = ui.scope_id().with("dashboard");
         let control = parts::control(ui, id, tab, Role::Link, words);
-        if control.clicked() {
+        if parts::is_pressed(&control) {
             page::close(ui.ctx(), state);
         }
         parts::focus_ring(ui, &control, true);
@@ -65,7 +65,7 @@ fn market_button(ui: &Ui, place: Rect, name: &str, view: &View, state: &mut Stat
     let id = ui.scope_id().with("market");
     let words = format!("Market: {name}. Change market");
     let button = parts::control(ui, id, place, Role::Button, &words);
-    if button.clicked() {
+    if parts::is_pressed(&button) {
         state.menu = Some(Menu::for_markets(view, &button));
     }
     parts::button_face(painter, place, button.hovered());

@@ -99,15 +99,16 @@ impl Numbers {
             .collect();
         let today = days.last().map(|(day, _)| *day);
         let month = last_days(daily, MONTH);
+        // On the first day, there's nothing to compare with
+        let has_more = month.len() > 1;
         Self {
             state: Some(now.state),
             price: now.prices.first().map(|price| price.price),
             listed: now.quantity,
             fair: today.and_then(|day| fair_price::on(day, &days)),
             week_ago: today.and_then(|day| fair_price::a_week_before(day, &days)),
-            // On the first day, there's nothing to compare the price with
-            normal: median(month.iter().map(|price| price.price)).filter(|_| month.len() > 1),
-            usual: usual(month),
+            normal: median(month.iter().map(|price| price.price)).filter(|_| has_more),
+            usual: usual(month).filter(|_| has_more),
             days: month.len(),
         }
     }
@@ -368,13 +369,14 @@ mod tests {
     fn a_number_that_cannot_be_worked_out_is_missing() {
         // The first day
         let first = numbers(&[1000], 100, State::Listed);
-        assert_eq!((first.fair, first.normal), (None, None));
-        assert_eq!(first.against_fair(), None);
-        assert_eq!((first.usual, first.days), (Some(100), 1));
+        assert_eq!((first.fair, first.normal, first.usual), (None, None, None));
+        assert_eq!((first.against_fair(), first.times_usual()), (None, None));
+        assert_eq!((first.listed, first.days), (Some(100), 1));
         // The second one
         let second = numbers(&[1000, 1100], 100, State::Listed);
         assert_eq!((second.fair, second.normal), (Some(1000), Some(1050)));
         assert_eq!((second.against_fair(), second.trend()), (Some(10), None));
+        assert_eq!((second.usual, second.times_usual()), (Some(100), Some(10)));
 
         // Nobody was selling it a week ago, or around then
         let gap = [&[1000; 2][..], &[0; 16], &[500; 5]].concat();

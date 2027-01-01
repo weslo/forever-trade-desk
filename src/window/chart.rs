@@ -89,7 +89,7 @@ pub fn views(ui: &Ui, right_top: Pos2, facts: &Facts, state: &mut State) {
         let is_on = state.days == days;
         let control = parts::control(ui, id, button, Role::Button, label);
         control.widget_info(|| WidgetInfo::selected(Role::Button, true, is_on, label));
-        if control.clicked() {
+        if parts::is_pressed(&control) {
             state.days = days;
         }
         if state.hover.has_keyboard(ui, &control) {

@@ -11,7 +11,7 @@ use super::parts::{self, Button, Details};
 use super::{Ask, GAP, State, chart, gauges, levels, price_chart, sources};
 use crate::dashboard::Item;
 use crate::desk::{Order, View};
-use crate::signals::{Flag, MONTH, WEEK, last_days};
+use crate::signals::{Flag, WEEK};
 use crate::storage::Saved;
 use crate::words::{about, change, count, money, number_of};
 
@@ -28,10 +28,10 @@ pub struct Page {
     is_new: bool,
 }
 
-/// Opens an item's page. If the keyboard did that, it goes on at the button that leads back. `from` is what it was on.
+/// Opens an item's page. Without the pointer, it goes on at the button that leads back. `from` is where the keyboard was.
 pub fn open(ctx: &Context, item: u32, from: Option<Id>, state: &mut State) {
     state.asks.push(Ask::Order(Order::Open(item)));
-    if from.is_some() || state.hover.by_keyboard {
+    if from.is_some() || !parts::has_clicked(ctx) {
         ctx.memory_mut(|memory| memory.request_focus(back_id()));
     }
     state.page = Some(Page {
@@ -43,8 +43,7 @@ pub fn open(ctx: &Context, item: u32, from: Option<Id>, state: &mut State) {
 
 /// The same, for something on the dashboard that was pressed
 pub fn open_from(ui: &Ui, item: u32, control: &Response, state: &mut State) {
-    let from = control.has_focus().then_some(control.id);
-    open(ui.ctx(), item, from, state);
+    open(ui.ctx(), item, parts::way_back(control), state);
 }
 
 /// Goes back to the dashboard.
@@ -85,12 +84,7 @@ pub fn show(
     let height = top + left_height.max(right_height) + GAP;
 
     let mut ui = parts::part_of(ui, "page", space);
-    let mut scroll = ScrollArea::vertical().auto_shrink(false);
-    if let Some(page) = state.page.as_mut().filter(|page| page.is_new) {
-        page.is_new = false;
-        scroll = scroll.vertical_scroll_offset(0.0);
-    }
-    scroll.show(&mut ui, |ui| {
+    list(state).show(&mut ui, |ui| {
         let (_, page) = ui.allocate_space(vec2(space.width(), height));
         let inside = page.shrink2(vec2(SIDE, 0.0));
         let row =
@@ -116,6 +110,19 @@ pub fn show(
         let right = row(left.top(), right_height).with_min_x(middle + GAP);
         levels::show(ui, right, item, facts, state);
     });
+    if let Some(page) = &mut state.page {
+        page.is_new = false;
+    }
+}
+
+/// Something that scrolls. When the page has only just opened, it starts at the top.
+pub fn list(state: &State) -> ScrollArea {
+    let list = ScrollArea::vertical().auto_shrink(false);
+    if state.page.is_some_and(|page| page.is_new) {
+        list.vertical_scroll_offset(0.0)
+    } else {
+        list
+    }
 }
 
 /// The way back, the item's name and flags, and what the user can do with it
@@ -129,17 +136,25 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
         (Order::Watch(item.id), "Watch")
     };
     let watch_button = Button::toggle("watch", watch_label, watch_label).with_star(item.is_watched);
-    let (hide, hide_name, short) = if item.is_hidden {
-        (
+    let (hide, label, name) = match (item.is_hidden, is_small) {
+        (true, false) => (
             Order::Unhide(item.id),
             "Show on the dashboard",
+            "Show on the dashboard",
+        ),
+        (true, true) => (
+            Order::Unhide(item.id),
             "Show again",
-        )
-    } else {
-        (Order::Hide(item.id), "Hide from the dashboard", "Hide")
+            "Show again on the dashboard",
+        ),
+        (false, false) => (
+            Order::Hide(item.id),
+            "Hide from the dashboard",
+            "Hide from the dashboard",
+        ),
+        (false, true) => (Order::Hide(item.id), "Hide", "Hide from the dashboard"),
     };
-    let hide_label = if is_small { short } else { hide_name };
-    let hide_button = Button::toggle("hide", hide_label, hide_name);
+    let hide_button = Button::toggle("hide", label, name);
     let views_left = row.right() - chart::views_width(painter);
     let hide_left = views_left - GAP - hide_button.width(painter);
     let watch_left = hide_left - GAP - watch_button.width(painter);
@@ -147,7 +162,7 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
     let back = Button::back("Dashboard", "Back to the dashboard", back_id());
     let back = back.show(ui, row.min);
     state.hover.explain_control(ui, &back, || facts.back());
-    if back.clicked() {
+    if parts::is_pressed(&back) {
         close(ui.ctx(), state);
     }
 
@@ -170,16 +185,18 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
     let name = Rect::from_x_y_ranges(at.x..=at.x + name_width, row.y_range());
     parts::say(ui, "item", name, Role::Heading, &item.name);
     if is_cut_off {
-        state.hover.explain_on(ui, name, || facts.named(item));
+        let (hover, details) = (&mut state.hover, || facts.named(item));
+        parts::explained(ui, "name", name, &item.name, hover, details);
     }
 
     let mut left = name.right() + GAP;
-    for (n, flag) in item.flags.iter().enumerate() {
+    for flag in &item.flags {
         let place = parts::flag(painter, pos2(left, y + 1.5), &flag.name(), false);
         left = place.right() + 6.0;
         let words = format!("Signal: {}", flag.name());
         let details = || facts.about(item, Some(flag));
-        parts::explained(ui, ("flag", n), place, &words, &mut state.hover, details);
+        let id = ("flag", flag.name());
+        parts::explained(ui, id, place, &words, &mut state.hover, details);
     }
     if has_number {
         let at = pos2(name.right() + flags_width + GAP, y + 3.0);
@@ -188,11 +205,12 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
         parts::say(ui, "number", place, Role::Label, &number);
     }
 
-    if watch_button.show(ui, pos2(watch_left, row.top())).clicked() {
+    let watch_button = watch_button.show(ui, pos2(watch_left, row.top()));
+    if parts::is_pressed(&watch_button) {
         state.asks.push(Ask::Order(watch));
     }
     let hide_button = hide_button.show(ui, pos2(hide_left, row.top()));
-    if hide_button.clicked() {
+    if parts::is_pressed(&hide_button) {
         state.asks.push(Ask::Order(hide));
     }
     state
@@ -203,6 +221,8 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
 
 /// A number with its name over it, and one more fact under it
 struct Figure {
+    /// What egui knows it by. It's the same for what takes its place.
+    key: &'static str,
     label: String,
     /// What isn't known is a dash.
     value: Option<String>,
@@ -235,12 +255,12 @@ fn figures(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) {
     };
     let line = Rangef::new(inner.top() + 11.0, inner.top() + 77.0);
     let cells = parts::columns(ui.painter(), inner, figures.len(), line);
-    for (n, (figure, cell)) in figures.iter().zip(cells).enumerate() {
-        show_figure(ui, cell, n, figure, state);
+    for (figure, cell) in figures.iter().zip(cells) {
+        show_figure(ui, cell, figure, state);
     }
 }
 
-fn show_figure(ui: &Ui, cell: Rect, n: usize, figure: &Figure, state: &mut State) {
+fn show_figure(ui: &Ui, cell: Rect, figure: &Figure, state: &mut State) {
     let painter = ui.painter();
     let side = if state.is_small { 14.0 } else { 18.0 };
     let left = cell.left() + side;
@@ -271,7 +291,7 @@ fn show_figure(ui: &Ui, cell: Rect, n: usize, figure: &Figure, state: &mut State
         words = format!("{words}. {note}");
     }
     let (hover, details) = (&mut state.hover, || figure.details.clone());
-    parts::explained(ui, ("figure", n), cell, &words, hover, details);
+    parts::explained(ui, ("figure", figure.key), cell, &words, hover, details);
 }
 
 /// The price now, or the last one if nobody is selling the item
@@ -287,6 +307,7 @@ fn price(item: &Item, facts: &Facts, is_small: bool) -> Figure {
         None => ("Price now", look::GOLD_VALUE, "No price yet".into()),
     };
     Figure {
+        key: "price",
         label: label.into(),
         value: now.or(item.numbers.price).map(money),
         color,
@@ -321,6 +342,7 @@ fn fair(item: &Item, facts: &Facts, is_small: bool) -> Figure {
         (None, ..) => Note::Words("Needs 2 days".into()),
     };
     Figure {
+        key: "fair",
         label: "Fair price".into(),
         value: numbers.fair.map(money),
         color: look::TEXT_STRONG,
@@ -331,13 +353,14 @@ fn fair(item: &Item, facts: &Facts, is_small: bool) -> Figure {
 
 fn normal(item: &Item, facts: &Facts) -> Figure {
     let numbers = &item.numbers;
-    let days = last_days(&item.daily, MONTH).len() as i64;
+    let days = numbers.days as i64;
     let note = match (numbers.normal, numbers.price_now()) {
         (None, _) => Note::Words("Needs 2 days".into()),
         (Some(_), Some(_)) => Note::PriceNow(numbers.against_normal().unwrap_or_default()),
         (Some(_), None) => Note::Words(format!("Middle of {}", number_of(days, "day"))),
     };
     Figure {
+        key: "normal",
         label: "Normal price".into(),
         value: numbers.normal.map(money),
         color: look::TEXT_STRONG,
@@ -354,10 +377,15 @@ fn moved(item: &Item, facts: &Facts, is_small: bool) -> Figure {
     };
     let note = match (facts.then(item), facts.first_shown(item)) {
         (Some(then), _) => format!("From {} {}", money(then.price), on(then)),
-        (None, Some(first)) => format!("First price {}", on(first)),
+        (None, Some(first)) if item.daily.first() == Some(first) => {
+            format!("First price {}", on(first))
+        }
+        // There are older ones, but none to compare with
+        (None, Some(_)) => format!("No price {} ago", number_of(facts.days(), "day")),
         (None, None) => String::new(),
     };
     Figure {
+        key: "change",
         label: format!("{}-day change", facts.days()),
         value: facts.change_of(item).map(change),
         color: look::TEXT_STRONG,
@@ -376,6 +404,7 @@ fn last_listed(item: &Item, facts: &Facts) -> Figure {
         .last()
         .map_or("No price yet", |last| last.source.name());
     Figure {
+        key: "change",
         label: "Last listed".into(),
         value: days,
         color: look::TEXT_STRONG,
@@ -388,6 +417,7 @@ fn last_listed(item: &Item, facts: &Facts) -> Figure {
 fn newest_scan(item: &Item, time: i64, facts: &Facts, is_small: bool) -> Figure {
     let date = facts.date_within(time, is_small);
     Figure {
+        key: "change",
         label: "Newest scan".into(),
         value: Some(facts.clock.time(time)),
         color: look::TEXT_SOFT,
@@ -399,6 +429,7 @@ fn newest_scan(item: &Item, time: i64, facts: &Facts, is_small: bool) -> Figure 
 /// In place of the change, while there's nothing to compare the first price with
 fn days_of_prices(item: &Item, facts: &Facts) -> Figure {
     Figure {
+        key: "change",
         label: "Days of prices".into(),
         value: Some(item.numbers.days.to_string()),
         color: look::TEXT_STRONG,
@@ -409,12 +440,14 @@ fn days_of_prices(item: &Item, facts: &Facts) -> Figure {
 
 fn listed(item: &Item, facts: &Facts) -> Figure {
     let numbers = &item.numbers;
-    let note = match (numbers.listed, numbers.usual) {
-        (Some(_), _) if numbers.days == 1 => "First scan".into(),
-        (_, Some(usual)) if numbers.days > 1 => format!("Usually about {}", about(usual)),
+    let is_first = item.daily.len() == 1 && numbers.price_now().is_some();
+    let note = match (numbers.usual, numbers.listed) {
+        (Some(usual), _) => format!("Usually about {}", about(usual)),
+        (None, Some(_)) if is_first => "First scan".into(),
         _ => String::new(),
     };
     Figure {
+        key: "listed",
         label: "Listed".into(),
         value: numbers.listed.map(count),
         color: look::TEXT_STRONG,

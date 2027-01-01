@@ -124,7 +124,7 @@ pub struct Scan {
     pub complete: bool,
 }
 
-/// What was listed of an item at some time, by price
+/// What was listed of an item at some time, by price, the cheapest first
 #[derive(Clone, Debug, PartialEq)]
 pub struct PriceLevels {
     pub item: u32,

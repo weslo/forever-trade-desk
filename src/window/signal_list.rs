@@ -1,6 +1,6 @@
 //! The panel that lists the items with a signal, with the number behind each. Without any, it says what it looks for.
 
-use eframe::egui::{Align, Rect, Role, ScrollArea, Ui, pos2, vec2};
+use eframe::egui::{Align, Id, Rect, Role, ScrollArea, Ui, pos2, vec2};
 
 use super::State;
 use super::facts::{Facts, with_name};
@@ -56,6 +56,11 @@ pub fn show(ui: &mut Ui, rect: Rect, facts: &Facts, state: &mut State) {
     });
 }
 
+/// What egui knows an item's signal by
+pub fn id(item: u32) -> Id {
+    Id::unique(("signal", item))
+}
+
 fn show_item(
     ui: &Ui,
     row: Rect,
@@ -65,10 +70,9 @@ fn show_item(
     facts: &Facts,
     state: &mut State,
 ) {
-    let id = ui.scope_id().with(("signal", item.id));
     let words = format!("{}. {}", item.name, facts.flag(item).words());
-    let control = parts::control(ui, id, row, Role::Link, &words);
-    if control.clicked() {
+    let control = parts::control(ui, id(item.id), row, Role::Link, &words);
+    if parts::is_pressed(&control) {
         page::open_from(ui, item.id, &control, state);
     }
     if state.hover.is_on(ui, row) {

@@ -81,7 +81,7 @@ pub fn show(ui: &Ui, space: Rect, view: &View, clock: &Clock, state: &mut State)
     for (label, answer) in notice.buttons {
         let button = Button::new(label).show(ui, pos2(left, top));
         left = button.rect.right() + 8.0;
-        if button.clicked() {
+        if parts::is_pressed(&button) {
             match answer {
                 Answer::Ask(ask) => state.asks.push(ask),
                 Answer::NotNow => {

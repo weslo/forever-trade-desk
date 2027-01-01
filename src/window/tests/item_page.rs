@@ -21,7 +21,7 @@ pub fn with(days: i64, id: u32, change: impl FnOnce(&mut Item)) -> View {
     view
 }
 
-fn item_in(view: &mut View, id: u32) -> &mut Item {
+pub fn item_in(view: &mut View, id: u32) -> &mut Item {
     let dashboard = Arc::make_mut(view.dashboard.as_mut().unwrap());
     let mut items = dashboard.items.iter_mut();
     items.find(|item| item.id == id).unwrap()
@@ -48,16 +48,9 @@ pub fn with_a_gap(id: u32, gap: std::ops::RangeInclusive<i64>) -> View {
     }))
 }
 
-/// Each kind of item that a page can be about
-pub fn pages() -> Vec<Case> {
-    let page = |view, item, words| Case {
-        view,
-        page: Some(item),
-        typed: "",
-        words,
-    };
-    // All four sources have a price of it from today
-    let many_sources = with(40, STEADY, |item| {
+/// All four sources have a price of an item from today.
+fn many_sources() -> View {
+    with(40, STEADY, |item| {
         let now = item.now.as_mut().unwrap();
         let first = now.prices[0];
         for (source, price) in [
@@ -72,7 +65,17 @@ pub fn pages() -> Vec<Case> {
             };
             now.prices.push(saved);
         }
-    });
+    })
+}
+
+/// Each kind of item that a page can be about
+pub fn pages() -> Vec<Case> {
+    let page = |view, item, words| Case {
+        view,
+        page: Some(item),
+        typed: "",
+        words,
+    };
     let many_levels: Vec<_> = (0..30).map(|n| (300_000 + n * 1_000, 17)).collect();
     let many_levels = with(40, MANY, |item| item.levels = levels(MANY, &many_levels));
     let crowded = with(40, FALLING, |item| {
@@ -117,6 +120,7 @@ pub fn pages() -> Vec<Case> {
                 "45g 00s. Listed here: 3. ",
                 "Fair price 50g 00s",
                 "Above 120g. Listed: 20. Listed at any price: 400. ",
+                "!Today: 0% apart",
                 "!Signals",
                 "!Key commodities",
                 "!Prices start on",
@@ -179,6 +183,20 @@ pub fn pages() -> Vec<Case> {
                 "!Undermine",
             ],
         ),
+        // Its newest source doesn't say how many there are, and one day says nothing about what's usual
+        page(
+            with(1, STEADY, |item| {
+                let now = item.now.as_mut().unwrap();
+                now.quantity = None;
+                item.numbers = Numbers::new(now, &item.daily);
+            }),
+            STEADY,
+            &[
+                "Listed: –. ",
+                "Listed vs usual: –. ",
+                "!Listed: –. Usually about ",
+            ],
+        ),
         page(
             view(6),
             CHEAP,
@@ -224,6 +242,24 @@ pub fn pages() -> Vec<Case> {
                 "Compared to fair: –. Price before this one: ",
             ],
         ),
+        // The price before is from another year, which makes its date longer.
+        page(
+            view_of(dashboard(450, |id, ago| {
+                price(id, ago).filter(|_| id != STEADY || ago % 400 == 0)
+            })),
+            STEADY,
+            &["Fair price: –. Price before: ", "Days of prices: 1. "],
+        ),
+        // The user comes back after a long time.
+        page(
+            view_of(long_ago(dashboard(40, price))),
+            RISING,
+            &[
+                "Price now: 90g 00s. ForeverTrading, ",
+                "30-day change: +50%. From 60g 00s on ",
+                "!Today",
+            ],
+        ),
         page(
             with(40, CHEAP, |item| item.name = "Item 8".into()),
             CHEAP,
@@ -234,7 +270,7 @@ pub fn pages() -> Vec<Case> {
                 (item.is_hidden, item.is_watched) = (true, false);
             }),
             WATCHED,
-            &["Show on the dashboard", "!Hide from the dashboard"],
+            &["Show ", "!Hide from the dashboard"],
         ),
         page(
             with(40, GONE, |item| item.levels = levels(GONE, &[])),
@@ -251,7 +287,7 @@ pub fn pages() -> Vec<Case> {
             ],
         ),
         page(
-            many_sources,
+            many_sources(),
             STEADY,
             &[
                 "Undermine. Newest price: 7g 80s, ",
@@ -331,6 +367,104 @@ fn the_keyboard_goes_back_to_where_it_was() {
 }
 
 #[test]
+fn a_screen_reader_opens_a_page_like_the_keyboard() {
+    let mut screen = Screen::new(view(40));
+    let row = screen.thing("Rising Bread. Signal: Rising. ");
+    screen.assist(Action::Click, row.id, None);
+    screen.settle();
+    assert_eq!(screen.asks, [Ask::Order(Order::Open(RISING))]);
+    assert_eq!(screen.focus().unwrap().name, "Back to the dashboard");
+    screen.press(Key::Escape);
+    assert_eq!(screen.focus().unwrap().id, row.id);
+}
+
+#[test]
+fn the_keyboard_stays_where_it_is_when_something_around_it_changes() {
+    let levels = |levels| {
+        with(40, FALLING, |item| {
+            item.levels = self::levels(FALLING, levels)
+        })
+    };
+    let without_a_signal = with(40, FALLING, |item| {
+        item.flags.remove(0);
+    });
+    let scans = view_of(dashboard_of(40, |id, ago| {
+        Some(scanned(id, ago, price(id, ago)?))
+    }));
+    let listed = |id| {
+        with(40, id, |item| {
+            let now = item.now.as_mut().unwrap();
+            now.state = storage::State::Listed;
+            item.numbers = Numbers::new(now, &item.daily);
+            item.flags.clear();
+        })
+    };
+    let mut screen = Screen::new(View::default());
+    for (before, item, thing, after) in [
+        // The cheapest ones are gone
+        (
+            falling(),
+            FALLING,
+            "52g 00s. Listed here: ",
+            levels(&LEVELS[1..]),
+        ),
+        (
+            falling(),
+            FALLING,
+            "Above 120g. Listed: ",
+            levels(&LEVELS[1..]),
+        ),
+        (
+            falling(),
+            FALLING,
+            "Signal: Many listed. ",
+            without_a_signal,
+        ),
+        // Undermine comes first
+        (scans, FALLING, "ForeverTrading. Newest price: ", falling()),
+        // The newest scan isn't there beside it any more
+        (view(40), DOUBTED, "Fair price: ", listed(DOUBTED)),
+    ] {
+        screen.open(before);
+        screen.open_page(item);
+        screen.tab_to(thing);
+        screen.set(after);
+        let focus = screen.focus().unwrap();
+        assert!(focus.name.starts_with(thing), "{}", focus.name);
+        assert!(screen.has_ring(focus.rect));
+    }
+    // Another figure takes the place of the change, and the other way around
+    let change = "30-day change: ";
+    for (before, item, figure, after, other) in [
+        (listed(GONE), GONE, change, view(40), "Last listed: "),
+        (listed(DOUBTED), DOUBTED, change, view(40), "Newest scan: "),
+        (
+            view(1),
+            FALLING,
+            "Days of prices: ",
+            view(2),
+            "2-day change: ",
+        ),
+    ] {
+        screen.open(before);
+        screen.open_page(item);
+        screen.tab_to(figure);
+        screen.set(after);
+        let focus = screen.focus().unwrap();
+        assert!(focus.name.starts_with(other), "{}", focus.name);
+    }
+    // In a higher window, there's room for all of these, and nothing scrolls any more
+    let many: Vec<_> = (0..20).map(|n| (300_000 + n * 1_000, 17)).collect();
+    screen.open(levels(&many));
+    screen.open_page(FALLING);
+    screen.tab_to("30g 20s. Listed here: ");
+    screen.size = vec2(BIG.x, 1100.0);
+    screen.draw(vec![]);
+    screen.settle();
+    assert!(screen.focus().unwrap().name.starts_with("30g 20s. "));
+}
+
+#[test]
 fn the_pointer_goes_back_without_the_keyboard() {
     let mut screen = Screen::new(view(40));
     for way in ["Back to the dashboard", "Dashboard", "Esc"] {
@@ -397,17 +531,34 @@ fn the_buttons_of_a_page_change_the_lists() {
     let (watch, hide) = (Order::Watch(CHEAP), Order::Hide(CHEAP));
     let (stop, show) = (Order::StopWatching(CHEAP), Order::Unhide(CHEAP));
     let (watch, stop) = (("Watch", watch), ("Stop watching", stop));
-    let (hide, show) = (
-        ("Hide from the dashboard", hide),
-        ("Show on the dashboard", show),
-    );
-    for size in [BIG, SMALL] {
+    let hide = ("Hide from the dashboard", hide);
+    for (size, show_name) in [
+        (BIG, "Show on the dashboard"),
+        (SMALL, "Show again on the dashboard"),
+    ] {
+        let show = (show_name, show.clone());
         let mut screen = Screen::of_size(size, View::default());
         for (is_watched, is_hidden, buttons) in [
             (false, false, [&watch, &hide]),
             (true, false, [&stop, &hide]),
             (false, true, [&watch, &show]),
         ] {
+            screen.open(changed(is_watched, is_hidden));
+            screen.open_page(CHEAP);
+            // There's less room in a small window
+            let hide_label = match (size == BIG, is_hidden) {
+                (true, _) => buttons[1].0,
+                (false, true) => "Show again",
+                (false, false) => "Hide",
+            };
+            for ((name, _), label) in buttons.iter().zip([buttons[0].0, hide_label]) {
+                let button = screen.thing(name).rect;
+                let mut texts = screen.texts().into_iter();
+                let inside = texts.find(|(_, place)| button.contains_rect(*place));
+                assert_eq!(inside.unwrap().0, label);
+            }
+            let star = screen.thing(buttons[0].0).rect;
+            assert_eq!(screen.has_full_star(star), is_watched);
             for (name, order) in buttons {
                 let order = [Ask::Order(order.clone())];
                 screen.open(changed(is_watched, is_hidden));
@@ -426,18 +577,147 @@ fn the_buttons_of_a_page_change_the_lists() {
         // The keyboard stays on a button when it changes
         for (before, after, name) in [
             ((false, false), (true, false), "Stop watching"),
-            ((false, false), (false, true), "Show on the dashboard"),
+            ((false, false), (false, true), show_name),
         ] {
             screen.open(changed(before.0, before.1));
             screen.open_page(CHEAP);
             let first = if after.0 { watch.0 } else { hide.0 };
             screen.tab_to(first);
-            screen.window.set(changed(after.0, after.1));
-            screen.draw(vec![]);
-            screen.settle();
+            screen.set(changed(after.0, after.1));
             assert_eq!(screen.focus().unwrap().name, name);
         }
     }
+}
+
+#[test]
+fn a_long_name_leaves_room_for_the_rest() {
+    let long = "A Name That Goes On and On, and That Is Too Long for Every Window";
+    for size in [BIG, SMALL] {
+        let long_name = with(40, FALLING, |item| item.name = long.into());
+        let mut screen = Screen::of_size(size, long_name);
+        screen.open_page(FALLING);
+        let (flag, watch) = ("Signal: Many listed", screen.thing("Watch").rect);
+        // In a small window, its number isn't there
+        assert_eq!(screen.shows("Item 1"), size == BIG);
+        let last = screen.thing(if size == BIG { "Item 1" } else { flag }).rect;
+        let after = watch.left() - last.right();
+        assert!((after - GAP).abs() < 1.6, "{after}");
+        let whole = format!("{long}, Item 1");
+        screen.point(screen.thing(long).rect.center());
+        assert_eq!(screen.details(), whole);
+        // The keyboard only stops at a name that's cut off
+        screen.point(Pos2::ZERO);
+        let title = screen.tab_to(long);
+        assert!(screen.has_ring(title.rect));
+        assert_eq!(screen.details(), whole);
+        screen.open(falling());
+        screen.open_page(FALLING);
+        assert!(!screen.thing("Falling Leaf").is_reachable);
+    }
+}
+
+#[test]
+fn the_notes_under_the_numbers_stay_in_their_places() {
+    let dear = |item: &mut Item| {
+        for price in &mut item.daily {
+            price.price = 999_999_999_999;
+        }
+        item.numbers = Numbers::new(item.now.as_ref().unwrap(), &item.daily);
+    };
+    let mut screen = Screen::of_size(SMALL, with(40, CHEAP, dear));
+    screen.open_page(CHEAP);
+    let place = screen.thing("30-day change: ").rect;
+    let mut texts = screen.texts().into_iter();
+    let (_, note) = texts.find(|(text, _)| text.starts_with("From ")).unwrap();
+    // It's too long, so it uses all of its room
+    let after = place.right() - note.right();
+    assert!((13.0..24.0).contains(&after), "{after}");
+}
+
+#[test]
+fn a_missing_fair_price_says_when_the_price_before_was() {
+    let clock = Clock::stopped(NOW);
+    let time = (TODAY - 9) * DAY + DAY / 2;
+    for (size, date) in [(BIG, clock.date(time)), (SMALL, clock.short_date(time))] {
+        let mut screen = Screen::of_size(size, with_a_gap(STEADY, 1..=8));
+        screen.open_page(STEADY);
+        let words = format!("Fair price: –. Price before: {date}. ");
+        assert!(screen.has(&words), "{words}");
+    }
+}
+
+#[test]
+fn only_an_items_first_price_is_called_that() {
+    let clock = Clock::stopped(NOW);
+    let first = clock.date((TODAY - 2) * DAY + DAY / 2);
+    let first = format!("First price on {first}. ");
+    let mut screen = Screen::new(View::default());
+    for (item, days, key, expected) in [
+        (STEADY, &[0][..], Key::Num2, "Listed: 100. First scan. "),
+        // It was there long ago
+        (STEADY, &[0, 40], Key::Num2, "Listed: 100. Many listed at: "),
+        // Nobody sells it any more
+        (GONE, &[2], Key::Num2, "Listed: 0. Many listed at: "),
+        (
+            STEADY,
+            &[0, 1, 2],
+            Key::Num2,
+            &format!("30-day change: –. {first}"),
+        ),
+        (
+            STEADY,
+            &[0, 1, 2],
+            Key::Num1,
+            &format!("7-day change: –. {first}"),
+        ),
+        (
+            STEADY,
+            &[0, 1, 2, 40],
+            Key::Num2,
+            "30-day change: –. No price 30 days ago. ",
+        ),
+        (
+            STEADY,
+            &[0, 1, 2, 12],
+            Key::Num1,
+            "7-day change: –. No price 7 days ago. ",
+        ),
+    ] {
+        screen.open(view_of(dashboard(60, |id, ago| {
+            price(id, ago).filter(|_| id != item || days.contains(&ago))
+        })));
+        screen.open_page(item);
+        screen.press(key);
+        assert!(screen.has(expected), "{days:?}: {expected}");
+    }
+}
+
+#[test]
+fn a_page_keeps_what_it_has_until_the_desk_knows_that_it_is_open() {
+    // The search found an item that isn't on the dashboard
+    let mut found = finding::answer(view(40), "many", &[MANY]);
+    let market = Arc::make_mut(found.dashboard.as_mut().unwrap());
+    market.items.retain(|item| item.id != MANY);
+    let mut screen = Screen::new(found.clone());
+    screen.find("many");
+    screen.press(Key::Enter);
+    assert_eq!(screen.thing("Many Buttons").role, Role::Heading);
+    // The field is empty now, so the next answer doesn't have the item. It can also come from before the order to open
+    // it.
+    let without = View {
+        found: None,
+        ..found
+    };
+    for _ in 0..2 {
+        screen.set(without.clone());
+        assert!(screen.has("Price levels") && screen.has("Many Buttons"));
+    }
+    // But these prices aren't from another market
+    let mut elsewhere = without;
+    let dashboard = Arc::make_mut(elsewhere.dashboard.as_mut().unwrap());
+    dashboard.market = super::market("us-pvp-horde");
+    screen.set(elsewhere);
+    assert!(screen.has("Signals") && !screen.has("Many Buttons"));
 }
 
 #[test]
@@ -450,9 +730,7 @@ fn a_page_stays_open_when_its_item_leaves_the_dashboard() {
         is_hidden: true,
         ..item
     });
-    screen.window.set(hidden.clone());
-    screen.draw(vec![]);
-    screen.settle();
+    screen.set(hidden.clone());
     assert!(screen.has("Show on the dashboard"));
     // Its row says so when the user goes back
     screen.press(Key::Escape);
@@ -461,13 +739,9 @@ fn a_page_stays_open_when_its_item_leaves_the_dashboard() {
     // If there's nothing to show any more, the dashboard is there again
     screen.open(hidden);
     screen.open_page(RISING);
-    screen.window.set(View::default());
-    screen.draw(vec![]);
-    screen.settle();
+    screen.set(View::default());
     assert!(!screen.has("Rising Bread"));
-    screen.window.set(view(40));
-    screen.draw(vec![]);
-    screen.settle();
+    screen.set(view(40));
     assert!(screen.has("Signals") && !screen.has("Price levels"));
 }
 
@@ -649,8 +923,35 @@ fn the_details_of_other_items_say_what_is_different() {
         &market,
         GONE,
         "Listed vs usual: ",
-        &format!("0.0× usual, Listed: 0, Usually listed: 90, Many listed at: 3×, {scan}"),
+        &format!("0× usual, Listed: 0, Usually listed: 90, Many listed at: 3×, {scan}"),
     );
+    check(
+        &market,
+        GONE,
+        "Listed: ",
+        &format!("0 listed, Usually listed: 90, Compared to usual: 0×, Many listed at: 3×, {scan}"),
+    );
+    // A few aren't none
+    let listed = |listed| {
+        with(40, STEADY, |item| {
+            let now = item.now.as_mut().unwrap();
+            now.quantity = listed;
+            item.numbers = Numbers::new(now, &item.daily);
+        })
+    };
+    check(
+        &listed(Some(4)),
+        STEADY,
+        "Listed: ",
+        &format!(
+            "4 listed, Usually listed: 100, Compared to usual: 0.0×, Many listed at: 3×, {scan}"
+        ),
+    );
+    // And its newest source may not say
+    for thing in ["Listed: ", "Listed vs usual: "] {
+        let words = format!("No count, Usually listed: 100, Many listed at: 3×, {scan}");
+        check(&listed(None), STEADY, thing, &words);
+    }
     check(
         &market,
         GONE,
@@ -661,16 +962,18 @@ fn the_details_of_other_items_say_what_is_different() {
         ),
     );
 
-    // The newest price is doubted
-    check(
-        &market,
-        DOUBTED,
-        "Newest scan: ",
-        &format!(
-            "Doubted, Low price first seen: Today, {}, Price in use: 10g 00s, Settled by: The next price, {scan}",
-            clock.time(SCANNED - 3 * 60)
-        ),
+    // The newest price is doubted, also if another signal comes first
+    let doubted = format!(
+        "Doubted, Low price first seen: Today, {}, Price in use: 10g 00s, Settled by: The next price, {scan}",
+        clock.time(SCANNED - 3 * 60)
     );
+    let scan_time = format!(
+        "Newest scan: {}. Today, price not used. ",
+        clock.time(SCANNED)
+    );
+    check(&market, DOUBTED, &scan_time, &doubted);
+    let both = with(40, DOUBTED, |item| item.flags.insert(0, Flag::ManyListed));
+    check(&both, DOUBTED, "Newest scan: ", &doubted);
     // It's too new, too old to compare with, or the first day of all
     let few = format!("3 of 7 days, Days of prices: 3, Signals need: 7, {scan}");
     check(&market, NEW, "30-day change: ", &few);
@@ -695,6 +998,16 @@ fn the_details_of_other_items_say_what_is_different() {
     ] {
         check(&first, STEADY, thing, &few);
     }
+    check(
+        &first,
+        STEADY,
+        "Listed: ",
+        &format!("100 listed, Many listed at: 3×, {scan}"),
+    );
+    // The addon doubts this one's newest price, but that isn't why its numbers are missing
+    for thing in ["Fair price: ", "Normal price: ", "Listed vs usual: "] {
+        check(&first, DOUBTED, thing, &few);
+    }
     let gap = with_a_gap(STEADY, 1..=8);
     let too_old = format!(
         "No fair price, Price before this one: {}, Fair price uses: The 7 days before, {scan}",
@@ -714,6 +1027,14 @@ fn the_details_of_other_items_say_what_is_different() {
         ),
     );
     check(
+        &view(6),
+        CHEAP,
+        "Normal price: ",
+        &format!(
+            "Normal price 7g 00s, Compared to normal: −29%, 30-day low: 5g 00s, 30-day high: 7g 00s, Middle of: 6 days, {sources}"
+        ),
+    );
+    check(
         &market,
         STEADY,
         "Listed vs usual: ",
@@ -724,6 +1045,14 @@ fn the_details_of_other_items_say_what_is_different() {
         let words = format!("0 of 7 days, Days of prices: 0, Signals need: 7, {scan}");
         check(&market, UNSEEN, thing, &words);
     }
+
+    // Each source has another price
+    check(
+        &many_sources(),
+        STEADY,
+        "Today: 4% apart. ",
+        "4% apart, Undermine: 7g 80s, Auctionator: 7g 99s, Goonberg Terminal: 8g 10s, ForeverTrading: 8g 00s, Newest prices, today",
+    );
 
     // What hiding it does
     for (item, dashboard, watchlist) in [
@@ -798,11 +1127,104 @@ fn the_sources_say_what_each_price_is_used_for() {
     assert_eq!(
         rows(mixed(|ago| ago == 0 || ago == 4), GONE),
         [
-            format!("Undermine: 20g 00s, {}. All prices", day(2)),
+            format!("Undermine: 20g 00s, {}. Past days", day(2)),
             "ForeverTrading: Last scan today. Past days".into()
         ]
-        .map(|words: String| words.replace("All prices", "Both"))
     );
+    // Nobody sells it, so its last price isn't the price now
+    assert_eq!(
+        rows(mixed(|ago| ago <= 2), GONE),
+        [
+            format!("Undermine: 20g 00s, {}. Past days", day(3)),
+            format!("ForeverTrading: 20g 00s, {}. Past days", day(2))
+        ]
+    );
+    // A price for all of today doesn't say when it was
+    assert_eq!(
+        rows(mixed(|_| false), STEADY),
+        [
+            "Undermine: 8g 00s, today. All prices",
+            "ForeverTrading: Last scan today. –"
+        ]
+    );
+}
+
+#[test]
+fn each_source_of_the_market_has_its_row() {
+    let mut view = view_of(dashboard_of(40, |id, ago| {
+        Some(scanned(id, ago, price(id, ago)?))
+    }));
+    // One has scanned it without finding the item, one has never found it, and one only knows another market.
+    let dashboard = Arc::make_mut(view.dashboard.as_mut().unwrap());
+    dashboard.scans.push((Source::Auctionator, SCANNED - DAY));
+    view.markets[1].sources.push(Source::GoonbergTerminal);
+    view.markets[0].sources.push(Source::Undermine);
+    let mut screen = Screen::new(view);
+    screen.open_page(STEADY);
+    let yesterday = Clock::stopped(NOW).date(SCANNED - DAY);
+    for (source, words) in [
+        ("Auctionator", &*format!("Last scan {yesterday}")),
+        ("Goonberg Terminal", "–"),
+    ] {
+        let words = format!("{source}. Newest price: {words}. Used for: –. ");
+        assert!(screen.has(&words), "{words}");
+    }
+    assert!(screen.has("ForeverTrading. Newest price: ") && !screen.has("Undermine. "));
+}
+
+#[test]
+fn each_source_says_what_its_price_is() {
+    for (size, expected) in [
+        (
+            BIG,
+            [
+                "Busiest hour each day",
+                "Average of the cheapest 15%",
+                "Cheapest offer",
+                "Cheapest offer, very cheap lots skipped",
+            ],
+        ),
+        (
+            SMALL,
+            [
+                "Busiest hour each day",
+                "Cheapest 15%, average",
+                "Cheapest offer",
+                "Cheapest real offer",
+            ],
+        ),
+    ] {
+        let mut screen = Screen::of_size(size, many_sources());
+        screen.open_page(STEADY);
+        for (source, gives) in [
+            "Undermine",
+            "Goonberg Terminal",
+            "Auctionator",
+            "ForeverTrading",
+        ]
+        .into_iter()
+        .zip(expected)
+        {
+            let row = screen.thing(&format!("{source}. Newest price: ")).name;
+            let gives = format!(" Price it gives: {gives}. ");
+            assert!(row.contains(&gives), "{row}");
+        }
+    }
+}
+
+#[test]
+fn how_far_apart_prices_are_goes_by_the_lowest() {
+    let mut screen = Screen::new(with(40, CHEAP, |item| {
+        let prices = &mut item.now.as_mut().unwrap().prices;
+        let dear = Saved {
+            source: Source::Auctionator,
+            price: 80_000,
+            ..prices[0]
+        };
+        prices.push(dear);
+    }));
+    screen.open_page(CHEAP);
+    assert!(screen.has("Today: 60% apart. Auctionator: 8g 00s. ForeverTrading: 5g 00s. "));
 }
 
 #[test]
@@ -854,9 +1276,11 @@ fn a_small_page_scrolls_and_starts_at_the_top() {
 
     // In the design's own window there's room for everything, so only a long list of levels scrolls
     let long: Vec<_> = (0..30).map(|n| (300_000 + n * 1_000, 17)).collect();
-    let mut screen = Screen::new(with(40, MANY, |item| item.levels = levels(MANY, &long)));
+    let mut view = with(40, MANY, |item| item.levels = levels(MANY, &long));
+    item_in(&mut view, RISING).levels = levels(RISING, &long);
+    let mut screen = Screen::new(view);
     screen.open_page(MANY);
-    let top = head(&screen);
+    let (top, first) = (head(&screen), screen.thing("30g 00s. Listed here").rect);
     for at in [pos2(300.0, 400.0), pos2(1000.0, 500.0)] {
         screen.point(at);
         screen.scroll(-5000.0);
@@ -864,6 +1288,31 @@ fn a_small_page_scrolls_and_starts_at_the_top() {
     }
     let last = screen.thing("Above 32g 90s").rect.bottom();
     assert!(last < BIG.y - STATUS_HEIGHT - GAP, "{last}");
+    // The next item's levels start with the cheapest one again
+    screen.press(Key::Escape);
+    screen.open_page(RISING);
+    assert_eq!(screen.thing("30g 00s. Listed here").rect, first);
+}
+
+#[test]
+fn a_page_scrolls_behind_a_notice() {
+    let mut view = falling();
+    view.problem = Some(full_drive());
+    let mut screen = Screen::of_size(SMALL, view);
+    screen.open_page(FALLING);
+    let notice = screen.thing("The drive is full. ").rect;
+    let back = screen.thing("Back to the dashboard").rect;
+    assert_eq!(back.top(), notice.bottom() + GAP);
+    screen.point(pos2(300.0, 400.0));
+    screen.scroll(-100.0);
+    let (clip, _) = screen
+        .shapes()
+        .into_iter()
+        .find(
+            |(_, shape)| matches!(shape, Shape::Text(text) if text.galley.text() == "Daily price"),
+        )
+        .unwrap();
+    assert_eq!(clip.top(), notice.bottom());
 }
 
 #[test]

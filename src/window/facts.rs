@@ -1,7 +1,7 @@
 //! What's behind each number, for its hover details. Each fact is a label and a value, and the last line says where the
 //! number is from and how old it is.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use eframe::egui::Color32;
 
@@ -11,8 +11,8 @@ use super::parts::Details;
 use crate::clock::{Clock, DAY};
 use crate::dashboard::{Dashboard, Item, NEAR};
 use crate::fair_price;
-use crate::market::{PriceLevels, Source};
-use crate::signals::{self, Flag, MONTH, WEEK};
+use crate::market::{Kind, PriceLevels, Source};
+use crate::signals::{self, Flag, MONTH, Numbers, WEEK};
 use crate::storage::{Now, Saved, State};
 use crate::words::{self, about, change, compared, count, limit, money, number_of, times};
 
@@ -173,8 +173,11 @@ impl Facts<'_> {
     pub fn dated(&self, day: i64) -> i64 {
         let items = self.dashboard.key_items();
         let prices = items.filter_map(|item| item.on(day));
-        let newest = prices.filter(|price| price.day() == day && price.has_time());
-        let newest = newest.map(|price| price.time).max();
+        let prices = prices.filter(|price| price.day() == day);
+        // On the last day, someone may have looked at another item after them
+        let last = self.dashboard.last_look;
+        let last = last.filter(|_| day == self.dashboard.today);
+        let newest = prices.map(Saved::dated).chain(last).max();
         newest.unwrap_or(day * DAY + DAY / 2)
     }
 
@@ -207,7 +210,11 @@ impl Facts<'_> {
 
     /// Where the newest look at an item was from, and how old that is
     fn look(&self, now: &Now) -> String {
-        self.look_at(now.source, now.time)
+        match now.prices.first() {
+            // Nobody may know when that was
+            Some(price) if now.state == State::Listed => self.source(price),
+            _ => self.look_at(now.source, now.time),
+        }
     }
 
     fn look_at(&self, source: Source, time: i64) -> String {
@@ -222,18 +229,27 @@ impl Facts<'_> {
         newest.map_or(String::new(), |price| self.source(price))
     }
 
-    /// Where the prices of the market's days are from
+    /// Where the market's prices of the last 30 days are from
     fn sources(&self) -> String {
         let today = self.dashboard.today;
         let prices = self.dashboard.key_items().flat_map(|item| &item.daily);
+        let prices = prices.filter(|price| price.day() >= today - MONTH);
         self.past_and_now(prices, today, self.dated(today))
     }
 
-    /// Where the prices of an item's days are from
-    pub fn sources_of(&self, item: &Item) -> String {
-        item.last().map_or(String::new(), |last| {
-            self.past_and_now(item.daily.iter(), last.day(), last.dated())
+    /// Where an item's prices are from, the oldest first
+    fn sources_of(&self, prices: &[Saved]) -> String {
+        prices.last().map_or(String::new(), |last| {
+            self.past_and_now(prices.iter(), last.day(), last.dated())
         })
+    }
+
+    /// The same for the prices on its chart. That starts with the last one from before its first day.
+    pub fn sources_shown(&self, item: &Item) -> String {
+        let start = item
+            .daily
+            .partition_point(|price| price.day() <= self.first_day());
+        self.sources_of(&item.daily[start.saturating_sub(1)..])
     }
 
     /// Where prices are from, up to a day, and where that day's own are from. `dated` is a time on it.
@@ -289,6 +305,13 @@ impl Facts<'_> {
         }
     }
 
+    /// What there is to say where a number needs more days of prices. Another flag can come first, but it isn't why.
+    fn too_few(&self, item: &Item) -> Details {
+        let is_why = |flag: &&Flag| matches!(flag, Flag::FewDays(_));
+        let why = item.flags.iter().find(is_why);
+        self.about(item, why.or(item.flags.first()))
+    }
+
     /// What there is to say where a fair price is missing
     fn without_fair(&self, item: &Item) -> Details {
         let lines = self.too_old(item);
@@ -299,7 +322,7 @@ impl Facts<'_> {
                 lines,
                 source: self.source(last),
             },
-            _ => self.flag(item),
+            _ => self.too_few(item),
         }
     }
 
@@ -413,8 +436,8 @@ impl Facts<'_> {
                         .usual
                         .map(|usual| line("Usually listed", about(usual))),
                 );
-                let compared = numbers.times_usual();
-                lines.extend(compared.map(|compared| line("Compared to usual", times(compared))));
+                let compared = times_usual(numbers);
+                lines.extend(compared.map(|compared| line("Compared to usual", compared)));
                 lines.push(line("Threshold", limit(limits.many)));
                 source = item.now.as_ref().map_or(source, |now| self.look(now));
             }
@@ -512,7 +535,7 @@ impl Facts<'_> {
     pub fn against_normal(&self, item: &Item) -> Details {
         let numbers = &item.numbers;
         let (Some(last), Some(normal)) = (item.last(), numbers.normal) else {
-            return self.flag(item);
+            return self.too_few(item);
         };
         if numbers.price_now().is_none() {
             let mut details = self.flag(item);
@@ -540,7 +563,7 @@ impl Facts<'_> {
     pub fn normal_price(&self, item: &Item) -> Details {
         let numbers = &item.numbers;
         let Some(normal) = numbers.normal else {
-            return self.flag(item);
+            return self.too_few(item);
         };
         let mut lines = vec![];
         if numbers.price_now().is_some() {
@@ -553,7 +576,7 @@ impl Facts<'_> {
             title: format!("Normal price {}", money(normal)),
             color: look::TEXT_STRONG,
             lines,
-            source: self.sources_of(item),
+            source: self.sources_of(signals::last_days(&item.daily, MONTH)),
         }
     }
 
@@ -615,7 +638,7 @@ impl Facts<'_> {
 
     pub fn listed(&self, item: &Item) -> Details {
         let numbers = &item.numbers;
-        let (Some(listed), Some(now)) = (numbers.listed, &item.now) else {
+        let Some(now) = &item.now else {
             return self.flag(item);
         };
         let mut lines = vec![];
@@ -624,14 +647,18 @@ impl Facts<'_> {
                 .usual
                 .map(|usual| line("Usually listed", about(usual))),
         );
-        let compared = numbers.times_usual();
-        lines.extend(compared.map(|compared| line("Compared to usual", times(compared))));
+        let compared = times_usual(numbers);
+        lines.extend(compared.map(|compared| line("Compared to usual", compared)));
         lines.push(line(
             "Many listed at",
             limit(self.dashboard.thresholds.many),
         ));
         Details {
-            title: format!("{} listed", count(listed)),
+            title: match numbers.listed {
+                Some(listed) => format!("{} listed", count(listed)),
+                // Not every source says
+                None => "No count".into(),
+            },
             color: look::TEXT_STRONG,
             lines,
             source: self.look(now),
@@ -644,17 +671,17 @@ impl Facts<'_> {
         if item.flags.contains(&Flag::ManyListed) {
             return self.about(item, Some(&Flag::ManyListed));
         }
+        if numbers.days < 2 {
+            return self.too_few(item);
+        }
         let (Some(compared), Some(listed), Some(now)) =
-            (numbers.times_usual(), numbers.listed, &item.now)
+            (times_usual(numbers), numbers.listed, &item.now)
         else {
             return self.listed(item);
         };
-        if numbers.days < 2 {
-            return self.flag(item);
-        }
         let usual = numbers.usual.map(about);
         Details {
-            title: format!("{} usual", times(compared)),
+            title: format!("{compared} usual"),
             color: look::TEXT_STRONG,
             lines: vec![
                 line("Listed", count(listed)),
@@ -670,8 +697,8 @@ impl Facts<'_> {
         let Some(price) = item.on(day) else {
             return self.flag(item);
         };
+        let date = self.on_its_day(item, day);
         if price.day() != day {
-            let date = self.on(self.dated(day));
             return Details {
                 title: format!("No price {date}"),
                 color: look::TEXT_STRONG,
@@ -691,12 +718,6 @@ impl Facts<'_> {
             line("Compared to fair", change(percent))
         }));
         lines.push(line("Listed", known(price.quantity.map(count))));
-        let next = item.daily.iter().find(|next| next.day() > day);
-        let date = self.date_before(next.map(Saved::dated), price.dated());
-        let date = match date.strip_prefix("Today") {
-            Some(rest) => format!("today{rest}"),
-            None => format!("on {date}"),
-        };
         Details {
             title: format!("{} {date}", money(price.price)),
             color: look::GOLD_VALUE,
@@ -704,8 +725,19 @@ impl Facts<'_> {
             source: if price.has_time() && Some(price) == item.last() {
                 self.source(price)
             } else {
-                format!("{}, {} that day", price.source.name(), what(price.source))
+                format!("{}, {} that day", price.source.name(), what(price))
             },
+        }
+    }
+
+    /// A day of an item's chart, such as "today", or "on 27 December, until 16:00"
+    fn on_its_day(&self, item: &Item, day: i64) -> String {
+        let dated = |day| self.dated_by(Some(item), day);
+        let next = (day < self.dashboard.today).then(|| dated(day + 1));
+        let date = self.date_before(next, dated(day));
+        match date.strip_prefix("Today") {
+            Some(rest) => format!("today{rest}"),
+            None => format!("on {date}"),
         }
     }
 
@@ -788,13 +820,18 @@ impl Facts<'_> {
     /// How far apart the newest prices of an item's sources are
     pub fn apart(&self, prices: &[Saved], title: String) -> Details {
         let price = |price: &Saved| line(price.source.name(), money(price.price));
-        let newest = prices.first().map(|price| self.date(price.dated()));
-        let newest = newest.map(|date| date.replace("Today", "today"));
+        // They're from one day in UTC, and that can have two dates here
+        let dates = prices.iter().map(|price| {
+            let date = self.date(price.dated()).replace("Today", "today");
+            (self.clock.day(price.dated()), date)
+        });
+        let dates: BTreeMap<_, _> = dates.collect();
+        let dates: Vec<_> = dates.into_values().collect();
         Details {
             title,
             color: look::TEXT_STRONG,
             lines: prices.iter().rev().map(price).collect(),
-            source: format!("Newest prices, {}", newest.unwrap_or_default()),
+            source: format!("Newest prices, {}", dates.join(" and ")),
         }
     }
 
@@ -1017,18 +1054,28 @@ fn names<'a>(prices: impl Iterator<Item = &'a Saved>) -> String {
 
 /// The same, with what each source's price of a day is
 fn each_day<'a>(prices: impl Iterator<Item = &'a Saved>) -> String {
-    let sources: BTreeSet<_> = prices.map(|price| price.source).collect();
+    let sources: BTreeSet<_> = prices.map(|price| (price.source, what(price))).collect();
     let sources = sources.into_iter().rev();
-    let sources = sources.map(|source| format!("{}, {} each day", source.name(), what(source)));
+    let sources = sources.map(|(source, what)| format!("{}, {what} each day", source.name()));
     sources.collect::<Vec<_>>().join(". ")
 }
 
-/// What a source's price of a whole day is
-fn what(source: Source) -> &'static str {
-    match source {
-        Source::Undermine => "busiest hour",
+/// What the price of a past day is
+fn what(price: &Saved) -> &'static str {
+    match (price.source, price.kind) {
+        (Source::Undermine, Kind::Daily) => "busiest hour",
+        (Source::Undermine, _) => "newest hour",
         _ => "last scan",
     }
+}
+
+/// How many times as many as usual are listed. If there are none, that's exactly 0.
+fn times_usual(numbers: &Numbers) -> Option<String> {
+    let compared = numbers.times_usual()?;
+    Some(match numbers.listed {
+        Some(0) => limit(0),
+        _ => times(compared),
+    })
 }
 
 /// The lowest and the highest price of the last 30 days

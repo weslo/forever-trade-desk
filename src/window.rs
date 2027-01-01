@@ -117,7 +117,19 @@ impl Window {
         }
     }
 
-    pub fn set(&mut self, view: View) {
+    pub fn set(&mut self, mut view: View) {
+        // The desk may not know yet what the user just opened. Until then, the page keeps what it has of this market.
+        let market = |view: &View| {
+            view.dashboard
+                .as_ref()
+                .map(|dashboard| dashboard.market.clone())
+        };
+        if let (Some(page), Some(old)) = (self.state.page, &self.view)
+            && view.item(page.item).is_none()
+            && market(old) == market(&view)
+        {
+            view.opened = old.item(page.item).cloned();
+        }
         self.view = Some(view);
     }
 
@@ -210,6 +222,14 @@ fn limit_zoom(ctx: &Context) {
 
 /// Reads what the pointer and the keyboard did.
 fn listen(ctx: &Context, state: &mut State) {
+    // Holding one of these keys is one press. Otherwise it would press what it opened too.
+    let is_held = |event: &Event| match event {
+        Event::Key { key, repeat, .. } => {
+            *repeat && matches!(key, Key::Enter | Key::Space | Key::Escape)
+        }
+        _ => false,
+    };
+    ctx.input_mut(|input| input.events.retain(|event| !is_held(event)));
     let mut by_keyboard = state.hover.by_keyboard;
     let is_busy = state.menu.is_some() || search::has_keyboard(ctx);
     ctx.input(|input| {
@@ -229,7 +249,9 @@ fn listen(ctx: &Context, state: &mut State) {
             }
         }
     });
-    state.hover = Hover::new(by_keyboard, state.menu.is_some());
+    // Nothing beside an open menu explains itself. It could cover the menu.
+    let is_off = state.menu.is_some() || state.search.is_on_menu(ctx) == Some(false);
+    state.hover = Hover::new(by_keyboard, is_off);
 }
 
 fn dashboard_in(ui: &mut Ui, space: Rect, view: &View, facts: &Facts, state: &mut State) {

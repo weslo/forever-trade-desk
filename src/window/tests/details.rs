@@ -71,17 +71,90 @@ fn a_day_has_the_date_of_its_newest_price() {
     });
     let dated = |market, ago| say(market, &clock, |facts| facts.dated(TODAY - ago));
     let scan = |ago: i64, id: u32| SCANNED - ago * DAY + i64::from(id) * 60;
-    // The watched ones aren't in the chart
-    assert_eq!(dated(&market, 0), scan(0, CHEAP));
+    // The last day goes by any item, and the ones before by those in the chart
+    assert_eq!(dated(&market, 0), scan(0, WATCHED));
+    assert_eq!(dated(&market, 1), scan(1, CHEAP));
     assert_eq!(dated(&market, 3), scan(3, STEADY));
+    // On an item's own page, it's the date of its own price, if there's one from that day
+    let own = |id, ago| {
+        let item = item(&market, id);
+        say(&market, &clock, |facts| {
+            facts.dated_by(Some(item), TODAY - ago)
+        })
+    };
+    assert_eq!(own(STEADY, 0), scan(0, STEADY));
+    assert_eq!(own(CHEAP, 3), scan(3, STEADY));
     // Undermine doesn't say when it was, so it's the middle of the day
     let noon = |ago: i64| (TODAY - ago) * DAY + DAY / 2;
     let both = dashboard(40, price);
     assert_eq!(dated(&both, 0), SCANNED);
     assert_eq!(dated(&both, 1), noon(1));
+    // That's also newer than a scan from right after the day started
+    let early = dashboard_of(40, |id, ago| {
+        let (time, price) = ((TODAY - ago) * DAY + HOUR, price(id, ago)?);
+        let scan = Saved {
+            time,
+            ..scanned(id, ago, price)
+        };
+        Some(if id == STEADY {
+            scan
+        } else {
+            by_day(id, ago, price)
+        })
+    });
+    assert_eq!(dated(&early, 1), noon(1));
     // On a day without prices, it isn't the last one's
     let with_gap = |id, ago| Some(scanned(id, ago, price(id, ago).filter(|_| ago != 5)?));
     assert_eq!(dated(&dashboard_of(40, with_gap), 5), noon(5));
+}
+
+#[test]
+fn no_day_is_from_tomorrow() {
+    // A scan right before midnight UTC, and then the user looked at one item in the game. In America, that's all in one
+    // afternoon.
+    let (scan, look) = (TODAY * DAY - 10 * 60, TODAY * DAY + 10 * 60);
+    let market = dashboard_of(40, |id, ago| {
+        let time = match (id, ago) {
+            (WATCHED, 0) => look,
+            (_, 0) => return None,
+            _ => scan - (ago - 1) * DAY,
+        };
+        let price = scanned(id, ago, price(id, ago)?);
+        Some(Saved { time, ..price })
+    });
+    let clock = Clock::stopped(look + 5 * 60);
+    say(&market, &clock, |facts| {
+        assert_eq!([facts.dated(TODAY - 1), facts.dated(TODAY)], [scan, look]);
+        assert_eq!(facts.day_name(TODAY), "Today");
+        let steady = item(&market, STEADY);
+        assert_eq!(facts.short_day_name(Some(steady), TODAY), "Today");
+        assert_eq!(facts.on_day(steady, TODAY).title, "No price today");
+    });
+}
+
+#[test]
+fn a_past_day_says_what_its_price_is() {
+    let clock = Clock::stopped(NOW);
+    let of_days = |market: Dashboard| {
+        let steady = item(&market, STEADY);
+        let source = |ago| {
+            say(&market, &clock, |facts| {
+                facts.on_day(steady, TODAY - ago).source
+            })
+        };
+        [source(1), source(0)]
+    };
+    let newest = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
+    assert_eq!(
+        of_days(dashboard(40, price)),
+        ["Undermine, busiest hour that day", &newest]
+    );
+    // Without Undermine, the scans of the days before are still there
+    let scans = |id, ago| Some(scanned(id, ago, price(id, ago)?));
+    assert_eq!(
+        of_days(dashboard_of(40, scans)),
+        ["ForeverTrading, last scan that day", &newest]
+    );
 }
 
 #[test]
@@ -145,6 +218,28 @@ fn two_days_can_have_the_same_date() {
     };
     let fair = steady(&market, |facts, item| facts.fair(item));
     assert_eq!(fair[1..4], [name(3), name(2), name(1)]);
+    // And for each day on an item's own chart
+    let titles = |id, days: [i64; 3]| {
+        let item = item(&market, id);
+        days.map(|ago| {
+            say(&market, &clock, |facts| {
+                facts.on_day(item, TODAY - ago).title
+            })
+        })
+    };
+    let until = format!("today, until {end}");
+    assert_eq!(
+        titles(STEADY, [0, 1, 3]),
+        [
+            "8g 00s today".into(),
+            format!("8g 00s {until}"),
+            format!("8g 01s on {}, until {end}", date(2))
+        ]
+    );
+    assert_eq!(
+        titles(GONE, [0, 1, 2])[..2],
+        ["No price today".into(), format!("20g 00s {until}")]
+    );
     assert_eq!(
         steady(&market_of(2), |facts, item| facts.change(item)),
         [name(1), name(0)]
@@ -157,9 +252,38 @@ fn two_days_can_have_the_same_date() {
         Some(0)
     );
 
-    // Under the chart, a date is only written once
+    // This one was only found right after its first day had started, when it was another date here than at that day's
+    // last scan
+    let first = |ago: i64| {
+        let market = dashboard_of(40, |id, other| {
+            let price = price(id, other).filter(|_| id != NEW || other <= ago)?;
+            let early = (TODAY - other) * DAY + HOUR;
+            let time = if id == NEW { early } else { early + 22 * HOUR };
+            Some(Saved {
+                time,
+                ..scanned(id, other, price)
+            })
+        });
+        let mut screen = Screen::new(view_of(market));
+        screen.window.clock = Clock::stopped(time(0) + DAY);
+        screen.open_page(NEW);
+        let words = format!("Prices start on {}", clock.date((TODAY - ago) * DAY + HOUR));
+        assert!(screen.has(&words), "{words}");
+    };
+    first(1);
+    first(2);
+
     let mut screen = Screen::new(view_of(market.clone()));
     screen.window.clock = Clock::stopped(time(0) + 60);
+    screen.open_page(GONE);
+    assert!(screen.has("Last price: 20g 00s. Today. "));
+    assert!(screen.has("Last listed: Today. ForeverTrading. "));
+    // The first of two days can also have today's date
+    screen.open(view_of(market_of(2)));
+    screen.open_page(STEADY);
+    assert!(screen.has("2-day change: 0%. From 8g 00s today. "));
+    screen.open(view_of(market.clone()));
+    // Under the chart, a date is only written once
     screen.press(Key::Num1);
     let short = |ago| (clock.short_date(time(ago)), ago);
     let expected = [short(6), short(4), short(2), ("Today".into(), 0)];
@@ -171,8 +295,78 @@ fn a_price_without_a_time_only_has_its_date() {
     let clock = Clock::stopped(NOW);
     let market = dashboard_of(40, |id, ago| Some(by_day(id, ago, price(id, ago)?)));
     let date = clock.date(TODAY * DAY + DAY / 2);
-    let details = say(&market, &clock, |facts| facts.price(item(&market, STEADY)));
-    assert_eq!(details.source, format!("Undermine on {date}"));
+    // Nobody knows either when the addon's price for a date is from, if no scan is known from then
+    let closing = dashboard_of(40, |id, ago| {
+        Some(Saved {
+            time: (TODAY - ago) * DAY,
+            kind: Kind::Closing,
+            ..scanned(id, ago, price(id, ago)?)
+        })
+    });
+    for (market, source) in [
+        (&market, format!("Undermine on {date}")),
+        (
+            &closing,
+            format!("ForeverTrading on {}", clock.date(TODAY * DAY)),
+        ),
+    ] {
+        let (steady, many) = (item(market, STEADY), item(market, MANY));
+        say(market, &clock, |facts| {
+            for details in [
+                facts.price(steady),
+                facts.listed(steady),
+                facts.against_usual(steady),
+                facts.row(steady),
+                facts.flag(many),
+            ] {
+                assert_eq!(details.source, source, "{}", details.title);
+            }
+        });
+    }
+}
+
+#[test]
+fn only_the_sources_of_these_days_are_named() {
+    let clock = Clock::stopped(NOW);
+    // ForeverTrading has the last month, but for an item that wasn't there for some days before its chart's first one
+    let market = dashboard_of(60, |id, ago| {
+        let is_there = id != CHEAP || !(28..=33).contains(&ago);
+        let saved = if ago < 32 { scanned } else { by_day };
+        Some(saved(id, ago, price(id, ago).filter(|_| is_there)?))
+    });
+    say(&market, &clock, |facts| {
+        let steady = item(&market, STEADY);
+        for source in [
+            facts.normal().source,
+            facts.middle().source,
+            facts.normal_price(steady).source,
+            facts.normal_price(item(&market, CHEAP)).source,
+            facts.sources_shown(steady),
+        ] {
+            assert_eq!(source, "ForeverTrading");
+        }
+        let both = "Past days: Undermine and ForeverTrading. Today: ForeverTrading";
+        assert_eq!(facts.sources_shown(item(&market, CHEAP)), both);
+    });
+}
+
+#[test]
+fn prices_that_are_apart_can_have_two_dates() {
+    // They're from one day in UTC. In America, one source can have it from the evening before.
+    let clock = Clock::stopped(NOW);
+    let market = dashboard(40, price);
+    let (now, before) = (
+        scanned(STEADY, 0, (80_000, 1)),
+        scanned(STEADY, 1, (88_000, 1)),
+    );
+    let source = |prices: &[Saved]| {
+        say(&market, &clock, |facts| {
+            facts.apart(prices, "10% apart".into()).source
+        })
+    };
+    assert_eq!(source(&[now, now]), "Newest prices, today");
+    let both = format!("Newest prices, {} and today", clock.date(before.time));
+    assert_eq!(source(&[now, before, now]), both);
 }
 
 #[test]
@@ -180,9 +374,10 @@ fn a_price_and_a_look_can_be_from_different_times() {
     let clock = Clock::stopped(NOW);
     let mut market = dashboard(40, price);
     for item in &mut market.items {
-        // Undermine looked a minute ago, but its price of today isn't there yet
+        // Undermine looked a minute ago, and its price was too low to believe
         if let Some(now) = &mut item.now {
             (now.source, now.time) = (Source::Undermine, NOW - 60);
+            now.state = storage::State::Doubted { since: NOW - 60 };
         }
     }
     let scan = format!("ForeverTrading at {}, 12 minutes ago", clock.time(SCANNED));
@@ -534,4 +729,16 @@ fn a_fair_price_says_what_each_source_has_of_a_day() {
         Some(saved(id, ago, price(id, ago)?))
     });
     assert_eq!(from(&mixed), format!("{undermine}. {scans}"));
+    // For an item that isn't on the watchlist, Undermine only has what the app saw there
+    let looks = dashboard_of(40, |id, ago| {
+        Some(Saved {
+            source: Source::Undermine,
+            ..scanned(id, ago, price(id, ago)?)
+        })
+    });
+    assert_eq!(from(&looks), "Undermine, newest hour each day");
+    let day = say(&looks, &clock, |facts| {
+        facts.on_day(item(&looks, STEADY), TODAY - 1).source
+    });
+    assert_eq!(day, "Undermine, newest hour that day");
 }

@@ -213,8 +213,48 @@ pub fn control(ui: &Ui, id: Id, rect: Rect, role: Role, name: &str) -> Response 
     control.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// If the user pressed a control
+pub fn is_pressed(control: &Response) -> bool {
+    let is_pressed = is_clicked(control);
+    if is_pressed {
+        let now = control.ctx.input(|input| input.time);
+        let this = (control.id, now);
+        control
+            .ctx
+            .data_mut(|data| data.insert_temp(last_press(), this));
+    }
+    is_pressed
+}
+
+/// If the user clicked on something that isn't a control, such as what's around a menu. Some people double-click
+/// everything, and what the first click opened can be in the same place. So if that one pressed something else, the
+/// second one doesn't count, here or on a control.
+pub fn is_clicked(part: &Response) -> bool {
+    let now = part.ctx.input(|input| input.time);
+    let last: Option<(Id, f64)> = part.ctx.data(|data| data.get_temp(last_press()));
+    let options = part.ctx.options(|options| options.input_options);
+    let is_second = part.double_clicked() || part.triple_clicked();
+    let was_on_another = |(id, time)| id != part.id && now - time < options.max_double_click_delay;
+    part.clicked() && !(is_second && last.is_some_and(was_on_another))
+}
+
+/// Where the control is kept that the user pressed last, and when that was
+fn last_press() -> Id {
+    Id::unique("last press")
+}
+
+/// Where the keyboard goes back to, after a control opened something. If the pointer pressed it, that's nowhere. A
+/// screen reader can press it too, from anywhere.
+pub fn way_back(control: &Response) -> Option<Id> {
+    (!has_clicked(&control.ctx)).then_some(control.id)
+}
+
+pub fn has_clicked(ctx: &Context) -> bool {
+    ctx.input(|input| input.pointer.any_click())
+}
+
 /// Something that only explains itself, under the pointer and for the keyboard. A screen reader says what it is, and
-/// then the facts behind it.
+/// then the facts behind it. egui knows it by `id` alone, so the keyboard stays on it wherever it moves.
 pub fn explained(
     ui: &Ui,
     id: impl Hash + Debug,
@@ -223,7 +263,7 @@ pub fn explained(
     hover: &mut Hover,
     details: impl Fn() -> Details,
 ) {
-    let id = ui.scope_id().with(("explained", id));
+    let id = Id::unique(("explained", id));
     let place = ui.interact(rect, id, Sense::focusable_noninteractive());
     place.widget_info(|| {
         let title = words.into();
@@ -234,6 +274,12 @@ pub fn explained(
         hover.explain(rect, Align::Max, details());
     }
     focus_ring(ui, &place, true);
+}
+
+/// If the keyboard is on something, even while another window is in front. egui's `has_focus` is only for what's painted:
+/// it says no then, and the user would have to start again.
+pub fn is_focused(ctx: &Context, id: Id) -> bool {
+    ctx.memory(|memory| memory.has_focus(id))
 }
 
 /// Shows that a control has the keyboard, and scrolls to it in a list, also after it moved there. The ring goes around
@@ -630,7 +676,7 @@ pub fn mark(painter: &Painter, middle: Pos2) {
 #[derive(Default)]
 pub struct Hover {
     pub by_keyboard: bool,
-    /// Nothing explains itself while a menu is open.
+    /// Nothing explains itself beside an open menu.
     pub is_off: bool,
     /// The item it's about
     pub item: Option<u32>,

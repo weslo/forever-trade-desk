@@ -21,9 +21,14 @@ use crate::words::money;
 /// How wide the field is
 pub const WIDTH: f32 = 248.0;
 
-const MENU_WIDTH: f32 = 380.0;
+/// How wide the menu is at most. With a price and an ID, there's room for nearly every name then. It's narrower if the
+/// field is too far right for that, because both start at the same place.
+const WIDEST: f32 = 450.0;
+const NARROWEST: f32 = 380.0;
 /// How far the text in the menu is from its border
 const SIDE: f32 = 12.0;
+/// From the field to its menu. The ring around the field needs more room than other menus have.
+const GAP: f32 = 6.0;
 
 /// More than any item's name needs
 const MOST_LETTERS: usize = 100;
@@ -34,8 +39,8 @@ const LABEL: &str = "Find an item by name or ID";
 pub struct Search {
     /// What's in the field
     text: String,
-    /// The row that the user is on
-    on: usize,
+    /// The item that the user moved to. Without one, they're on the first.
+    on: Option<u32>,
     /// If the user pressed Enter. What they typed just before that may not be looked for yet.
     is_picked: bool,
     /// What had the keyboard before Ctrl+F. It goes back there.
@@ -50,9 +55,29 @@ fn id() -> Id {
     Id::unique("search")
 }
 
+impl Search {
+    /// If the pointer is on the menu. It's nothing while that's closed.
+    pub fn is_on_menu(&self, ctx: &Context) -> Option<bool> {
+        let menu = self.menu?;
+        let pointer = ctx.input(|input| input.pointer.interact_pos());
+        Some(pointer.is_some_and(|pointer| menu.contains(pointer)))
+    }
+
+    /// The row of the item that the user moved to
+    fn moved_to(&self, found: &Found) -> Option<usize> {
+        let is_on = |item: &Item| Some(item.id) == self.on;
+        found.items.iter().position(is_on)
+    }
+
+    /// The row that the user is on
+    fn row(&self, found: &Found) -> usize {
+        self.moved_to(found).unwrap_or_default()
+    }
+}
+
 /// If what the user types goes into the field
 pub fn has_keyboard(ctx: &Context) -> bool {
-    ctx.memory(|memory| memory.has_focus(id()))
+    parts::is_focused(ctx, id())
 }
 
 /// Shows the field. While it has the keyboard, it gets the keys for its menu too.
@@ -68,10 +93,12 @@ pub fn field(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
             keys.map(|key| input.count_and_consume_key(Modifiers::NONE, key))
         };
         let [escape, enter, down, up] = ui.input_mut(count);
-        let rows = view.found.as_ref().map_or(0, |found| found.items.len());
-        if rows > 0 {
-            let on = state.search.on.min(rows - 1);
-            state.search.on = (on + down + up * (rows - 1)) % rows;
+        let steps = down + up;
+        if let Some(found) = view.found.as_ref().filter(|_| steps > 0) {
+            let rows = found.items.len();
+            let row = state.search.row(found) + down + up * rows.saturating_sub(1);
+            let item = row.checked_rem(rows).map(|row| found.items[row].id);
+            state.search.on = item;
         }
         is_entered = enter > 0;
         if escape > 0 {
@@ -100,6 +127,7 @@ pub fn field(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
         escape: true,
         tab: false,
     };
+    let is_in_menu = search.is_on_menu(ui.ctx()) == Some(true);
     let mut part = parts::part_of(ui, "search", rect);
     let field = TextEdit::singleline(&mut search.text)
         .id(id())
@@ -113,9 +141,6 @@ pub fn field(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
         .event_filter(keys)
         .return_key(None);
     // A press in its menu doesn't leave the field
-    let pointer = ui.input(|input| input.pointer.interact_pos());
-    let is_in_menu = search.menu.zip(pointer);
-    let is_in_menu = is_in_menu.is_some_and(|(menu, pointer)| menu.contains(pointer));
     let leave_on = |when| {
         let set = |options: &mut Options| {
             std::mem::replace(&mut options.input_options.surrender_focus_on, when)
@@ -127,18 +152,17 @@ pub fn field(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
     before.map(leave_on);
 
     if field.changed() {
-        search.on = 0;
-        search.is_picked = false;
+        (search.on, search.is_picked) = (None, false);
         let order = Order::Find(search.text.clone());
         state.asks.push(Ask::Order(order));
         // A screen reader can write there from anywhere
         field.request_focus();
     }
     search.is_picked |= is_entered;
-    if !field.has_focus() {
+    if !has_keyboard(ui.ctx()) {
         (search.from, search.is_picked) = (None, false);
     }
-    search.at = rect.left_bottom() + vec2(0.0, 4.0);
+    search.at = rect.left_bottom() + vec2(0.0, GAP);
     let is_open = search.menu.is_some();
 
     let field = field.accessible_name(LABEL);
@@ -193,29 +217,34 @@ pub fn show(ctx: &Context, view: &View, facts: &Facts, state: &mut State) {
         search.menu = None;
         return;
     };
-    let last = found.items.len().saturating_sub(1);
-    search.on = search.on.min(last);
-    let is_picked = search.text == found.text && std::mem::take(&mut search.is_picked);
-    let mut opened = is_picked.then_some(search.on);
+    // An item that the user moved to is the right one. The first one may still change.
+    let is_ready = search.moved_to(found).is_some() || search.text == found.text;
+    let is_picked = is_ready && std::mem::take(&mut search.is_picked);
+    let mut opened = is_picked.then(|| search.row(found));
 
-    let window = ctx.content_rect();
-    let left = (window.right() - 8.0 - MENU_WIDTH).min(search.at.x);
-    let at = pos2(left.max(8.0), search.at.y);
+    let right = ctx.content_rect().right() - 8.0;
+    let width = (right - search.at.x).clamp(NARROWEST, WIDEST);
+    let left = search.at.x.min(right - width).max(8.0);
+    let place = Rect::from_min_size(pos2(left, search.at.y), vec2(width, 0.0));
     let area = Area::new(Id::unique("search menu")).order(Layer::Foreground);
-    let area = area.fixed_pos(at).constrain(false).fade_in(false);
+    let area = area.fixed_pos(place.min).constrain(false).fade_in(false);
     area.show(ctx, |ui| {
         if found.items.is_empty() {
-            state.search.menu = Some(nothing(ui, at, &found.text));
+            state.search.menu = Some(nothing(ui, place, &found.text));
             return;
         }
         let rows = found.items.len() as f32 * ROW_HEIGHT;
-        let menu = face(ui, at, rows + ROW_HEIGHT);
+        let menu = face(ui, place, rows + ROW_HEIGHT);
         state.search.menu = Some(menu);
         let inside = menu.shrink2(vec2(2.0, EDGE));
         for (n, item) in found.items.iter().enumerate() {
             let top = inside.top() + n as f32 * ROW_HEIGHT;
             let row = Rect::from_x_y_ranges(inside.x_range(), top..=top + ROW_HEIGHT);
-            if show_item(ui, row, n, item, facts, state) {
+            if state.hover.is_on(ui, row) {
+                state.search.on = Some(item.id);
+            }
+            let is_on = state.search.row(found) == n;
+            if show_item(ui, row, is_on, item, facts, state) {
                 opened = Some(n);
             }
         }
@@ -226,25 +255,25 @@ pub fn show(ctx: &Context, view: &View, facts: &Facts, state: &mut State) {
     }
 }
 
-/// The menu's box, with room for something this high. Nothing under it gets the pointer.
-fn face(ui: &mut Ui, at: Pos2, height: f32) -> Rect {
-    let menu = Rect::from_min_size(at, vec2(MENU_WIDTH, height + 2.0 * EDGE));
+/// The menu's box, from this place down, with room for something this high. Nothing under it gets the pointer.
+fn face(ui: &mut Ui, place: Rect, height: f32) -> Rect {
+    let menu = place.with_max_y(place.top() + height + 2.0 * EDGE);
     ui.allocate_rect(menu, Sense::CLICK);
     parts::on_top(ui.painter(), menu);
     menu
 }
 
-fn nothing(ui: &mut Ui, at: Pos2, text: &str) -> Rect {
+fn nothing(ui: &mut Ui, place: Rect, text: &str) -> Rect {
     let lines = [
         format!("No item called “{}”.", text.trim()),
         "Check the spelling, or use its ID.".into(),
     ];
     let words = lines.join("\n");
     let (style, soft) = (look::BODY, look::TEXT_SOFT);
-    let width = MENU_WIDTH - 2.0 * (2.0 + SIDE);
+    let width = place.width() - 2.0 * (2.0 + SIDE);
     let text = parts::paragraph(ui.painter(), width, style, soft, &words);
     let size = text.size();
-    let menu = face(ui, at, 7.0 + size.y + 5.0);
+    let menu = face(ui, place, 7.0 + size.y + 5.0);
     let at = menu.min + vec2(2.0 + SIDE, EDGE + 7.0);
     parts::lines(ui.painter(), at, style, text);
     let place = Rect::from_min_size(at, size);
@@ -260,7 +289,7 @@ fn note(ui: &Ui, place: Rect, found: &Found, state: &State) {
     let words = "Enter opens it. The star watches it.";
     let text = parts::text(painter, at, Align::Min, look::SMALL, muted, words);
     parts::say(ui, "keys", text, Role::Label, words);
-    let on = state.search.on;
+    let on = state.search.row(found);
     let (item, count) = (&found.items[on], found.items.len());
     let words = format!("{}. {} of {count}", name(item), on + 1);
     parts::say(ui, "found", place, Role::Status, &words);
@@ -286,17 +315,21 @@ fn number(item: &Item) -> Option<String> {
 }
 
 /// Shows one of the items, and says if the user picked it.
-fn show_item(ui: &Ui, row: Rect, n: usize, item: &Item, facts: &Facts, state: &mut State) -> bool {
-    let id = ui.scope_id().with(("found", n));
+fn show_item(
+    ui: &Ui,
+    row: Rect,
+    is_on: bool,
+    item: &Item,
+    facts: &Facts,
+    state: &mut State,
+) -> bool {
+    let id = ui.scope_id().with(("found", item.id));
     // The keyboard stays in the field
     let control = ui.interact(row, id, Sense::CLICK);
     control.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, name(item)));
     let control = control.on_hover_cursor(CursorIcon::PointingHand);
-    if state.hover.is_on(ui, row) {
-        state.search.on = n;
-    }
     let painter = ui.painter();
-    if state.search.on == n {
+    if is_on {
         painter.rect_filled(row, 0.0, look::BUTTON);
     }
 
@@ -313,7 +346,7 @@ fn show_item(ui: &Ui, row: Rect, n: usize, item: &Item, facts: &Facts, state: &m
     let words = format!("{words} {}", item.name);
     star.widget_info(|| WidgetInfo::labeled(Role::Button, true, &words));
     let star = star.on_hover_cursor(CursorIcon::PointingHand);
-    if star.clicked() {
+    if parts::is_pressed(&star) {
         state.asks.push(Ask::Order(order));
     }
     let line = if item.is_watched || star.hovered() {
@@ -338,11 +371,15 @@ fn show_item(ui: &Ui, row: Rect, n: usize, item: &Item, facts: &Facts, state: &m
     let at = pos2(row.left() + SIDE, y);
     let room = right - number_width - at.x;
     let (style, strong) = (look::ITEM, look::TEXT_STRONG);
-    parts::text_within(painter, at, room, style, strong, &item.name);
+    let is_cut_off = parts::text_within(painter, at, room, style, strong, &item.name);
+    let name = parts::width(painter, style, &item.name).min(room);
+    if is_cut_off {
+        let name = Rect::from_x_y_ranges(at.x..=at.x + name, row.y_range());
+        state.hover.explain_on(ui, name, || facts.named(item));
+    }
     if let Some(number) = number {
-        let name = parts::width(painter, style, &item.name).min(room);
         let at = pos2(at.x + name + 10.0, y);
         parts::text(painter, at, Align::Min, small, muted, &number);
     }
-    control.clicked()
+    parts::is_pressed(&control)
 }

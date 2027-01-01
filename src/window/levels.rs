@@ -1,10 +1,11 @@
 //! The panel with an item's price levels: how many are for sale at each price, the cheapest first.
 
-use eframe::egui::{Align, Color32, Rangef, Rect, Role, ScrollArea, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::{Align, Color32, Rangef, Rect, Role, Shape, Stroke, Ui, pos2, vec2};
 
 use super::State;
 use super::facts::Facts;
 use super::look;
+use super::page;
 use super::parts;
 use crate::dashboard::Item;
 use crate::market::{PriceLevels, Source};
@@ -164,8 +165,9 @@ fn table(
     let rows = rows(item, levels, source);
     let has_room = rows.len() as f32 * ROW_HEIGHT < list.height() + 1.0;
     let mut ui = parts::part_of(ui, "levels", list);
+    let scroll = page::list(state);
     let mut show = |ui: &mut Ui| {
-        for (n, row) in rows.iter().enumerate() {
+        for row in &rows {
             let (_, rect) = ui.allocate_space(vec2(list.width(), ROW_HEIGHT));
             let bottom = rect.bottom() - 1.0;
             parts::line(ui.painter(), rect.x_range(), bottom, look::ROW_LINE);
@@ -179,8 +181,8 @@ fn table(
                     let words = money(level.price);
                     let details = || facts.level(level, source, levels);
                     highlight(ui, rect, state);
-                    let hover = &mut state.hover;
-                    parts::explained(ui, ("level", n), rect, &words, hover, details);
+                    let (id, hover) = (("level", level.price), &mut state.hover);
+                    parts::explained(ui, id, rect, &words, hover, details);
                     level_in(ui, inside, columns, level, most);
                 }
                 Row::Higher(more, above) => {
@@ -188,7 +190,7 @@ fn table(
                     let words = details().title;
                     highlight(ui, rect, state);
                     let hover = &mut state.hover;
-                    parts::explained(ui, ("level", n), rect, &words, hover, details);
+                    parts::explained(ui, "higher", rect, &words, hover, details);
                     let all = item.numbers.listed.map_or(*more, i64::from);
                     let words = ["Higher".into(), count(*more), count(all)];
                     let muted = look::TEXT_MUTED;
@@ -201,7 +203,6 @@ fn table(
     if has_room {
         show(&mut ui);
     } else {
-        let scroll = ScrollArea::vertical().auto_shrink(false);
         scroll.show(&mut ui, show);
     }
 }

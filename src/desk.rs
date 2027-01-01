@@ -1,6 +1,7 @@
 //! Works for the window, on a thread of its own: it loads what the window shows, and saves what the user picks there. So
 //! the window never waits for the saved data.
 
+use std::collections::BTreeSet;
 use std::mem;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -135,6 +136,7 @@ impl Desk {
             told: None,
             unsaved: vec![],
             unhidden: vec![],
+            hidden_elsewhere: BTreeSet::new(),
             picked: None,
             opened: None,
             text: String::new(),
@@ -179,6 +181,8 @@ struct Worker {
     unsaved: Vec<(u32, Option<List>)>,
     /// The items that the user wants back on the dashboard, until that's loaded
     unhidden: Vec<u32>,
+    /// The items that the user hid although they weren't on the dashboard. Undoing that doesn't put them there.
+    hidden_elsewhere: BTreeSet<u32>,
     /// The market that the user picked, until that's saved
     picked: Option<Market>,
     /// The item that the user opened last
@@ -268,7 +272,18 @@ impl Worker {
     }
 
     fn follow(&mut self, order: Order) -> Result<(), Error> {
-        let is_back = matches!(order, Order::Unhide(_));
+        let is_back = match order {
+            Order::Hide(item) => {
+                if self.is_on_dashboard(item) {
+                    self.hidden_elsewhere.remove(&item);
+                } else {
+                    self.hidden_elsewhere.insert(item);
+                }
+                false
+            }
+            Order::Unhide(item) => !self.hidden_elsewhere.remove(&item),
+            _ => false,
+        };
         let (item, list) = match order {
             Order::Watch(item) => (item, Some(List::Watchlist)),
             Order::StopWatching(item) => (item, None),
@@ -678,6 +693,7 @@ mod tests {
             told: None,
             unsaved: vec![],
             unhidden: vec![],
+            hidden_elsewhere: BTreeSet::new(),
             picked: None,
             opened: None,
             text: String::new(),
@@ -835,7 +851,9 @@ mod tests {
         let mut worker = worker(&folder);
         let mut picked = |orders: &[Order]| {
             worker.work([Job::Order(Order::Hide(3))].into_iter());
+            // As if that was long ago
             worker.view.gone = None;
+            worker.hidden_elsewhere.clear();
             worker.work(orders.iter().cloned().map(Job::Order));
             picks(&folder).0
         };
@@ -847,6 +865,30 @@ mod tests {
             [vec![], vec![]]
         );
         assert_eq!(picked(&[unhide(), Order::Hide(1)]), [vec![3], vec![1]]);
+        // Another one that has only just left stays where it is
+        assert_eq!(picked(&[Order::Hide(1), unhide()]), [vec![3], vec![1]]);
+    }
+
+    #[test]
+    fn what_was_not_on_the_dashboard_does_not_go_there() {
+        let folder = Folder::new("desk-elsewhere");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        let mut picked = |orders: &[Order]| {
+            for order in orders {
+                worker.work([Job::Order(order.clone())].into_iter());
+            }
+            picks(&folder).0
+        };
+        let (hide, unhide) = (|| Order::Hide(3), || Order::Unhide(3));
+        // This one isn't one of the busiest, so the user hides it on its own page
+        assert_eq!(picked(&[Order::Open(3), hide()]), [vec![], vec![3]]);
+        assert_eq!(picked(&[unhide()]), [[]; 2]);
+        assert_eq!(picked(&[hide(), unhide()]), [[]; 2]);
+        // Now it's on the dashboard when the user hides it, and then another one
+        let orders = [hide(), Order::Watch(3), hide(), Order::Hide(1)];
+        assert_eq!(picked(&orders), [vec![], vec![3, 1]]);
+        assert_eq!(picked(&[unhide()]), [vec![3], vec![1]]);
     }
 
     #[test]
@@ -902,9 +944,15 @@ mod tests {
         // "Arcane Crystal" and "Arcanite Bar" are built in, and only the second one is busy
         save(&folder, "us-pvp-horde", &[1, 12_360, 12_363], LAST_DAY);
         let mut worker = worker(&folder);
-        let dashboard = worker.view.dashboard.clone().unwrap();
         let mut find = |order: Order| {
+            let (is_search, before) = (
+                matches!(order, Order::Find(_)),
+                worker.view.dashboard.clone().unwrap(),
+            );
             worker.work([Job::Order(order)].into_iter());
+            // A search changes nothing on the dashboard, so that isn't loaded again
+            let dashboard = worker.view.dashboard.as_ref().unwrap();
+            assert_eq!(Arc::ptr_eq(&before, dashboard), is_search);
             let found = worker.view.found.clone().unwrap();
             let items = found.items.iter();
             let items: Vec<_> = items
@@ -929,10 +977,6 @@ mod tests {
         let shown = view(&mut worker, "12360");
         assert_eq!(shown.item(12_360).unwrap().daily.len(), 7);
         assert_eq!(view(&mut worker, "  ").found, None);
-        assert!(!Arc::ptr_eq(
-            &worker.view.dashboard.clone().unwrap(),
-            &dashboard
-        ));
     }
 
     #[test]
@@ -1300,6 +1344,7 @@ mod tests {
         saved_data(&folder).execute_batch(REFUSE).unwrap();
         app.desk.ask(Order::Watch(1));
         app.wait(|view| view.problem.is_some());
+        app.desk.ask(Order::Unhide(8));
         // The whole app has the old one open. On Windows, it can only be set aside when nobody does. A second click
         // doesn't do the same to the new one.
         for _ in 0..2 {
