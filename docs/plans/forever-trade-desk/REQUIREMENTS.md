@@ -1,7 +1,7 @@
 # Requirements
 
 - **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
-- **Updated:** 2026-12-31
+- **Updated:** 2027-01-01
 - **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan),
   [what the design settled](#settled-by-the-design), [what building it settled](#settled-while-building), and the
   owner's later choices: [signals instead of sentences](#signals-instead-of-sentences), and
@@ -205,7 +205,7 @@ app notices the file, and 0.4 to read, save and show it. A slower computer may n
 | ID | What | Target | Phase |
 |---|---|---|---|
 | REQ-047 | Open to a usable dashboard, from saved data | under 300 ms | 2 |
-| REQ-048 | CPU while idle | about 0%, with no repaints | 2 |
+| REQ-048 | CPU while idle | about 0%, with no repaints until a new day starts (DEC-074) | 2 |
 | REQ-049 | Memory with 90 days of history loaded | under 100 MB | 2 |
 | REQ-050 | Reading a 20 MB addon file | under 150 ms | 2 |
 | REQ-051 | New scan saved to new prices on screen | under 1 second once the file is complete | 2 |
@@ -308,6 +308,7 @@ From Phase 2.
 | DEC-071 | The price levels mark the price in use only if they're from the same look as that price. When more are listed than the source has levels for, a last row has the rest: "Higher". Once a newer look finds nobody selling the item, there are none left | For REQ-034. ForeverTrading keeps 30 levels at most, and only for items that the player opened there. Older ones can't say which price is in use now, and what they list isn't for sale any more |
 | DEC-072 | The table of sources lists each one that has a price for the item or has scanned its market, also if the app uses nothing from it | For REQ-023 and REQ-035. "Last scan 28 December" says why there's no price from today |
 | DEC-073 | If the first click of a double click presses something, the second one can't press anything else. It counts as a double click for half a second, as in Windows. Holding Enter, Space or Esc is one press | For REQ-057. Many people double-click everything. What the first click opens is often in the same place, so the second one would press that too |
+| DEC-074 | When a new day starts here, the window is drawn again with the right dates. The thread that looks at the addons' files notices it within half a second, or within 10 if the game isn't there | For REQ-048 and DEC-061. It compares the date at each look (DEC-052), so it also works after the computer was asleep or its clock was changed. A timer in the window would be hours late on a Mac that slept. The drawback: the notice about old prices goes by hours (DEC-040), so if nobody touches the window, it can come up to a day late |
 
 ### Signals instead of sentences
 

@@ -996,7 +996,7 @@ impl Screen {
 }
 
 /// Checks everything that the window can show, with a few windows at once.
-fn in_every_state(size: Vec2, scale: f32, check: impl Fn(&mut Screen, &[&str]) + Sync) {
+fn in_every_state(size: Vec2, scale: f32, check: impl Fn(&mut Screen, &Case) + Sync) {
     let (states, check) = (states(), &check);
     thread::scope(|threads| {
         for states in states.chunks(7) {
@@ -1005,7 +1005,7 @@ fn in_every_state(size: Vec2, scale: f32, check: impl Fn(&mut Screen, &[&str]) +
                 screen.scale = scale;
                 for case in states {
                     screen.open_case(case);
-                    check(&mut screen, case.words);
+                    check(&mut screen, case);
                 }
             });
         }
@@ -1015,8 +1015,8 @@ fn in_every_state(size: Vec2, scale: f32, check: impl Fn(&mut Screen, &[&str]) +
 #[test]
 fn every_state_says_what_it_should() {
     for size in [BIG, SMALL] {
-        in_every_state(size, 1.0, |screen, words| {
-            for words in words {
+        in_every_state(size, 1.0, |screen, case| {
+            for words in case.words {
                 match words.strip_prefix('!') {
                     Some(words) => assert!(!screen.has(words), "{words}"),
                     None => drop(screen.thing(words)),
@@ -2451,6 +2451,24 @@ fn an_idle_window_is_not_drawn_again() {
         }
         screen.draw(vec![]);
         assert!(screen.is_idle());
+    });
+}
+
+/// The window can be open for days, and nobody touches it. Each time it's drawn, it has to go by the time it is then.
+#[test]
+fn another_day_it_says_what_a_new_window_would() {
+    in_every_state(BIG, 1.0, |screen, case| {
+        let before = screen.texts();
+        // By then, there's a notice about old prices too
+        screen.window.clock = Clock::stopped(NOW + 2 * DAY);
+        screen.draw(vec![]);
+        screen.settle();
+        let after = screen.texts();
+        assert_eq!(before != after, case.view.dashboard.is_some());
+
+        screen.open_case(case);
+        assert_eq!(after, screen.texts());
+        screen.window.clock = Clock::stopped(NOW);
     });
 }
 

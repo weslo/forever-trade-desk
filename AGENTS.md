@@ -65,7 +65,7 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `src/dashboard.rs` | What the window shows of a market and its items |
 | `src/search.rs` | Finds items by name or ID |
 | `src/signals.rs` | The numbers behind the signals, the flags, and which items are the busiest |
-| `src/watch.rs` | Reads new prices from the addons' files by itself, on a thread of its own, and says what it's doing |
+| `src/watch.rs` | Reads new prices from the addons' files by itself, on a thread of its own, and says what it's doing. Also notices a new day |
 | `src/game.rs` | Finds the game on this computer, and where its addons save |
 | `src/saved_file.rs` | Reads the files addons save their data in |
 | `src/forever_trading.rs` | Finds prices, price levels, scans and item names in ForeverTrading's file |
