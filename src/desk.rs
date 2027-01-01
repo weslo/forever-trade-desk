@@ -1,7 +1,7 @@
 //! Works for the window, on a thread of its own: it loads what the window shows, and saves what the user picks there. So
 //! the window never waits for the saved data.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::mem;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -136,7 +136,7 @@ impl Desk {
             told: None,
             unsaved: vec![],
             unhidden: vec![],
-            hidden_elsewhere: BTreeSet::new(),
+            was_shown: BTreeMap::new(),
             picked: None,
             opened: None,
             text: String::new(),
@@ -181,8 +181,8 @@ struct Worker {
     unsaved: Vec<(u32, Option<List>)>,
     /// The items that the user wants back on the dashboard, until that's loaded
     unhidden: Vec<u32>,
-    /// The items that the user hid although they weren't on the dashboard. Undoing that doesn't put them there.
-    hidden_elsewhere: BTreeSet<u32>,
+    /// The items that the user hid, and if they were on the dashboard until then. Only those that were go back there.
+    was_shown: BTreeMap<u32, bool>,
     /// The market that the user picked, until that's saved
     picked: Option<Market>,
     /// The item that the user opened last
@@ -272,18 +272,7 @@ impl Worker {
     }
 
     fn follow(&mut self, order: Order) -> Result<(), Error> {
-        let is_back = match order {
-            Order::Hide(item) => {
-                if self.is_on_dashboard(item) {
-                    self.hidden_elsewhere.remove(&item);
-                } else {
-                    self.hidden_elsewhere.insert(item);
-                }
-                false
-            }
-            Order::Unhide(item) => !self.hidden_elsewhere.remove(&item),
-            _ => false,
-        };
+        let is_back = matches!(order, Order::Unhide(_));
         let (item, list) = match order {
             Order::Watch(item) => (item, Some(List::Watchlist)),
             Order::StopWatching(item) => (item, None),
@@ -336,8 +325,16 @@ impl Worker {
                 // The lists start again too. With an item on the watchlist, the addon's wouldn't come back.
                 self.unsaved.clear();
                 self.unhidden.clear();
+                self.was_shown.clear();
                 return Ok(());
             }
+        };
+        let was_shown = if list == Some(List::Hidden) {
+            // A second click can come before the window hears of the first. By then, it isn't there any more.
+            let is_shown = self.is_on_dashboard(item);
+            *self.was_shown.entry(item).or_insert(is_shown)
+        } else {
+            self.was_shown.remove(&item).unwrap_or(true)
         };
         // The window shows what the user picked before it's saved
         self.move_to(list, item);
@@ -345,7 +342,7 @@ impl Worker {
         self.unsaved.retain(|(other, _)| *other != item);
         self.unsaved.push((item, list));
         self.unhidden.retain(|other| *other != item);
-        if is_back {
+        if is_back && was_shown {
             self.unhidden.push(item);
         }
         Ok(())
@@ -693,7 +690,7 @@ mod tests {
             told: None,
             unsaved: vec![],
             unhidden: vec![],
-            hidden_elsewhere: BTreeSet::new(),
+            was_shown: BTreeMap::new(),
             picked: None,
             opened: None,
             text: String::new(),
@@ -853,7 +850,7 @@ mod tests {
             worker.work([Job::Order(Order::Hide(3))].into_iter());
             // As if that was long ago
             worker.view.gone = None;
-            worker.hidden_elsewhere.clear();
+            worker.was_shown.clear();
             worker.work(orders.iter().cloned().map(Job::Order));
             picks(&folder).0
         };
@@ -873,8 +870,8 @@ mod tests {
     fn what_was_not_on_the_dashboard_does_not_go_there() {
         let folder = Folder::new("desk-elsewhere");
         save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
-        let mut worker = worker(&folder);
-        let mut picked = |orders: &[Order]| {
+        let worker = &mut worker(&folder);
+        let picked = |worker: &mut Worker, orders: &[Order]| {
             for order in orders {
                 worker.work([Job::Order(order.clone())].into_iter());
             }
@@ -882,13 +879,28 @@ mod tests {
         };
         let (hide, unhide) = (|| Order::Hide(3), || Order::Unhide(3));
         // This one isn't one of the busiest, so the user hides it on its own page
-        assert_eq!(picked(&[Order::Open(3), hide()]), [vec![], vec![3]]);
-        assert_eq!(picked(&[unhide()]), [[]; 2]);
-        assert_eq!(picked(&[hide(), unhide()]), [[]; 2]);
+        assert_eq!(picked(worker, &[Order::Open(3), hide()]), [vec![], vec![3]]);
+        assert_eq!(picked(worker, &[unhide()]), [[]; 2]);
+        assert_eq!(picked(worker, &[hide(), unhide()]), [[]; 2]);
         // Now it's on the dashboard when the user hides it, and then another one
         let orders = [hide(), Order::Watch(3), hide(), Order::Hide(1)];
-        assert_eq!(picked(&orders), [vec![], vec![3, 1]]);
-        assert_eq!(picked(&[unhide()]), [vec![3], vec![1]]);
+        assert_eq!(picked(worker, &orders), [vec![], vec![3, 1]]);
+        assert_eq!(picked(worker, &[unhide()]), [vec![3], vec![1]]);
+        // A second click can come before the window hears of the first
+        let orders = [hide(), hide(), Order::Hide(2)];
+        assert_eq!(picked(worker, &orders), [vec![], vec![1, 3, 2]]);
+        assert_eq!(picked(worker, &[unhide()]), [vec![3], vec![1, 2]]);
+
+        // With a new file, where it was before doesn't count any more
+        assert_eq!(picked(worker, &[hide()]), [vec![], vec![1, 2, 3]]);
+        worker.view.problem = Some(Problem::Storage {
+            is_full: false,
+            why: "No".into(),
+        });
+        assert_eq!(picked(worker, &[Order::StartNewFile]), [[]; 2]);
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        assert_eq!(picked(worker, &[Order::Open(3), hide(), unhide()]), [[]; 2]);
+        worker.stop();
     }
 
     #[test]
