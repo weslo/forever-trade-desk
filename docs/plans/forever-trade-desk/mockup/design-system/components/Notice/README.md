@@ -6,3 +6,4 @@ A notice says what happened and what the user can do about it.
 - Title in `text-strong` at 700, then one or two sentences in `text-soft`: why, what still works, and how old the prices on screen are.
 - Buttons go on the right, or under the text when there are more than two. The one that helps most is last. "Not now" puts a notice away until there’s a reason to show it again.
 - If the app will try again by itself, say when.
+- A screen reader reads it out by itself.
