@@ -86,8 +86,8 @@ pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) 
             color: strong,
             mark: trend.map(part),
             middle: 0.5,
-            low: Some(moved(Flag::Falling, -limits.trend, "Falling")),
-            high: Some(moved(Flag::Rising, limits.trend, "Rising")),
+            low: Some(moved(Flag::Falling, -limits.trend.number, "Falling")),
+            high: Some(moved(Flag::Rising, limits.trend.number, "Rising")),
             details: facts.trend(item),
         },
         Gauge {
@@ -106,9 +106,9 @@ pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) 
             middle: usual(10),
             low: is_gone.then_some(none_listed),
             high: Some(Zone {
-                part: usual(limits.many),
+                part: usual(limits.many.number),
                 name: "Many listed",
-                start: limit(limits.many),
+                start: limit(limits.many.number),
                 is_on: item.flags.contains(&Flag::ManyListed),
             }),
             details: facts.against_usual(item),

@@ -64,7 +64,15 @@ pub fn times(tenths: i64) -> String {
 
 /// A limit in tenths, such as "3×"
 pub fn limit(tenths: i64) -> String {
-    times(tenths).replace(".0", "")
+    format!("{}×", self::tenths(tenths))
+}
+
+/// Tenths as a number, such as "2.5" or "3"
+pub fn tenths(tenths: i64) -> String {
+    match (count(tenths / 10), tenths % 10) {
+        (whole, 0) => whole,
+        (whole, rest) => format!("{whole}.{rest}"),
+    }
 }
 
 /// How many of something, such as "1 day" or "7,412 prices"
@@ -146,6 +154,10 @@ mod tests {
         }
         assert_eq!([times(0), times(32), times(30)], ["0.0×", "3.2×", "3.0×"]);
         assert_eq!([limit(30), limit(35), limit(100)], ["3×", "3.5×", "10×"]);
+        assert_eq!(
+            [tenths(0), tenths(25), tenths(10_000)],
+            ["0", "2.5", "1,000"]
+        );
         assert_eq!(
             [number_of(1, "day"), number_of(7, "day")],
             ["1 day", "7 days"]

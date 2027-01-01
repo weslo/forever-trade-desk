@@ -696,8 +696,8 @@ fn a_gauge_shows_how_close_a_number_is_to_a_flag() {
     // The user can pick thresholds that are further away than a gauge goes
     let mut far = view(40);
     Arc::make_mut(far.dashboard.as_mut().unwrap()).thresholds = Thresholds {
-        trend: 60,
-        many: 60,
+        trend: Threshold::on(60),
+        many: Threshold::on(60),
     };
     let mut screen = Screen::new(View::default());
     for (view, id, [fair, moved, listed], trend, usual) in [

@@ -422,9 +422,9 @@ impl Facts<'_> {
                 lines.extend(numbers.trend().map(|trend| line("Change", change(trend))));
                 let is_falling = flag == Some(&Flag::Falling);
                 let trend = if is_falling {
-                    -limits.trend
+                    -limits.trend.number
                 } else {
-                    limits.trend
+                    limits.trend.number
                 };
                 lines.push(line("Threshold", change(trend)));
                 source = self.up_to_the_day_before(item).unwrap_or(source);
@@ -438,7 +438,7 @@ impl Facts<'_> {
                 );
                 let compared = times_usual(numbers);
                 lines.extend(compared.map(|compared| line("Compared to usual", compared)));
-                lines.push(line("Threshold", limit(limits.many)));
+                lines.push(line("Threshold", limit(limits.many.number)));
                 source = item.now.as_ref().map_or(source, |now| self.look(now));
             }
             Some(Flag::Doubted) => {
@@ -499,7 +499,7 @@ impl Facts<'_> {
         };
         let mut lines = self.fair_prices(item);
         let title = if let Some(trend) = numbers.trend() {
-            let limit = self.dashboard.thresholds.trend;
+            let limit = self.dashboard.thresholds.trend.number;
             lines.push(line("Falling, Rising at", format!("±{limit}%")));
             format!("{} in {WEEK} days", change(trend))
         } else {
@@ -651,7 +651,7 @@ impl Facts<'_> {
         lines.extend(compared.map(|compared| line("Compared to usual", compared)));
         lines.push(line(
             "Many listed at",
-            limit(self.dashboard.thresholds.many),
+            limit(self.dashboard.thresholds.many.number),
         ));
         Details {
             title: match numbers.listed {
@@ -686,7 +686,10 @@ impl Facts<'_> {
             lines: vec![
                 line("Listed", count(listed)),
                 line("Usually listed", known(usual)),
-                line("Many listed at", limit(self.dashboard.thresholds.many)),
+                line(
+                    "Many listed at",
+                    limit(self.dashboard.thresholds.many.number),
+                ),
             ],
             source: self.look(now),
         }
@@ -984,8 +987,14 @@ impl Facts<'_> {
             title: "Thresholds".into(),
             color: look::TEXT_STRONG,
             lines: vec![
-                line("Falling, Rising", format!("{}% in 7 days", limits.trend)),
-                line("Many listed", format!("{} usual", limit(limits.many))),
+                line(
+                    "Falling, Rising",
+                    format!("{}% in 7 days", limits.trend.number),
+                ),
+                line(
+                    "Many listed",
+                    format!("{} usual", limit(limits.many.number)),
+                ),
             ],
             source: String::new(),
         }

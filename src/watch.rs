@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::clock::Clock;
 use crate::market::{Report, Source};
-use crate::storage::{self, AddonFile, GAME_FOLDER, Storage, Update};
+use crate::storage::{self, AddonFile, GAME_FOLDER, LEFT_OUT, Storage, Update};
 use crate::{forever_trading, game, saved_file};
 
 /// How long it waits between two looks. A new scan has to be on screen within a second, and reading and saving it can
@@ -42,6 +42,11 @@ const ADDONS: [Addon; 1] = [Addon {
     read: forever_trading::read,
 }];
 
+/// The sources that it can read
+pub fn sources() -> impl Iterator<Item = Source> {
+    ADDONS.iter().map(|addon| addon.source)
+}
+
 /// What the window can say about the game and the addons
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
@@ -49,7 +54,8 @@ pub struct Status {
     /// still say "Today" about the one before.
     pub today: i64,
     pub game: Game,
-    /// The game isn't in the folder that the user picked last, so the app still uses the one before.
+    /// The answer to a folder that the user just picked: the game isn't there, so the app still uses the one before.
+    /// It's only said once.
     pub is_wrong_folder: bool,
     /// The addons in the game's folder. One can have saved nothing yet.
     pub installed: Vec<Source>,
@@ -317,9 +323,17 @@ impl Worker {
         files: &[Found],
         now: i64,
     ) -> Result<(), storage::Error> {
+        // Another copy of the app can change this too, so it's looked up whenever there's something to read
+        let is_new = |found: &Found| !self.read.contains(&found.file);
+        let left_out = if files.iter().any(is_new) {
+            storage.setting(LEFT_OUT)?
+        } else {
+            None
+        };
+        let left_out = Source::named_in(&left_out.unwrap_or_default());
         self.failures.retain(|path, failure| {
             let is_same = |file: &Found| file.path == *path && file.file == failure.file;
-            files.iter().any(is_same)
+            files.iter().any(is_same) && !left_out.contains(&failure.file.source)
         });
         let read_before = self.status.files_read;
         let mut problems = self.status.problems.iter();
@@ -332,7 +346,8 @@ impl Worker {
             let is_from_tomorrow = file.modified / 1_000_000_000 > now + DAY;
             let failure = self.failures.get(path);
             let is_final = failure.is_some_and(Failure::is_final);
-            if self.read.contains(file) || is_final || is_from_tomorrow {
+            let is_left_out = left_out.contains(&addon.source);
+            if self.read.contains(file) || is_final || is_from_tomorrow || is_left_out {
                 continue;
             }
             let tries = failure.map_or(0, |failure| failure.tries);
@@ -373,6 +388,7 @@ impl Worker {
     fn tell(&mut self) {
         if self.told.as_ref() != Some(&self.status) {
             (self.tell)(&self.status);
+            self.status.is_wrong_folder = false;
             self.told = Some(self.status.clone());
         }
     }
@@ -1010,23 +1026,75 @@ mod tests {
         let status = app.status_after_a_look(NOW);
         assert_eq!(status.game, found(picked.join("_forever_"), true));
 
-        // The game isn't in this one
-        app.pick(&computer.folder.0);
-        let status = app.status_after_a_look(NOW);
-        assert!(status.is_wrong_folder);
-        assert_eq!(status.game, found(picked.join("_forever_"), true));
-        // Every time the user picks one, the window gets an answer
+        // The game isn't in this one. Every time the user picks one, the window gets an answer
+        let answer = || {
+            let told = computer.told.lock().unwrap();
+            (told.len(), told.last().unwrap().is_wrong_folder)
+        };
         let news = computer.news();
-        app.pick(&computer.folder.0);
-        assert!(app.status_after_a_look(NOW).is_wrong_folder);
-        assert_eq!(computer.news(), news + 1);
+        for n in 1..=2 {
+            app.pick(&computer.folder.0);
+            let status = app.status_after_a_look(NOW);
+            assert_eq!(status.game, found(picked.join("_forever_"), true));
+            assert_eq!(answer(), (news + n, true));
+        }
+        // What's new later isn't another answer
+        app.look(NOW + DAY);
+        assert_eq!(answer(), (news + 3, false));
         app.pick(&picked.join("_retail_"));
-        assert!(!app.status_after_a_look(NOW).is_wrong_folder);
+        app.look(NOW + DAY);
+        assert_eq!(answer(), (news + 4, false));
 
         // If it's gone, the app looks by itself again
         fs::remove_dir_all(&picked).unwrap();
         let status = app.status_after_a_look(NOW);
         assert_eq!(status.game, found(computer.game(), false));
+    }
+
+    /// Leaves out the sources with these names, or none.
+    fn leave_out(computer: &Computer, names: &str) {
+        let storage = Storage::open(&computer.app()).unwrap();
+        storage.set(LEFT_OUT, names).unwrap();
+    }
+
+    #[test]
+    fn a_source_that_is_left_out_is_not_read() {
+        let computer = Computer::new("left-out");
+        let source = Source::ForeverTrading;
+        fs::create_dir_all(computer.game().join("Interface/AddOns/ForeverTrading")).unwrap();
+        computer.save("1#1", LINEN);
+        computer.save("2#1", WOOL);
+        fs::write(computer.file("2#1"), "damaged").unwrap();
+        let mut app = computer.start();
+        app.look(NOW);
+        let status = app.status_after_a_look(NOW);
+        assert_eq!((status.files_read, status.problems.len()), (1, 1));
+
+        // What it had stays, and its problems go
+        leave_out(&computer, source.name());
+        computer.save("1#1", LINEN_LATER);
+        let left_out = Status {
+            problems: vec![],
+            ..status
+        };
+        let reads = computer.reads();
+        assert_eq!(app.look(NOW), SOON);
+        assert_eq!((&app.status, app.price(2589)), (&left_out, Some(95)));
+        assert_eq!(computer.reads(), reads);
+        let mut app = computer.start();
+        assert_eq!(app.look(NOW), SOON);
+        let left_out = Status {
+            files_read: 0,
+            ..left_out
+        };
+        assert_eq!((&app.status, app.price(2589)), (&left_out, Some(95)));
+
+        // When it's back, so is everything that's new
+        leave_out(&computer, "");
+        app.look(NOW);
+        let status = app.status_after_a_look(NOW);
+        assert_eq!((status.files_read, status.problems.len()), (1, 1));
+        assert_eq!(app.price(2589), Some(110));
     }
 
     #[test]
@@ -1203,11 +1271,20 @@ mod tests {
         wait_for(
             &|status| matches!(&status.game, Game::Found { folder, .. } if *folder == other.game()),
         );
+        leave_out(&computer, "ForeverTrading");
+        other.save("1#1", WOOL);
+        // It has looked by the time it says that this isn't the game's folder
+        watcher.use_folder(computer.folder.0.clone());
+        wait_for(&|status| {
+            assert_eq!((status.reading, status.files_read), (None, 2));
+            status.is_wrong_folder
+        });
+        leave_out(&computer, "");
+        wait_for(&|status| status.files_read == 3);
 
         watcher.stop();
         // Windows wouldn't delete it while it's open
-        let storage = Storage::open(&computer.app()).unwrap();
-        storage.delete_everything().unwrap();
+        storage::delete_everything(&computer.app()).unwrap();
         assert!(!computer.app().exists());
     }
 

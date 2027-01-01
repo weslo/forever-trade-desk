@@ -4,7 +4,7 @@ use eframe::egui::epaint::ColorMode;
 use eframe::egui::os::OperatingSystem;
 
 use super::*;
-use crate::desk::Found;
+use crate::desk::{Finder, Found};
 
 const FIELD: &str = "Find an item by name or ID";
 const ALL: [u32; 3] = [WATCHED, GONE, UNSEEN];
@@ -14,6 +14,7 @@ pub fn answer(mut view: View, text: &str, items: &[u32]) -> View {
     let all = &view.dashboard.as_ref().unwrap().items;
     let item = |id: &u32| all.iter().find(|item| item.id == *id).unwrap().clone();
     view.found = Some(Found {
+        by: Finder::Search,
         text: text.into(),
         items: items.iter().map(item).collect(),
     });
@@ -98,7 +99,7 @@ fn screen(text: &str, items: &[u32]) -> Screen {
 }
 
 fn find(text: &str) -> Ask {
-    Ask::Order(Order::Find(text.into()))
+    Ask::Order(Order::Find(Finder::Search, text.into()))
 }
 
 fn open(item: u32) -> Ask {

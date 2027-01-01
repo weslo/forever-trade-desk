@@ -12,7 +12,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use forever_trade_desk::market::{Kind, Market, MarketReport, Price, Report, Scan, Source};
-use forever_trade_desk::storage::Storage;
+use forever_trade_desk::storage::{Storage, delete_everything};
 
 const ITEMS: u32 = 7_700;
 const DAYS: i64 = 365;
@@ -150,9 +150,10 @@ fn main() {
         fs::metadata(&copy).unwrap().len() as f64 / 1024.0 / 1024.0
     );
     fs::remove_file(copy).unwrap();
+    drop(storage);
     println!(
         "Deleting it: {:.0} ms",
-        time(|| storage.delete_everything().unwrap())
+        time(|| delete_everything(&folder).unwrap())
     );
 }
 

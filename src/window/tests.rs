@@ -23,7 +23,7 @@ use super::*;
 use crate::dashboard::{Dashboard, Item};
 use crate::desk::Gone;
 use crate::market::{Kind, Market, Source};
-use crate::signals::{Numbers, Thresholds};
+use crate::signals::{Numbers, Threshold, Thresholds};
 use crate::storage::{self, KnownMarket, Now, Saved, Update};
 use crate::watch::{Game, Problem, Status};
 

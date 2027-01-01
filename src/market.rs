@@ -52,6 +52,12 @@ impl Source {
             Self::Undermine => "Undermine",
         }
     }
+
+    /// The ones whose names are in a list, such as "ForeverTrading, Auctionator"
+    pub fn named_in(list: &str) -> Vec<Self> {
+        let is_there = |source: &Self| list.split(", ").any(|name| name == source.name());
+        Self::ALL.into_iter().filter(is_there).collect()
+    }
 }
 
 /// Everything a source has, such as what's in an addon's file
@@ -157,6 +163,18 @@ pub fn is_letter(letter: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_of_names_says_which_sources() {
+        let names = Source::ALL.map(Source::name).join(", ");
+        assert_eq!(Source::named_in(&names), Source::ALL);
+        for source in Source::ALL {
+            assert_eq!(Source::named_in(source.name()), [source]);
+        }
+        for names in ["", "Forever", "forevertrading", "Undermine,ForeverTrading"] {
+            assert_eq!(Source::named_in(names), [], "{names}");
+        }
+    }
 
     #[test]
     fn an_items_name_is_one_that_the_app_can_show() {

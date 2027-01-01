@@ -15,7 +15,7 @@ use super::parts;
 use super::table;
 use super::{Ask, State, page};
 use crate::dashboard::Item;
-use crate::desk::{Found, Order, View};
+use crate::desk::{Finder, Found, Order, View};
 use crate::words::money;
 
 /// How wide the field is
@@ -153,7 +153,7 @@ pub fn field(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
 
     if field.changed() {
         (search.on, search.is_picked) = (None, false);
-        let order = Order::Find(search.text.clone());
+        let order = Order::Find(Finder::Search, search.text.clone());
         state.asks.push(Ask::Order(order));
         // A screen reader can write there from anywhere
         field.request_focus();
@@ -194,7 +194,7 @@ fn end(ctx: &Context, state: &mut State) -> Option<Id> {
     TextEditState::default().store(ctx, id());
     let search = std::mem::take(&mut state.search);
     if !search.text.is_empty() {
-        let order = Order::Find(String::new());
+        let order = Order::Find(Finder::Search, String::new());
         state.asks.push(Ask::Order(order));
     }
     search.from

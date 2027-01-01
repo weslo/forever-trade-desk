@@ -140,8 +140,8 @@ fn show_item(
 /// The flags with their thresholds
 fn looks_for(ui: &Ui, inner: Rect, top: f32, height: f32, side: f32, facts: &Facts) {
     let limits = &facts.dashboard.thresholds;
-    let trend = format!("{}% in 7 days", limits.trend);
-    let many = format!("{} usual", limit(limits.many));
+    let trend = format!("{}% in 7 days", limits.trend.number);
+    let many = format!("{} usual", limit(limits.many.number));
     let rows: [(&[&str], String); 2] = [(&["Falling", "Rising"], trend), (&["Many listed"], many)];
     let painter = ui.painter();
     let mut top = top;
@@ -171,8 +171,8 @@ fn thresholds(ui: &Ui, rect: Rect, side: f32, facts: &Facts, state: &mut State) 
     let y = rect.center().y;
     let mut left = rect.left() + side;
     for (label, threshold) in [
-        ("7 days ", format!("±{}%", limits.trend)),
-        ("Listed ", limit(limits.many)),
+        ("7 days ", format!("±{}%", limits.trend.number)),
+        ("Listed ", limit(limits.many.number)),
     ] {
         let pieces = [
             (look::SMALL, look::TEXT_MUTED, label),

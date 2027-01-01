@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::env;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{self, BufWriter, ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
@@ -127,6 +127,9 @@ const STEPS: [&str; 1] = ["
 /// name in it.
 pub const GAME_FOLDER: &str = "game folder";
 
+/// The setting for the sources that the user left out, by their names
+pub const LEFT_OUT: &str = "left out";
+
 /// The setting for when the watchlist started with what was watched in an addon, in seconds since 1970. It's 0 if the
 /// user had already started it.
 const WATCHLIST_STARTED: &str = "watchlist started";
@@ -220,6 +223,68 @@ pub struct Update {
 pub enum List {
     Watchlist = 1,
     Hidden = 2,
+}
+
+/// The files the app keeps. There's more than one if it had to start again with a new one.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Files {
+    pub count: usize,
+    /// How big they are together, in bytes
+    pub size: u64,
+}
+
+/// Every file the app made in its folder, even one that's damaged, and the ones that were set aside. A copy that the
+/// user saved there isn't one of them.
+fn own_files(folder: &Path) -> Result<Vec<PathBuf>, Error> {
+    let entries = match fs::read_dir(folder) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(vec![]),
+        entries => entries?,
+    };
+    let mut files = vec![];
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        // Half a copy is there if the app was stopped while it made one
+        let is_ours = name.contains(".db") || name.ends_with(".part");
+        if name.starts_with(NAME) && is_ours && !entry.file_type()?.is_dir() {
+            files.push(entry.path());
+        }
+    }
+    Ok(files)
+}
+
+/// Deletes every file the app made in its folder. The folder goes as well, unless something else is in it, such as a
+/// copy that the user saved there. Close the saved data first. If another program has one of the files open, they all
+/// stay.
+pub fn delete_everything(folder: &Path) -> Result<(), Error> {
+    let mut files = own_files(folder)?;
+    // The file can need its journal as long as it's there, so that goes last
+    let file = file(folder);
+    let last = [file.clone(), journal(&file)];
+    files.sort_by_key(|file| last.iter().position(|last| last == file));
+    #[cfg(windows)]
+    for file in &files {
+        use std::os::windows::fs::OpenOptionsExt;
+        /// What Windows calls the right to delete a file. It only gives that if nobody is in the way.
+        const DELETE: u32 = 0x0001_0000;
+        let free = fs::OpenOptions::new().access_mode(DELETE).open(file);
+        unless_in_use(free.map(drop))?;
+    }
+    for file in files {
+        unless_in_use(fs::remove_file(file))?;
+    }
+    let _ = fs::remove_dir(folder);
+    Ok(())
+}
+
+fn unless_in_use(result: io::Result<()>) -> Result<(), Error> {
+    /// What Windows says while another program has a file open, such as another copy of the app
+    const IN_USE: i32 = 32;
+    match ignore(ErrorKind::NotFound, result) {
+        Err(error) if cfg!(windows) && error.raw_os_error() == Some(IN_USE) => Err(Error::InUse),
+        result => Ok(result?),
+    }
 }
 
 /// The app's own folder on this computer. It may not be there yet.
@@ -650,12 +715,7 @@ impl Storage {
     pub fn name(&self, item: u32) -> Result<String, Error> {
         let name = "SELECT name FROM names WHERE item = ?1";
         let name = self.db.query_row(name, [item], |row| row.get(0));
-        let built_in = || items::BUILT_IN.iter().find(|(number, _)| *number == item);
-        Ok(match (name.optional()?, built_in()) {
-            (Some(name), _) => name,
-            (None, Some((_, name))) => (*name).to_owned(),
-            (None, None) => format!("Item {item}"),
-        })
+        Ok(name.optional()?.unwrap_or_else(|| items::name(item)))
     }
 
     /// Every item that has a name, by its number
@@ -736,6 +796,24 @@ impl Storage {
         Ok(())
     }
 
+    /// Takes a setting away, so its default counts again.
+    pub fn forget(&self, name: &str) -> Result<(), Error> {
+        self.db
+            .execute("DELETE FROM settings WHERE name = ?1", [name])?;
+        Ok(())
+    }
+
+    pub fn files(&self) -> Result<Files, Error> {
+        let mut files = Files::default();
+        for file in own_files(&self.folder)? {
+            if file.extension().is_some_and(|extension| extension == "db") {
+                files.count += 1;
+                files.size += fs::metadata(file)?.len();
+            }
+        }
+        Ok(files)
+    }
+
     /// Saves a copy of everything in a new file, as JSON. Undermine's prices aren't in it, because a copy could keep
     /// them for too long, and neither is where the game is.
     pub fn export(&self, path: &Path) -> Result<(), Error> {
@@ -754,8 +832,17 @@ impl Storage {
     }
 
     fn copy_to(&self, path: &Path) -> Result<(), Error> {
-        let mut file = BufWriter::new(File::create(path)?);
-        // Keeps everything as it is until the copy is done
+        let mut file = File::create(path)?;
+        // Nothing new can be saved while it's read, and this can be a slow drive. So it's all read before it's written.
+        file.write_all(&self.copy()?)?;
+        // Not every network drive can say when a file is safe
+        ignore(ErrorKind::Unsupported, file.sync_all())?;
+        Ok(())
+    }
+
+    fn copy(&self) -> Result<Vec<u8>, Error> {
+        let mut file = vec![];
+        // So all of it is from one moment
         let tx = self.db.unchecked_transaction()?;
         let (watchlist, hidden, settings, names): (String, String, String, String) = tx.query_row(
             "SELECT (SELECT json_group_array(item ORDER BY place) FROM lists WHERE list = ?1),
@@ -824,27 +911,7 @@ impl Storage {
             write!(file, "\n]")?;
         }
         writeln!(file, "\n}}")?;
-        let file = file.into_inner().map_err(|error| error.into_error())?;
-        // Not every network drive can say when a file is safe
-        ignore(ErrorKind::Unsupported, file.sync_all())?;
-        Ok(())
-    }
-
-    /// Deletes every file the app has in its folder, the ones it set aside too. The folder goes as well, unless
-    /// something else is in it.
-    pub fn delete_everything(self) -> Result<(), Error> {
-        self.db.close().map_err(|(_, error)| error)?;
-        // First, because Windows refuses it while another copy of the app is open, and then nothing is lost
-        ignore(ErrorKind::NotFound, fs::remove_file(file(&self.folder)))?;
-        for entry in fs::read_dir(&self.folder)? {
-            let entry = entry?;
-            let is_ours = entry.file_name().to_string_lossy().starts_with(NAME);
-            if is_ours && entry.file_type()?.is_file() {
-                fs::remove_file(entry.path())?;
-            }
-        }
-        let _ = fs::remove_dir(&self.folder);
-        Ok(())
+        Ok(file)
     }
 
     /// Does this instead of waiting for another program, and gives up at once.
@@ -858,7 +925,8 @@ impl Storage {
     }
 }
 
-fn file(folder: &Path) -> PathBuf {
+/// The saved data, in the app's own folder
+pub fn file(folder: &Path) -> PathBuf {
     folder.join(format!("{NAME}.db"))
 }
 
@@ -2539,6 +2607,10 @@ mod tests {
         storage.put_on(List::Hidden, 13468).unwrap();
         storage.set("market", "us-pvp-horde").unwrap();
         storage.set("market", "eu-normal-alliance").unwrap();
+        storage.set("limit", "5").unwrap();
+        // The second time, it's gone already
+        storage.forget("limit").unwrap();
+        storage.forget("limit").unwrap();
         drop(storage);
 
         let storage = Storage::open(&folder.0).unwrap();
@@ -2547,6 +2619,31 @@ mod tests {
         let market = storage.setting("market").unwrap();
         assert_eq!(market.unwrap(), "eu-normal-alliance");
         assert_eq!(storage.setting("limit").unwrap(), None);
+    }
+
+    #[test]
+    fn every_file_it_keeps_counts() {
+        let folder = Folder::new("files");
+        drop(Storage::open(&folder.0).unwrap());
+        // A copy that the user saved there isn't one of them
+        fs::write(folder.0.join("forever-trade-desk-2026-12-27.json"), "{}").unwrap();
+        let size = |path: PathBuf| fs::metadata(path).unwrap().len();
+        // Neither is what SQLite needs while it changes the file
+        let files = |storage: Storage| {
+            fs::write(journal(&file(&folder.0)), "").unwrap();
+            storage.files().unwrap()
+        };
+        let first = Files {
+            count: 1,
+            size: size(file(&folder.0)),
+        };
+        assert!(first.size > 0);
+        assert_eq!(files(Storage::open(&folder.0).unwrap()), first);
+        let both = Files {
+            count: 2,
+            size: 2 * first.size,
+        };
+        assert_eq!(files(Storage::open_new(&folder.0).unwrap()), both);
     }
 
     #[test]
@@ -2750,23 +2847,72 @@ mod tests {
         assert_eq!(names(&folder), ["copy.json", "forever-trade-desk.db"]);
     }
 
+    /// Another copy of the app can delete them at the same time.
+    #[test]
+    fn a_file_that_is_gone_already_is_no_problem() {
+        let folder = Folder::new("gone");
+        unless_in_use(fs::remove_file(file(&folder.0))).unwrap();
+    }
+
     #[test]
     fn deleting_everything_leaves_nothing_behind() {
         let folder = Folder::new("delete");
         drop(Storage::open(&folder.0).unwrap());
         fs::write(journal(&file(&folder.0)), "").unwrap();
         drop(Storage::open_new(&folder.0).unwrap());
-        let storage = Storage::open_new(&folder.0).unwrap();
-        assert_eq!(names(&folder).len(), 4);
-        storage.delete_everything().unwrap();
+        drop(Storage::open_new(&folder.0).unwrap());
+        // A file that the app can't open, with a journal
+        fs::write(file(&folder.0), "damaged").unwrap();
+        fs::write(journal(&file(&folder.0)), "damaged").unwrap();
+        // And half a copy, because the app was stopped while it made one there
+        let half = "forever-trade-desk-2026-12-27.json.part";
+        fs::write(folder.0.join(half), "{").unwrap();
+        assert_eq!(names(&folder).len(), 6);
+        delete_everything(&folder.0).unwrap();
         assert!(!folder.0.exists());
+        // There's nothing left to delete
+        delete_everything(&folder.0).unwrap();
 
-        // It's not ours to delete what someone else put there
-        let storage = Storage::open(&folder.0).unwrap();
-        fs::write(folder.0.join("notes.txt"), "").unwrap();
-        fs::create_dir(folder.0.join("forever-trade-desk backup")).unwrap();
-        storage.delete_everything().unwrap();
-        assert_eq!(names(&folder), ["forever-trade-desk backup", "notes.txt"]);
+        // It's not ours to delete what someone else put there, or a copy that the user wants to keep
+        drop(Storage::open(&folder.0).unwrap());
+        let others = [
+            "another.db",
+            "another.part",
+            "forever-trade-desk-2026-12-27.json",
+            "forever-trade-desk.db backup",
+        ];
+        for name in &others[..3] {
+            fs::write(folder.0.join(name), "").unwrap();
+        }
+        fs::create_dir(folder.0.join(others[3])).unwrap();
+        delete_everything(&folder.0).unwrap();
+        assert_eq!(names(&folder), others);
+    }
+
+    /// Windows refuses to delete a file that another program has open.
+    #[cfg(windows)]
+    #[test]
+    fn either_everything_is_deleted_or_nothing() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let folder = Folder::new("delete-later");
+        drop(Storage::open(&folder.0).unwrap());
+        let storage = Storage::open_new(&folder.0).unwrap();
+        storage.put_on(List::Watchlist, 2589).unwrap();
+        drop(storage);
+        let all = names(&folder);
+        for other in [aside(&folder, 1), file(&folder.0)] {
+            // It lets others read and write, but not delete
+            let busy = fs::OpenOptions::new().read(true).share_mode(3).open(&other);
+            let error = delete_everything(&folder.0).unwrap_err();
+            assert!(matches!(error, Error::InUse), "{error:?}");
+            drop(busy);
+            assert_eq!(names(&folder), all);
+            let storage = Storage::open(&folder.0).unwrap();
+            assert_eq!(storage.items_on(List::Watchlist).unwrap(), [2589]);
+        }
+        delete_everything(&folder.0).unwrap();
+        assert!(!folder.0.exists());
     }
 
     #[test]
@@ -2796,7 +2942,8 @@ mod tests {
         #[cfg(windows)]
         {
             let before = everything(&two);
-            assert!(one.delete_everything().is_err());
+            drop(one);
+            assert!(delete_everything(&folder.0).is_err());
             assert!(Storage::open_new(&folder.0).is_err());
             assert_eq!(names(&folder), ["forever-trade-desk.db"]);
             assert_eq!(everything(&two), before);
