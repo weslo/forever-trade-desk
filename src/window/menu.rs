@@ -2,20 +2,20 @@
 
 use eframe::egui::{
     Align, Area, Context, EventFilter, Id, InputState, Key, Modifiers, Order as Layer, Pos2, Rect,
-    Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2,
 };
 
 use super::look;
-use super::parts::{self, PANEL_RADIUS};
+use super::parts;
 use super::{Ask, State};
 use crate::dashboard::Item;
 use crate::desk::{Order, View};
 use crate::market::Market;
 use crate::words;
 
-const ROW_HEIGHT: f32 = 32.0;
+pub const ROW_HEIGHT: f32 = 32.0;
 /// The border, and the space above the first row and under the last one
-const EDGE: f32 = 6.0;
+pub const EDGE: f32 = 6.0;
 
 pub struct Menu {
     about: About,
@@ -154,11 +154,7 @@ pub fn show(ctx: &Context, view: &View, state: &mut State) {
         if outside.clicked() || outside.secondary_clicked() {
             is_closed = is_outside(outside.interact_pointer_pos());
         }
-        let border = Stroke::new(2.0, look::TOOLTIP_BORDER);
-        let kind = StrokeKind::Inside;
-        ui.painter()
-            .rect(place, PANEL_RADIUS, look::TOOLTIP, border, kind);
-
+        parts::on_top(ui.painter(), place);
         let rows = place.shrink2(vec2(2.0, EDGE));
         let mut ui = parts::part_of(ui, "rows", rows);
         ScrollArea::vertical()

@@ -16,7 +16,7 @@ type Line = (Color32, f32, Vec<Place>);
 
 impl Screen {
     /// Every text with its place and colour
-    fn colors(&self) -> Vec<(String, Rect, Color32)> {
+    pub fn colors(&self) -> Vec<(String, Rect, Color32)> {
         let shapes = self.shapes().into_iter();
         let texts = shapes.filter_map(|(clip, shape)| match shape {
             Shape::Text(text) => {
@@ -30,12 +30,25 @@ impl Screen {
     }
 
     /// The colour of a text in some part of the window
-    fn color(&self, part: Rect, words: &str) -> Color32 {
+    pub fn color(&self, part: Rect, words: &str) -> Color32 {
         let texts = self.colors();
         let mut found = texts
             .iter()
             .filter(|(text, place, _)| text == words && part.contains(place.center()));
         found.next().unwrap_or_else(|| panic!("no {words:?}")).2
+    }
+
+    /// Where each panel is, and how large
+    pub fn panels(&self) -> Vec<[f32; 4]> {
+        let shapes = self.shapes().into_iter();
+        let panels = shapes.filter_map(|(_, shape)| match shape {
+            Shape::Rect(rect) if rect.stroke.width == 2.0 && rect.fill == look::PANEL => {
+                let (at, size) = (rect.rect.min, rect.rect.size());
+                Some([at.x, at.y, size.x, size.y])
+            }
+            _ => None,
+        });
+        panels.collect()
     }
 
     /// Where the lines of the chart are
@@ -412,17 +425,6 @@ fn a_line_marks_the_day_that_the_user_is_on() {
 
 #[test]
 fn the_panels_are_where_the_design_has_them() {
-    let panels = |screen: &Screen| -> Vec<_> {
-        let shapes = screen.shapes().into_iter();
-        let panels = shapes.filter_map(|(_, shape)| match shape {
-            Shape::Rect(rect) if rect.stroke.width == 2.0 && rect.fill == look::PANEL => {
-                let (at, size) = (rect.rect.min, rect.rect.size());
-                Some([at.x, at.y, size.x, size.y])
-            }
-            _ => None,
-        });
-        panels.collect()
-    };
     let mut screen = Screen::new(View::default());
     for (days, size, expected) in [
         (
@@ -455,12 +457,12 @@ fn the_panels_are_where_the_design_has_them() {
     ] {
         screen.size = size;
         screen.open(view(days));
-        assert_eq!(panels(&screen), expected, "{days} days, {size:?}");
+        assert_eq!(screen.panels(), expected, "{days} days, {size:?}");
     }
 }
 
 /// The texts beside each other at some height, from left to right, with their colours
-fn beside(screen: &Screen, x: Rangef, y: f32) -> Vec<(String, Color32)> {
+pub fn beside(screen: &Screen, x: Rangef, y: f32) -> Vec<(String, Color32)> {
     let mut texts = screen.colors();
     texts.retain(|(_, place, _)| x.contains(place.left()) && place.y_range().contains(y));
     texts.sort_by(|(_, a, _), (_, b, _)| a.left().total_cmp(&b.left()));

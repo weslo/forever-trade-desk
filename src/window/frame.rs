@@ -1,14 +1,13 @@
 //! The bar at the top of the window, and the line at the bottom.
 
-use eframe::egui::{Align, Pos2, Rect, Role, Ui, pos2, vec2};
+use eframe::egui::{Align, Rect, Role, Ui, pos2, vec2};
 
-use super::State;
 use super::look;
 use super::menu::Menu;
 use super::parts::{self, BUTTON_HEIGHT};
+use super::{State, page, search};
 use crate::clock::Clock;
 use crate::desk::View;
-use crate::market::Market;
 use crate::watch::Game;
 use crate::words::{self, number_of};
 
@@ -17,8 +16,8 @@ pub const STATUS_HEIGHT: f32 = 28.0;
 /// How far everything is from the sides of the window
 pub const SIDE: f32 = 20.0;
 
-/// The app's name, its pages and the market
-pub fn top(ui: &Ui, rect: Rect, view: &View, state: &mut State) {
+/// The app's name, its pages, the search and the market
+pub fn top(ui: &mut Ui, rect: Rect, view: &View, state: &mut State) {
     let painter = ui.painter();
     let bottom = rect.bottom() - 1.0;
     parts::line(painter, rect.x_range(), bottom, look::LINE);
@@ -31,26 +30,38 @@ pub fn top(ui: &Ui, rect: Rect, view: &View, state: &mut State) {
 
     let at = pos2(name.right() + 34.0, y);
     let gold = look::GOLD_VALUE;
-    let page = parts::text(painter, at, Align::Min, look::TAB, gold, "Dashboard");
-    let tab = Rect::from_x_y_ranges(page.expand(10.0).x_range(), rect.top()..=bottom);
+    let words = "Dashboard";
+    let text = parts::text(painter, at, Align::Min, look::TAB, gold, words);
+    let tab = Rect::from_x_y_ranges(text.expand(10.0).x_range(), rect.top()..=bottom);
     painter.rect_filled(tab.with_min_y(bottom - 2.0), 0.0, gold);
-    parts::say(ui, "page", tab, Role::Label, "Dashboard");
+    if state.page.is_some() {
+        let id = ui.scope_id().with("dashboard");
+        let control = parts::control(ui, id, tab, Role::Link, words);
+        if control.clicked() {
+            page::close(ui.ctx(), state);
+        }
+        parts::focus_ring(ui, &control, true);
+    } else {
+        parts::say(ui, "page", tab, Role::Label, words);
+    }
 
     if let Some(dashboard) = &view.dashboard {
-        let at = pos2(rect.right() - SIDE, y);
-        market_button(ui, at, &dashboard.market, view, state);
+        let name = words::market(&dashboard.market);
+        let width = parts::width(painter, look::FRAME_CONTROL, &name) + 46.0;
+        let place = |right: f32, width: f32| {
+            let corner = pos2(right - width, y - BUTTON_HEIGHT / 2.0);
+            Rect::from_min_size(corner, vec2(width, BUTTON_HEIGHT))
+        };
+        let market = place(rect.right() - SIDE, width);
+        let field = place(market.left() - 24.0, search::WIDTH);
+        search::field(ui, field, view, state);
+        market_button(ui, market, &name, view, state);
     }
 }
 
-/// The button that opens the list of markets. `at` is its right end, halfway up.
-fn market_button(ui: &Ui, at: Pos2, market: &Market, view: &View, state: &mut State) {
+/// The button that opens the list of markets
+fn market_button(ui: &Ui, place: Rect, name: &str, view: &View, state: &mut State) {
     let painter = ui.painter();
-    let name = words::market(market);
-    let width = parts::width(painter, look::FRAME_CONTROL, &name) + 46.0;
-    let place = Rect::from_min_size(
-        pos2(at.x - width, at.y - BUTTON_HEIGHT / 2.0),
-        vec2(width, BUTTON_HEIGHT),
-    );
     let id = ui.scope_id().with("market");
     let words = format!("Market: {name}. Change market");
     let button = parts::control(ui, id, place, Role::Button, &words);
@@ -58,10 +69,10 @@ fn market_button(ui: &Ui, at: Pos2, market: &Market, view: &View, state: &mut St
         state.menu = Some(Menu::for_markets(view, &button));
     }
     parts::button_face(painter, place, button.hovered());
-    let left = pos2(place.left() + 13.0, at.y);
-    let (style, color) = (look::FRAME_CONTROL, look::TEXT);
-    parts::text(painter, left, Align::Min, style, color, &name);
-    parts::chevron(painter, pos2(place.right() - 18.0, at.y));
+    let (y, style, color) = (place.center().y, look::FRAME_CONTROL, look::TEXT);
+    let left = pos2(place.left() + 13.0, y);
+    parts::text(painter, left, Align::Min, style, color, name);
+    parts::chevron(painter, pos2(place.right() - 18.0, y));
     parts::focus_ring(ui, &button, false);
 }
 

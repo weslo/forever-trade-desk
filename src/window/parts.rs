@@ -9,9 +9,9 @@ use eframe::egui::accesskit::Live;
 use eframe::egui::emath::GuiRounding as _;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Align, Color32, Context, CursorIcon, Galley, Id, LayerId, Mesh, Order, Painter, Pos2, Rangef,
-    Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, Vec2,
-    WidgetInfo, pos2, vec2,
+    Align, Color32, Context, CursorIcon, FocusDirection, Galley, Id, LayerId, Mesh, Order, Painter,
+    Pos2, Rangef, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextFormat, Ui,
+    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use super::frame::STATUS_HEIGHT;
@@ -75,6 +75,16 @@ pub fn text_within(
     is_cut_off
 }
 
+/// Paints pieces of text one after another, and says where the last one ends. `at` is the left end, halfway up.
+pub fn pieces(painter: &Painter, at: Pos2, pieces: &[(Type, Color32, &str)]) -> f32 {
+    let mut left = at.x;
+    for (style, color, words) in pieces {
+        let at = pos2(left, at.y);
+        left = text(painter, at, Align::Min, *style, *color, words).right();
+    }
+    left
+}
+
 fn paint(painter: &Painter, at: Pos2, end: Align, style: Type, text: Arc<Galley>) -> Rect {
     let size = vec2(text.size().x, style.line);
     let left = at.x - size.x * end.to_factor();
@@ -126,6 +136,26 @@ pub fn panel(painter: &Painter, rect: Rect) -> Rect {
     let border = Stroke::new(2.0, look::PANEL_BORDER);
     painter.rect(rect, PANEL_RADIUS, look::PANEL, border, StrokeKind::Inside);
     rect.shrink(2.0)
+}
+
+/// Splits the space inside a panel into columns that are equally wide, with a line between two of them.
+pub fn columns(painter: &Painter, inner: Rect, count: usize, line: Rangef) -> Vec<Rect> {
+    let width = (inner.width() + 1.0) / count as f32 - 1.0;
+    let columns = (0..count).map(|n| {
+        let left = inner.left() + (width + 1.0) * n as f32;
+        if n > 0 {
+            upright(painter, (left - 1.0).round(), line, look::LINE);
+        }
+        Rect::from_x_y_ranges(left..=left + width, inner.y_range())
+    });
+    columns.collect()
+}
+
+/// Paints the box of a menu or of hover details, which are on top of everything else.
+pub fn on_top(painter: &Painter, rect: Rect) {
+    let border = Stroke::new(2.0, look::TOOLTIP_BORDER);
+    let (radius, kind) = (PANEL_RADIUS, StrokeKind::Inside);
+    painter.rect(rect, radius, look::TOOLTIP, border, kind);
 }
 
 /// Tells a screen reader what's written somewhere. News is read out by itself. `id` is only for telling places apart.
@@ -183,6 +213,29 @@ pub fn control(ui: &Ui, id: Id, rect: Rect, role: Role, name: &str) -> Response 
     control.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// Something that only explains itself, under the pointer and for the keyboard. A screen reader says what it is, and
+/// then the facts behind it.
+pub fn explained(
+    ui: &Ui,
+    id: impl Hash + Debug,
+    rect: Rect,
+    words: &str,
+    hover: &mut Hover,
+    details: impl Fn() -> Details,
+) {
+    let id = ui.scope_id().with(("explained", id));
+    let place = ui.interact(rect, id, Sense::focusable_noninteractive());
+    place.widget_info(|| {
+        let title = words.into();
+        let words = Details { title, ..details() }.words();
+        WidgetInfo::labeled(Role::Label, true, words)
+    });
+    if hover.is_on(ui, rect) || hover.has_keyboard(ui, &place) {
+        hover.explain(rect, Align::Max, details());
+    }
+    focus_ring(ui, &place, true);
+}
+
 /// Shows that a control has the keyboard, and scrolls to it in a list, also after it moved there. The ring goes around
 /// it, or just inside where there's no room.
 pub fn focus_ring(ui: &Ui, control: &Response, is_inside: bool) {
@@ -220,10 +273,43 @@ pub fn button_face(painter: &Painter, rect: Rect, is_hovered: bool) {
     painter.rect(rect, RADIUS, fill, edge, StrokeKind::Inside);
 }
 
+/// The box of a field that the user types in
+pub fn field_face(painter: &Painter, rect: Rect) {
+    let edge = Stroke::new(1.0, look::CONTROL_BORDER);
+    painter.rect(rect, RADIUS, look::FIELD, edge, StrokeKind::Inside);
+}
+
+/// What's in front of a button's label
+#[derive(Clone, Copy)]
+enum Icon {
+    Nothing,
+    Back,
+    /// It's full if the item is watched.
+    Star(bool),
+}
+
+impl Icon {
+    /// How much wider it makes the button
+    fn width(self) -> f32 {
+        match self {
+            Self::Nothing => 0.0,
+            Self::Back => 16.0,
+            Self::Star(_) => 21.0,
+        }
+    }
+}
+
 pub struct Button<'a> {
     label: &'a str,
+    /// What a screen reader calls it
+    name: &'a str,
+    /// What egui knows it by
+    key: &'a str,
+    icon: Icon,
     /// The item it's about, if there's one
     item: Option<u32>,
+    /// What egui knows it by, if something else has to know that too
+    id: Option<Id>,
     /// The one thing to do on a screen without prices
     is_main: bool,
     /// Opens a page in the browser. An arrow says so.
@@ -234,10 +320,39 @@ impl<'a> Button<'a> {
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
+            name: label,
+            key: label,
+            icon: Icon::Nothing,
             item: None,
+            id: None,
             is_main: false,
             is_page: false,
         }
+    }
+
+    /// Goes back to where the user was. It has an arrow.
+    pub fn back(label: &'a str, name: &'a str, id: Id) -> Self {
+        Self {
+            name,
+            icon: Icon::Back,
+            id: Some(id),
+            ..Self::new(label)
+        }
+    }
+
+    /// The same button, although its label changes. `name` is what it does in full.
+    pub fn toggle(key: &'a str, label: &'a str, name: &'a str) -> Self {
+        Self {
+            name,
+            key,
+            ..Self::new(label)
+        }
+    }
+
+    /// With a star in front, like the ones in the table
+    pub fn with_star(self, is_on: bool) -> Self {
+        let icon = Icon::Star(is_on);
+        Self { icon, ..self }
     }
 
     pub fn about(self, item: u32) -> Self {
@@ -269,12 +384,13 @@ impl<'a> Button<'a> {
 
     /// What egui knows it by
     pub fn id(&self, ui: &Ui) -> Id {
-        ui.scope_id().with(("button", self.label, self.item))
+        let from_key = || ui.scope_id().with(("button", self.key, self.item));
+        self.id.unwrap_or_else(from_key)
     }
 
     pub fn width(&self, painter: &Painter) -> f32 {
         let arrow = if self.is_page { 20.0 } else { 0.0 };
-        width(painter, self.style(), self.label).ceil() + 30.0 + arrow
+        width(painter, self.style(), self.label).ceil() + 30.0 + self.icon.width() + arrow
     }
 
     /// Paints it with its top left corner at `at`.
@@ -282,7 +398,7 @@ impl<'a> Button<'a> {
         let painter = ui.painter();
         let size = vec2(self.width(painter), BUTTON_HEIGHT);
         let rect = Rect::from_min_size(at.round(), size);
-        let button = control(ui, self.id(ui), rect, Role::Button, self.label);
+        let button = control(ui, self.id(ui), rect, Role::Button, self.name);
         let color = if self.is_main {
             let fill = if button.hovered() {
                 look::CORAL_HOVER
@@ -295,7 +411,24 @@ impl<'a> Button<'a> {
             button_face(painter, rect, button.hovered());
             look::TEXT
         };
-        let at = pos2(rect.left() + 15.0, rect.center().y);
+        let y = rect.center().y;
+        match self.icon {
+            Icon::Nothing => {}
+            Icon::Back => {
+                let line = Stroke::new(1.5, look::TEXT);
+                let way = [(9.8, 3.8), (5.6, 8.0), (9.8, 12.2)];
+                icon(painter, pos2(rect.left() + 19.0, y), 16.0, line, &way);
+            }
+            Icon::Star(is_on) => {
+                let line = if is_on {
+                    look::GOLD_VALUE
+                } else {
+                    look::TEXT_MUTED
+                };
+                star(painter, pos2(rect.left() + 22.5, y), is_on, line);
+            }
+        }
+        let at = pos2(rect.left() + 15.0 + self.icon.width(), y);
         text(painter, at, Align::Min, self.style(), color, self.label);
         if self.is_page {
             page_arrow(painter, pos2(rect.right() - 22.0, rect.center().y));
@@ -383,7 +516,7 @@ pub fn arrow(painter: &Painter, middle: Pos2, is_upwards: bool, color: Color32) 
 }
 
 /// How wide a flag with this name is
-fn flag_width(painter: &Painter, name: &str) -> f32 {
+pub fn flag_width(painter: &Painter, name: &str) -> f32 {
     width(painter, look::HEAD, name) + 16.0
 }
 
@@ -424,6 +557,14 @@ pub fn chevron(painter: &Painter, middle: Pos2) {
     let line = Stroke::new(1.5, look::TEXT_MUTED);
     let way = [(4.0, 6.2), (8.0, 10.2), (12.0, 6.2)];
     icon(painter, middle, 14.0, line, &way);
+}
+
+/// The magnifying glass in front of a search
+pub fn glass(painter: &Painter, middle: Pos2) {
+    let scale = 15.0 / 16.0;
+    let line = Stroke::new(1.5 * scale, look::TEXT_MUTED);
+    painter.circle_stroke(middle - Vec2::splat(scale), 4.2 * scale, line);
+    icon(painter, middle, 15.0, line, &[(10.2, 10.2), (13.5, 13.5)]);
 }
 
 /// The star that puts an item on the watchlist
@@ -531,6 +672,20 @@ impl Hover {
         is_on
     }
 
+    /// The same for a control. If it only has the keyboard because of what the user did elsewhere, it stays quiet.
+    pub fn explain_control(
+        &mut self,
+        ui: &Ui,
+        control: &Response,
+        details: impl FnOnce() -> Details,
+    ) {
+        let way = control.focused_via().unwrap_or_default();
+        let is_there = way != FocusDirection::None && self.has_keyboard(ui, control);
+        if is_there || self.is_on(ui, control.rect) {
+            self.explain(control.rect, Align::Max, details());
+        }
+    }
+
     pub fn show(&self, ctx: &Context) {
         if let Some((details, what, end)) = &self.details {
             details.show(ctx, *what, *end);
@@ -599,17 +754,10 @@ impl Details {
         let left = left.min(window.right() - DETAILS_WIDTH - 8.0).max(8.0);
         let mut top = what.bottom() + 4.0;
         if top + height > window.bottom() - STATUS_HEIGHT {
-            top = what.top() - 4.0 - height;
+            top = (what.top() - 4.0 - height).max(8.0);
         }
         let rect = Rect::from_min_size(pos2(left, top), vec2(DETAILS_WIDTH, height));
-        let border = Stroke::new(2.0, look::TOOLTIP_BORDER);
-        painter.rect(
-            rect,
-            PANEL_RADIUS,
-            look::TOOLTIP,
-            border,
-            StrokeKind::Inside,
-        );
+        on_top(&painter, rect);
 
         let (left, right) = (rect.left() + 15.0, rect.right() - 15.0);
         let mut y = rect.top() + 11.0;

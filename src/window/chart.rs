@@ -2,11 +2,12 @@
 //! few prices for that, it says when things start.
 
 use eframe::egui::{
-    Align, Color32, EventFilter, Key, Mesh, Painter, Pos2, Rect, Role, Sense, Shape, Stroke,
-    StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Align, Color32, Mesh, Painter, Pos2, Rect, Role, Shape, Stroke, StrokeKind, Ui, WidgetInfo,
+    pos2, vec2,
 };
 
 use super::State;
+use super::axis::{Axis, DAYS_HEIGHT};
 use super::facts::{Facts, percent, shade, strong_shade, with_name};
 use super::look;
 use super::parts::{self, RADIUS};
@@ -19,9 +20,6 @@ pub const VIEWS: [i64; 3] = [7, 30, 90];
 
 /// The scale ends this far from normal. 0.3 is 30%.
 const SCALE: f64 = 0.3;
-
-/// How far under the lines the days are, and the pointer still counts
-const DAYS_HEIGHT: f32 = 24.0;
 
 /// The names at the right: how far from the lines, how wide and how far apart
 const NAMES_GAP: f32 = 22.0;
@@ -54,28 +52,37 @@ pub fn show(ui: &Ui, rect: Rect, facts: &Facts, state: &mut State) {
     state
         .hover
         .explain_on(ui, heading.expand2(vec2(0.0, 5.0)), || facts.normal());
-    views(ui, inner, facts, state);
+    views(ui, inner.right_top() + vec2(-12.0, 10.0), facts, state);
     let top = inner.top() + if state.is_small { 95.0 } else { 99.0 };
     figures(ui, inner, facts, state);
     let bottom = top + if state.is_small { 124.0 } else { 202.0 };
     Chart::new(facts, inner, top + 8.0..bottom, facts.first_day()).show(ui, state);
 }
 
-/// The switch for how many days to show
-fn views(ui: &Ui, inner: Rect, facts: &Facts, state: &mut State) {
-    let painter = ui.painter();
-    let labels = VIEWS.map(|days| format!("{days} days"));
-    let width = |label: &String| {
+/// The choices for how many days to show, and how wide each one is
+fn view_choices(painter: &Painter) -> [(i64, String, f32); 3] {
+    VIEWS.map(|days| {
+        let label = format!("{days} days");
         // A chosen one is bold. The others don't move because of that.
-        let bold = parts::width(painter, look::CONTROL_BOLD, label);
-        bold.max(parts::width(painter, look::CONTROL, label)).ceil() + 28.0
-    };
-    let widths = labels.each_ref().map(width);
-    let size = vec2(widths.iter().sum::<f32>() + 4.0, 32.0);
-    let right_top = pos2(inner.right() - 12.0, inner.top() + 10.0);
+        let bold = parts::width(painter, look::CONTROL_BOLD, &label);
+        let width = bold.max(parts::width(painter, look::CONTROL, &label));
+        (days, label, width.ceil() + 28.0)
+    })
+}
+
+pub fn views_width(painter: &Painter) -> f32 {
+    let widths = view_choices(painter).map(|(_, _, width)| width);
+    widths.iter().sum::<f32>() + 4.0
+}
+
+/// The switch for how many days to show
+pub fn views(ui: &Ui, right_top: Pos2, facts: &Facts, state: &mut State) {
+    let painter = ui.painter();
+    let size = vec2(views_width(painter), 32.0);
     let group = Rect::from_min_size(right_top - vec2(size.x, 0.0), size);
     let mut left = group.left() + 1.0;
-    for ((days, label), width) in VIEWS.into_iter().zip(&labels).zip(widths) {
+    for (days, label, width) in &view_choices(painter) {
+        let (days, width) = (*days, *width);
         let button = Rect::from_min_size(pos2(left, group.top() + 1.0), vec2(width, 30.0));
         left += width + 1.0;
         let id = ui.scope_id().with(("view", days));
@@ -220,10 +227,7 @@ struct Chart<'a> {
     facts: &'a Facts<'a>,
     /// Where the lines are
     plot: Rect,
-    /// The day at the left side
-    start: i64,
-    /// The first day of these that has prices
-    first: i64,
+    days: Axis<'a>,
 }
 
 /// A name at the right side, for a line
@@ -233,28 +237,20 @@ struct Name<'a> {
     percent: i64,
     /// Where the line ends
     at: f32,
-    /// Where the name is, halfway up
-    y: f32,
 }
 
 impl<'a> Chart<'a> {
     fn new(facts: &'a Facts<'a>, inner: Rect, y: std::ops::Range<f32>, start: i64) -> Self {
         let x = inner.left() + 64.0..=inner.right() - 204.0;
-        Self {
+        let plot = Rect::from_x_y_ranges(x, y.start..=y.end);
+        let days = Axis {
             facts,
-            plot: Rect::from_x_y_ranges(x, y.start..=y.end),
+            item: None,
+            x: plot.x_range(),
             start,
             first: start.max(facts.dashboard.first_day),
-        }
-    }
-
-    fn today(&self) -> i64 {
-        self.facts.dashboard.today
-    }
-
-    fn x(&self, day: i64) -> f32 {
-        let part = (day - self.start) as f32 / (self.today() - self.start).max(1) as f32;
-        self.plot.left() + self.plot.width() * part
+        };
+        Self { facts, plot, days }
     }
 
     fn y(&self, against: f64) -> f32 {
@@ -267,17 +263,10 @@ impl<'a> Chart<'a> {
         self.y(against.clamp(-SCALE, SCALE))
     }
 
-    /// The day under the pointer
-    fn day_at(&self, x: f32) -> i64 {
-        let part = (x - self.plot.left()) / self.plot.width().max(1.0);
-        let day = self.start + (part * (self.today() - self.start) as f32).round() as i64;
-        day.clamp(self.first, self.today())
-    }
-
     /// A line through the days that have a price, or had one before
     fn line(&self, against: impl Fn(i64) -> Option<f64>) -> Vec<Pos2> {
-        let days = self.first..=self.today();
-        days.filter_map(|day| Some(pos2(self.x(day), self.y(against(day)?))))
+        let days = self.days.first..=self.days.today();
+        days.filter_map(|day| Some(pos2(self.days.x(day), self.y(against(day)?))))
             .collect()
     }
 
@@ -287,7 +276,7 @@ impl<'a> Chart<'a> {
 
     fn show(&self, ui: &Ui, state: &mut State) {
         let painter = ui.painter();
-        let today = self.today();
+        let today = self.days.today();
         let area = Rect::from_min_max(self.plot.min, self.plot.max + vec2(0.0, DAYS_HEIGHT));
         let (day, near) = self.under_pointer(ui, area, state);
 
@@ -308,6 +297,7 @@ impl<'a> Chart<'a> {
         picked.extend(on.filter(|on| !named.iter().any(|item| item.id == on.id)));
 
         self.scale(ui);
+        self.days.starts_on(ui, self.plot.top());
         let lines = painter.with_clip_rect(self.plot);
         self.wash(&lines);
         for item in thin {
@@ -328,12 +318,14 @@ impl<'a> Chart<'a> {
         self.beyond(ui, look::TEXT_STRONG, |day| {
             self.facts.dashboard.middle(day)
         });
-        self.starts_on(ui);
         self.names(ui, &picked, on, state);
         if let Some(day) = day.or(state.day) {
-            parts::upright(painter, self.x(day), self.plot.y_range(), look::OUTLINE);
+            let (x, y) = (self.days.x(day), self.plot.y_range());
+            parts::upright(painter, x, y, look::OUTLINE);
         }
-        self.slider(ui, area, state);
+        if let Some(day) = self.days.slider(ui, area, |day| self.words(day), state) {
+            self.explain(state, day, None);
+        }
         if let Some(day) = day {
             self.explain(state, day, near);
             state.hover.item = near.map(|item| item.id);
@@ -342,11 +334,9 @@ impl<'a> Chart<'a> {
 
     /// The day under the pointer, and the item whose line is closest to it
     fn under_pointer(&self, ui: &Ui, area: Rect, state: &State) -> (Option<i64>, Option<&'a Item>) {
-        let pointer = ui.input(|input| input.pointer.latest_pos());
-        let Some(pointer) = pointer.filter(|_| state.hover.is_on(ui, area)) else {
+        let Some((day, pointer)) = self.days.under_pointer(ui, area, state) else {
             return (None, None);
         };
-        let day = self.day_at(pointer.x);
         let items = self.facts.dashboard.key_items();
         let away = |item: &'a Item| {
             let y = self.y_inside(item.against_normal(day)?);
@@ -374,38 +364,7 @@ impl<'a> Chart<'a> {
             let muted = look::TEXT_MUTED;
             parts::text(painter, at, Align::Max, small, muted, &change(percent));
         }
-        let days = self.today() - self.start + 1;
-        let step = match days {
-            ..=7 => 1,
-            8..=30 => 7,
-            _ => 14,
-        };
-        let y = self.plot.bottom() + 14.0;
-        let mut last = String::new();
-        for day in (self.first..=self.today()).rev().step_by(step) {
-            let name = self.facts.short_day_name(day);
-            // Two days can have the same date here, which is only written once
-            if name != last {
-                let (at, muted) = (pos2(self.x(day), y), look::TEXT_MUTED);
-                parts::text(painter, at, Align::Center, small, muted, &name);
-            }
-            last = name;
-        }
-    }
-
-    /// Says when the prices start, if that's after the left side: before the lines, or over them if there's no room.
-    fn starts_on(&self, ui: &Ui) {
-        if self.first == self.start {
-            return;
-        }
-        let date = self.facts.clock.date(self.facts.dated(self.first));
-        let words = format!("Prices start on {date}");
-        let (painter, style) = (ui.painter(), look::CHART);
-        let left = self.x(self.first) - 12.0 - parts::width(painter, style, &words);
-        let at = pos2(left.max(self.plot.left() + 8.0), self.plot.top() + 14.0);
-        let soft = look::TEXT_SOFT;
-        let place = parts::text(painter, at, Align::Min, style, soft, &words);
-        parts::say(ui, "start", place, Role::Label, &words);
+        self.days.names(ui, self.plot.bottom());
     }
 
     /// Fills the space between the middle line and normal.
@@ -449,7 +408,8 @@ impl<'a> Chart<'a> {
 
     /// If a line ends outside the scale, this shows where it left, and goes along the edge from there to its name.
     fn beyond(&self, ui: &Ui, color: Color32, against: impl Fn(i64) -> Option<f64>) {
-        let Some(now) = against(self.today()) else {
+        let days = &self.days;
+        let Some(now) = against(days.today()) else {
             return;
         };
         if now.abs() <= SCALE {
@@ -464,15 +424,14 @@ impl<'a> Chart<'a> {
                 against < -SCALE
             }
         };
-        let days = (self.first..self.today()).rev();
-        let mut left = self.x(self.first);
-        for day in days {
+        let mut left = days.x(days.first);
+        for day in (days.first..days.today()).rev() {
             // On a day without a price, it can't have been outside
             let before = against(day).unwrap_or_default();
             if !is_beyond(before) {
                 let after = against(day + 1).unwrap_or(now);
                 let part = (edge - before) / (after - before);
-                left = self.x(day) + (self.x(day + 1) - self.x(day)) * part as f32;
+                left = days.x(day) + (days.x(day + 1) - days.x(day)) * part as f32;
                 break;
             }
         }
@@ -490,16 +449,12 @@ impl<'a> Chart<'a> {
 
     /// Names the lines that stand out, and the one that the user is on.
     fn names(&self, ui: &Ui, picked: &[&'a Item], on: Option<&Item>, state: &mut State) {
-        let today = self.today();
+        let today = self.days.today();
         let mut names = vec![];
-        let name = |item: Option<&'a Item>, against: f64, percent| {
-            let at = self.y_inside(against);
-            Name {
-                item,
-                percent,
-                at,
-                y: at,
-            }
+        let name = |item: Option<&'a Item>, against: f64, percent| Name {
+            item,
+            percent,
+            at: self.y_inside(against),
         };
         for item in picked {
             let numbers = &item.numbers;
@@ -513,18 +468,19 @@ impl<'a> Chart<'a> {
             names.push(name(None, middle, percent(middle)));
         }
         names.sort_by(|a, b| a.at.total_cmp(&b.at));
-        spread_out(&mut names, self.plot);
+        let mut heights: Vec<_> = names.iter().map(|name| name.at).collect();
+        spread_out(&mut heights, self.plot);
 
         let painter = ui.painter();
-        for name in &names {
+        for (name, y) in names.iter().zip(heights) {
             let line = [
                 pos2(self.plot.right() + 3.0, name.at),
-                pos2(self.plot.right() + 18.0, name.y),
+                pos2(self.plot.right() + 18.0, y),
             ];
             painter.line_segment(line, Stroke::new(1.0, look::OUTLINE));
             let left = self.plot.right() + NAMES_GAP;
             let place = Rect::from_min_size(
-                pos2(left, name.y - NAMES_HEIGHT / 2.0),
+                pos2(left, y - NAMES_HEIGHT / 2.0),
                 vec2(NAMES_WIDTH, NAMES_HEIGHT),
             );
             let is_on = name.item.is_some() && name.item.map(|item| item.id) == on.map(|on| on.id);
@@ -537,11 +493,11 @@ impl<'a> Chart<'a> {
                     self.facts.middle_name(),
                 ),
             };
-            let number = pos2(left + 42.0, name.y);
+            let number = pos2(left + 42.0, y);
             let (bold, shade) = (look::CHART_BOLD, shade(name.percent));
             let value = change(name.percent);
             parts::text(painter, number, Align::Max, bold, shade, &value);
-            let at = pos2(left + 49.0, name.y);
+            let at = pos2(left + 49.0, y);
             let width = NAMES_WIDTH - 49.0;
             let is_cut_off = parts::text_within(painter, at, width, style, color, &words);
             let is_on = state.hover.explain_on(ui, place, || match name.item {
@@ -555,39 +511,6 @@ impl<'a> Chart<'a> {
         }
     }
 
-    /// Lets the keyboard move along the days.
-    fn slider(&self, ui: &Ui, area: Rect, state: &mut State) {
-        let id = ui.scope_id().with("day on the chart");
-        let slider = ui.interact(area, id, Sense::focusable_noninteractive());
-        if slider.has_focus() {
-            let today = self.today();
-            let filter = EventFilter {
-                horizontal_arrows: true,
-                ..EventFilter::default()
-            };
-            ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
-            let steps = ui.input(|input| {
-                let presses = |key| input.num_presses(key) as i64;
-                presses(Key::ArrowRight) - presses(Key::ArrowLeft)
-            });
-            let day = state.day.unwrap_or(today) + steps;
-            state.day = Some(day.clamp(self.first, today));
-        } else {
-            state.day = None;
-        }
-        let day = state.day.unwrap_or(self.today());
-        slider.widget_info(|| {
-            let label = "Day on the chart. Use the left and right arrow keys";
-            let mut info = WidgetInfo::slider(true, day as f64, label);
-            info.current_text_value = Some(self.words(day));
-            info
-        });
-        parts::focus_ring(ui, &slider, true);
-        if state.hover.has_keyboard(ui, &slider) {
-            self.explain(state, day, None);
-        }
-    }
-
     /// A day in words, for screen readers
     fn words(&self, day: i64) -> String {
         let name = self.facts.day_name(day);
@@ -597,7 +520,7 @@ impl<'a> Chart<'a> {
     }
 
     fn explain(&self, state: &mut State, day: i64, item: Option<&Item>) {
-        let x = self.x(day);
+        let x = self.days.x(day);
         let y = self.plot.top()..=self.plot.bottom() + DAYS_HEIGHT;
         let what = Rect::from_x_y_ranges(x..=x, y);
         let details = self.facts.day(day, item);
@@ -605,23 +528,23 @@ impl<'a> Chart<'a> {
     }
 }
 
-/// Moves names apart until none covers another, and up if the last one is too low. Above the chart are the figures, so
-/// no name goes there.
-fn spread_out(names: &mut [Name], plot: Rect) {
+/// Moves names beside a chart apart until none covers another, and up if the last one is too low. They're given by how
+/// far down they are, the highest first. Above the chart is something else, so no name goes there.
+pub fn spread_out(names: &mut [f32], plot: Rect) {
     for _ in 0..40 {
         for n in 1..names.len() {
-            let overlap = NAMES_APART - (names[n].y - names[n - 1].y);
+            let overlap = NAMES_APART - (names[n] - names[n - 1]);
             if overlap > 0.0 {
-                names[n].y += overlap / 2.0;
-                names[n - 1].y -= overlap / 2.0;
+                names[n] += overlap / 2.0;
+                names[n - 1] -= overlap / 2.0;
             }
         }
     }
     let lowest = plot.bottom() - 4.0;
-    let too_low = names.last().map_or(0.0, |last| (last.y - lowest).max(0.0));
+    let too_low = names.last().map_or(0.0, |last| (last - lowest).max(0.0));
     let mut highest = plot.top() - 5.0;
     for name in names {
-        name.y = (name.y - too_low).max(highest);
-        highest = name.y + NAMES_APART;
+        *name = (*name - too_low).max(highest);
+        highest = *name + NAMES_APART;
     }
 }
