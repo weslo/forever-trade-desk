@@ -7,7 +7,8 @@ use eframe::egui::{Align, Rect, Role, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::look;
 use super::parts::{self, Button, PANEL_RADIUS, Sign};
-use super::{Ask, State};
+use super::settings::{self, Part};
+use super::{Ask, State, Tab};
 use crate::clock::Clock;
 use crate::dashboard::Dashboard;
 use crate::desk::{Order, View};
@@ -27,6 +28,8 @@ struct Notice {
 
 enum Answer {
     Ask(Ask),
+    /// Where the sources are, one of which is left out
+    OpenSettings,
     /// Don't show this one again until there are newer prices.
     NotNow,
 }
@@ -84,6 +87,7 @@ pub fn show(ui: &Ui, space: Rect, view: &View, clock: &Clock, state: &mut State)
         if parts::is_pressed(&button) {
             match answer {
                 Answer::Ask(ask) => state.asks.push(ask),
+                Answer::OpenSettings => settings::open_at(Part::Sources, &button, state),
                 Answer::NotNow => {
                     let newest = view.dashboard.as_ref().map(|dashboard| dashboard.newest);
                     state.known_age = newest;
@@ -121,16 +125,19 @@ fn notices(view: &View, clock: &Clock, state: &State) -> Vec<Notice> {
             cannot_read(*source, *is_too_big, why, path.clone(), &from)
         }
     });
+    let has_prices = state.tab == Tab::Dashboard || state.page.is_some();
     let old = dashboard.filter(|dashboard| {
-        clock.now() - dashboard.newest >= OLD && state.known_age != Some(dashboard.newest)
+        let is_old = clock.now() - dashboard.newest >= OLD;
+        has_prices && is_old && state.known_age != Some(dashboard.newest)
     });
+    let is_left_out = view.leaves_out(Source::ForeverTrading);
     notices
-        .chain(old.map(|dashboard| old_prices(dashboard, clock)))
+        .chain(old.map(|dashboard| old_prices(dashboard, clock, is_left_out)))
         .collect()
 }
 
 /// The reason as the rest of the app writes. The computer's own don't always end like a sentence.
-fn reason(why: &str) -> String {
+pub fn reason(why: &str) -> String {
     let why = why.split(" (os error").next().unwrap_or_default();
     let end = if why.ends_with('.') { "" } else { "." };
     why.replace('\'', "’") + end
@@ -200,14 +207,20 @@ fn cannot_read(source: Source, is_too_big: bool, why: &str, path: PathBuf, from:
     }
 }
 
-fn old_prices(dashboard: &Dashboard, clock: &Clock) -> Notice {
+fn old_prices(dashboard: &Dashboard, clock: &Clock, is_left_out: bool) -> Notice {
     let days = (clock.now() - dashboard.newest) / (OLD / 2);
+    let mut buttons = vec![("Not now", Answer::NotNow)];
+    let words = if is_left_out {
+        buttons.push(("Open Settings", Answer::OpenSettings));
+        "ForeverTrading is left out, so there are no new ones. Tick it in Settings."
+    } else {
+        "Open the auction house and let ForeverTrading scan. Then type /reload, or log out."
+    };
     Notice {
         sign: Sign::Info,
         title: format!("These prices are {days} days old"),
-        words: "Open the auction house and let ForeverTrading scan. Then type /reload, or log out."
-            .into(),
-        buttons: vec![("Not now", Answer::NotNow)],
+        words: words.into(),
+        buttons,
     }
 }
 

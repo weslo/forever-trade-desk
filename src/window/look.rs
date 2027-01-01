@@ -28,6 +28,10 @@ pub const CORAL: Color32 = hex(0xff_8c_6e);
 pub const CORAL_HOVER: Color32 = hex(0xff_a1_89);
 pub const ON_CORAL: Color32 = hex(0x1d_0f_0a);
 pub const BLUE: Color32 = hex(0x8f_b8_ff);
+pub const BLUE_HOVER: Color32 = hex(0xb8_d2_ff);
+pub const REMOVE: Color32 = hex(0x2e_1a_18);
+pub const REMOVE_HOVER: Color32 = hex(0x43_23_1f);
+pub const REMOVE_BORDER: Color32 = hex(0x6b_38_30);
 pub const REMOVE_TEXT: Color32 = hex(0xff_d9_d2);
 pub const PRICE_BELOW: Color32 = BLUE;
 pub const PRICE_ABOVE: Color32 = CORAL;
@@ -244,6 +248,10 @@ mod tests {
             ("coral-hover", CORAL_HOVER),
             ("on-coral", ON_CORAL),
             ("blue", BLUE),
+            ("blue-hover", BLUE_HOVER),
+            ("remove", REMOVE),
+            ("remove-hover", REMOVE_HOVER),
+            ("remove-border", REMOVE_BORDER),
             ("remove-text", REMOVE_TEXT),
             ("price-below", PRICE_BELOW),
             ("price-above", PRICE_ABOVE),

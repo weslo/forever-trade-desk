@@ -1,10 +1,11 @@
-//! An item's page: everything the app knows about one item. It takes the dashboard's place until the user goes back.
+//! An item's page: everything the app knows about one item. It takes the place of the page that it was opened from, until
+//! the user goes back.
 
 use eframe::egui::{
     Align, Color32, Context, Id, Rangef, Rect, Response, Role, ScrollArea, Ui, pos2, vec2,
 };
 
-use super::facts::{Facts, strong_shade};
+use super::facts::{self, Facts, strong_shade};
 use super::frame::SIDE;
 use super::look;
 use super::parts::{self, Button, Details};
@@ -24,38 +25,38 @@ pub struct Page {
     pub item: u32,
     /// What the keyboard goes back to afterwards, if it opened the page
     from: Option<Id>,
-    /// If it has only just opened. Then it starts at the top.
+    /// If it's shown for the first time. Then it starts at the top.
     is_new: bool,
+    /// If it was opened without the pointer. Then the keyboard goes on at the button that leads back.
+    is_by_keyboard: bool,
 }
 
-/// Opens an item's page. Without the pointer, it goes on at the button that leads back. `from` is where the keyboard was.
+/// Opens an item's page. `from` is where the keyboard was.
 pub fn open(ctx: &Context, item: u32, from: Option<Id>, state: &mut State) {
     state.asks.push(Ask::Order(Order::Open(item)));
-    if from.is_some() || !parts::has_clicked(ctx) {
-        ctx.memory_mut(|memory| memory.request_focus(back_id()));
-    }
     state.page = Some(Page {
         item,
         from: from.or(state.page.and_then(|page| page.from)),
         is_new: true,
+        is_by_keyboard: from.is_some() || !parts::has_clicked(ctx),
     });
 }
 
-/// The same, for something on the dashboard that was pressed
+/// The same, for something that was pressed
 pub fn open_from(ui: &Ui, item: u32, control: &Response, state: &mut State) {
     open(ui.ctx(), item, parts::way_back(control), state);
 }
 
-/// Goes back to the dashboard.
+/// Goes back to the page under it.
 pub fn close(ctx: &Context, state: &mut State) {
     let from = state.page.take().and_then(|page| page.from);
     if let Some(from) = from {
-        ctx.memory_mut(|memory| memory.request_focus(from));
+        parts::go_on(ctx, from);
     }
 }
 
 fn back_id() -> Id {
-    Id::unique("back to the dashboard")
+    Id::unique("back from an item's page")
 }
 
 /// `space` is everything between the top bar and the status line, or under a notice. `above` is how far down the page
@@ -69,6 +70,13 @@ pub fn show(
     facts: &Facts,
     state: &mut State,
 ) {
+    // Only now, because the desk may have loaded the item only just now
+    if state
+        .page
+        .is_some_and(|page| page.is_new && page.is_by_keyboard)
+    {
+        parts::go_on(ui.ctx(), back_id());
+    }
     let sources = sources::of(item, view, facts);
     let sources_height = sources::height(sources.len());
     let least_chart = if state.is_small { 346.0 } else { 298.0 };
@@ -84,7 +92,7 @@ pub fn show(
     let height = top + left_height.max(right_height) + GAP;
 
     let mut ui = parts::part_of(ui, "page", space);
-    list(state).show(&mut ui, |ui| {
+    list(&ui, state).show(&mut ui, |ui| {
         let (_, page) = ui.allocate_space(vec2(space.width(), height));
         let inside = page.shrink2(vec2(SIDE, 0.0));
         let row =
@@ -115,14 +123,9 @@ pub fn show(
     }
 }
 
-/// Something that scrolls. When the page has only just opened, it starts at the top.
-pub fn list(state: &State) -> ScrollArea {
-    let list = ScrollArea::vertical().auto_shrink(false);
-    if state.page.is_some_and(|page| page.is_new) {
-        list.vertical_scroll_offset(0.0)
-    } else {
-        list
-    }
+/// What scrolls on the page. When that has only just opened, it starts at the top.
+pub fn list(ui: &Ui, state: &State) -> ScrollArea {
+    parts::list(ui, state.page.is_some_and(|page| page.is_new))
 }
 
 /// The way back, the item's name and flags, and what the user can do with it
@@ -159,9 +162,10 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
     let hide_left = views_left - GAP - hide_button.width(painter);
     let watch_left = hide_left - GAP - watch_button.width(painter);
 
-    let back = Button::back("Dashboard", "Back to the dashboard", back_id());
+    let tab = state.tab;
+    let back = Button::back(tab.name(), tab.back(), back_id());
     let back = back.show(ui, row.min);
-    state.hover.explain_control(ui, &back, || facts.back());
+    state.hover.explain_control(ui, &back, || facts::back(tab));
     if parts::is_pressed(&back) {
         close(ui.ctx(), state);
     }
@@ -185,7 +189,8 @@ fn head(ui: &Ui, row: Rect, item: &Item, facts: &Facts, state: &mut State) {
     let name = Rect::from_x_y_ranges(at.x..=at.x + name_width, row.y_range());
     parts::say(ui, "item", name, Role::Heading, &item.name);
     if is_cut_off {
-        let (hover, details) = (&mut state.hover, || facts.named(item));
+        let hover = &mut state.hover;
+        let details = || facts::named(&item.name, item.id);
         parts::explained(ui, "name", name, &item.name, hover, details);
     }
 

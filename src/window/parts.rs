@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use eframe::egui::accesskit::Live;
 use eframe::egui::emath::GuiRounding as _;
+use eframe::egui::epaint::RectShape;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Align, Color32, Context, CursorIcon, FocusDirection, Galley, Id, LayerId, Mesh, Order, Painter,
-    Pos2, Rangef, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextFormat, Ui,
-    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, Context, CursorIcon, Event, FocusDirection, Galley, Id, IdSalt, Key, LayerId,
+    Mesh, Order, Painter, Pos2, Rangef, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke,
+    StrokeKind, TextFormat, Ui, UiBuilder, Vec2, WidgetInfo, pos2, scroll_area, vec2,
 };
 
 use super::frame::STATUS_HEIGHT;
@@ -27,7 +28,7 @@ pub const BUTTON_HEIGHT: f32 = 32.0;
 /// How wide hover details are
 const DETAILS_WIDTH: f32 = 300.0;
 
-fn job(style: Type, color: Color32, text: &str) -> LayoutJob {
+pub fn job(style: Type, color: Color32, text: &str) -> LayoutJob {
     let format = TextFormat {
         font_id: style.font(),
         color,
@@ -96,11 +97,16 @@ fn paint(painter: &Painter, at: Pos2, end: Align, style: Type, text: Arc<Galley>
 /// Paints text that's laid out already, with its top left corner at `at`.
 pub fn lines(painter: &Painter, at: Pos2, style: Type, text: Arc<Galley>) {
     let scale = painter.pixels_per_point();
-    let row = text.rows.first();
-    let stands = row.and_then(|row| Some(row.pos.y + row.glyphs.first()?.pos.y));
-    let stands = stands.unwrap_or_default().round_to_pixels(scale);
+    let stands = baseline(&text).round_to_pixels(scale);
     let top = (at.y + style.baseline()).round_to_pixels(scale) - stands;
     painter.galley(pos2(at.x, top), text, look::TEXT);
+}
+
+/// How far under its top text stands that's laid out already
+pub fn baseline(text: &Galley) -> f32 {
+    let row = text.rows.first();
+    let first = row.and_then(|row| Some(row.pos.y + row.glyphs.first()?.pos.y));
+    first.unwrap_or_default()
 }
 
 /// Lays out text over as many lines as it needs.
@@ -114,6 +120,12 @@ pub fn paragraph(
     let mut job = job(style, color, text);
     job.wrap = TextWrapping::wrap_at_width(width);
     painter.layout_job(job)
+}
+
+/// The line under a link. `text` is where its text is.
+pub fn underline(painter: &Painter, text: Rect, style: Type, color: Color32) {
+    let top = (text.top() + style.baseline()).round() + 2.0;
+    line(painter, text.x_range(), top, color);
 }
 
 /// How wide a line of text is
@@ -133,9 +145,14 @@ pub fn upright(painter: &Painter, x: f32, y: impl Into<Rangef>, color: Color32) 
 
 /// Paints a panel, and gives the space inside its border.
 pub fn panel(painter: &Painter, rect: Rect) -> Rect {
-    let border = Stroke::new(2.0, look::PANEL_BORDER);
-    painter.rect(rect, PANEL_RADIUS, look::PANEL, border, StrokeKind::Inside);
+    painter.add(panel_face(rect));
     rect.shrink(2.0)
+}
+
+/// The box of a panel
+pub fn panel_face(rect: Rect) -> RectShape {
+    let border = Stroke::new(2.0, look::PANEL_BORDER);
+    RectShape::new(rect, PANEL_RADIUS, look::PANEL, border, StrokeKind::Inside)
 }
 
 /// Splits the space inside a panel into columns that are equally wide, with a line between two of them.
@@ -200,10 +217,21 @@ pub fn panel_head(ui: &Ui, inner: Rect, top: f32, side: f32, words: &str, note: 
 }
 
 /// A part of the window with its own space, such as a list that scrolls
-pub fn part_of(ui: &mut Ui, id: &str, rect: Rect) -> Ui {
+pub fn part_of(ui: &mut Ui, id: impl Hash + Debug, rect: Rect) -> Ui {
     let mut part = ui.new_child(UiBuilder::new().id_salt(id).max_rect(rect));
     part.spacing_mut().item_spacing = Vec2::ZERO;
     part
+}
+
+/// What scrolls in a part of the window. A new one starts at its top, also if the last one was still on its way to
+/// something further down when the user left it.
+pub fn list(ui: &Ui, is_new: bool) -> ScrollArea {
+    let name = "list";
+    if is_new {
+        let id = ui.make_persistent_id(IdSalt::new(name));
+        scroll_area::State::default().store(ui.ctx(), id);
+    }
+    ScrollArea::vertical().id_salt(name).auto_shrink(false)
 }
 
 /// Something to press. Its name is for screen readers.
@@ -211,6 +239,16 @@ pub fn control(ui: &Ui, id: Id, rect: Rect, role: Role, name: &str) -> Response 
     let control = ui.interact(rect, id, Sense::click());
     control.widget_info(|| WidgetInfo::labeled(role, true, name));
     control.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// A control that there's nothing to do for now. Nobody can press it, and a screen reader says so.
+pub fn off(ui: &Ui, id: Id, rect: Rect, info: impl Fn() -> WidgetInfo) -> Response {
+    let control = ui.interact(rect, id, Sense::hover());
+    control.widget_info(|| WidgetInfo {
+        enabled: false,
+        ..info()
+    });
+    control
 }
 
 /// If the user pressed a control
@@ -253,6 +291,24 @@ pub fn has_clicked(ctx: &Context) -> bool {
     ctx.input(|input| input.pointer.any_click())
 }
 
+/// Moves the keyboard on to another control. The key that led there is only for the one before. Otherwise it would
+/// press both, if this one is drawn later.
+pub fn go_on(ctx: &Context, to: Id) {
+    ctx.memory_mut(|memory| memory.request_focus(to));
+    let is_press = |event: &Event| match event {
+        Event::Key { key, pressed, .. } => *pressed && matches!(key, Key::Enter | Key::Space),
+        _ => false,
+    };
+    ctx.input_mut(|input| input.events.retain(|event| !is_press(event)));
+}
+
+/// The same after something was pressed that goes away or turns off. A click doesn't bring the keyboard along.
+pub fn go_on_from(pressed: &Response, to: Id) {
+    if way_back(pressed).is_some() {
+        go_on(&pressed.ctx, to);
+    }
+}
+
 /// Something that only explains itself, under the pointer and for the keyboard. A screen reader says what it is, and
 /// then the facts behind it. egui knows it by `id` alone, so the keyboard stays on it wherever it moves.
 pub fn explained(
@@ -285,6 +341,11 @@ pub fn is_focused(ctx: &Context, id: Id) -> bool {
 /// Shows that a control has the keyboard, and scrolls to it in a list, also after it moved there. The ring goes around
 /// it, or just inside where there's no room.
 pub fn focus_ring(ui: &Ui, control: &Response, is_inside: bool) {
+    focus_ring_at(ui, control, control.rect, is_inside);
+}
+
+/// The same, for a control that's larger than what the ring is for
+pub fn focus_ring_at(ui: &Ui, control: &Response, rect: Rect, is_inside: bool) {
     if !control.has_focus() {
         return;
     }
@@ -294,7 +355,7 @@ pub fn focus_ring(ui: &Ui, control: &Response, is_inside: bool) {
     } else {
         (2.0, RADIUS + 2.0, StrokeKind::Outside)
     };
-    let rect = control.rect.expand(around);
+    let rect = rect.expand(around);
     ui.painter().rect_stroke(rect, radius, ring, kind);
     // How far down its list it is, whatever part of that is in sight
     let place = (rect.top() - ui.min_rect().top()).round() as i64;
@@ -315,14 +376,13 @@ pub fn button_face(painter: &Painter, rect: Rect, is_hovered: bool) {
     } else {
         look::BUTTON
     };
-    let edge = Stroke::new(1.0, look::CONTROL_BORDER);
-    painter.rect(rect, RADIUS, fill, edge, StrokeKind::Inside);
+    face(painter, rect, fill, look::CONTROL_BORDER);
 }
 
-/// The box of a field that the user types in
-pub fn field_face(painter: &Painter, rect: Rect) {
-    let edge = Stroke::new(1.0, look::CONTROL_BORDER);
-    painter.rect(rect, RADIUS, look::FIELD, edge, StrokeKind::Inside);
+/// The box of any control
+pub fn face(painter: &Painter, rect: Rect, fill: Color32, border: Color32) {
+    let border = Stroke::new(1.0, border);
+    painter.rect(rect, RADIUS, fill, border, StrokeKind::Inside);
 }
 
 /// What's in front of a button's label
@@ -345,6 +405,16 @@ impl Icon {
     }
 }
 
+/// What a button looks like
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Plain,
+    /// The one thing to do on a screen without prices
+    Main,
+    /// It removes or deletes something.
+    Remove,
+}
+
 pub struct Button<'a> {
     label: &'a str,
     /// What a screen reader calls it
@@ -356,10 +426,13 @@ pub struct Button<'a> {
     item: Option<u32>,
     /// What egui knows it by, if something else has to know that too
     id: Option<Id>,
-    /// The one thing to do on a screen without prices
-    is_main: bool,
+    kind: Kind,
     /// Opens a page in the browser. An arrow says so.
     is_page: bool,
+    /// There's nothing for it to do now.
+    is_off: bool,
+    /// Its label is in the middle if it's wider than it has to be.
+    least_width: f32,
 }
 
 impl<'a> Button<'a> {
@@ -371,8 +444,10 @@ impl<'a> Button<'a> {
             icon: Icon::Nothing,
             item: None,
             id: None,
-            is_main: false,
+            kind: Kind::Plain,
             is_page: false,
+            is_off: false,
+            least_width: 0.0,
         }
     }
 
@@ -408,8 +483,32 @@ impl<'a> Button<'a> {
 
     pub fn main(label: &'a str) -> Self {
         Self {
-            is_main: true,
+            kind: Kind::Main,
             ..Self::new(label)
+        }
+    }
+
+    pub fn remove(label: &'a str) -> Self {
+        Self {
+            kind: Kind::Remove,
+            ..Self::new(label)
+        }
+    }
+
+    /// What egui knows it by, for something else that has to know that too
+    pub fn known_as(self, id: Id) -> Self {
+        let id = Some(id);
+        Self { id, ..self }
+    }
+
+    pub fn off_if(self, is_off: bool) -> Self {
+        Self { is_off, ..self }
+    }
+
+    pub fn at_least(self, least_width: f32) -> Self {
+        Self {
+            least_width,
+            ..self
         }
     }
 
@@ -421,7 +520,7 @@ impl<'a> Button<'a> {
     }
 
     fn style(&self) -> Type {
-        if self.is_main {
+        if self.kind == Kind::Main {
             look::CONTROL_BOLD
         } else {
             look::CONTROL
@@ -434,9 +533,14 @@ impl<'a> Button<'a> {
         self.id.unwrap_or_else(from_key)
     }
 
-    pub fn width(&self, painter: &Painter) -> f32 {
+    /// How much room what's in it takes
+    fn content(&self, painter: &Painter) -> f32 {
         let arrow = if self.is_page { 20.0 } else { 0.0 };
         width(painter, self.style(), self.label).ceil() + 30.0 + self.icon.width() + arrow
+    }
+
+    pub fn width(&self, painter: &Painter) -> f32 {
+        self.content(painter).max(self.least_width)
     }
 
     /// Paints it with its top left corner at `at`.
@@ -444,18 +548,39 @@ impl<'a> Button<'a> {
         let painter = ui.painter();
         let size = vec2(self.width(painter), BUTTON_HEIGHT);
         let rect = Rect::from_min_size(at.round(), size);
-        let button = control(ui, self.id(ui), rect, Role::Button, self.name);
-        let color = if self.is_main {
-            let fill = if button.hovered() {
-                look::CORAL_HOVER
-            } else {
-                look::CORAL
-            };
-            painter.rect_filled(rect, RADIUS, fill);
-            look::ON_CORAL
+        let button = if self.is_off {
+            let info = || WidgetInfo::labeled(Role::Button, false, self.name);
+            off(ui, self.id(ui), rect, info)
         } else {
-            button_face(painter, rect, button.hovered());
-            look::TEXT
+            control(ui, self.id(ui), rect, Role::Button, self.name)
+        };
+        let color = match self.kind {
+            _ if self.is_off => {
+                face(painter, rect, look::PAGE, look::LINE);
+                look::TEXT_MUTED
+            }
+            Kind::Plain => {
+                button_face(painter, rect, button.hovered());
+                look::TEXT
+            }
+            Kind::Main => {
+                let fill = if button.hovered() {
+                    look::CORAL_HOVER
+                } else {
+                    look::CORAL
+                };
+                face(painter, rect, fill, fill);
+                look::ON_CORAL
+            }
+            Kind::Remove => {
+                let fill = if button.hovered() {
+                    look::REMOVE_HOVER
+                } else {
+                    look::REMOVE
+                };
+                face(painter, rect, fill, look::REMOVE_BORDER);
+                look::REMOVE_TEXT
+            }
         };
         let y = rect.center().y;
         match self.icon {
@@ -474,7 +599,8 @@ impl<'a> Button<'a> {
                 star(painter, pos2(rect.left() + 22.5, y), is_on, line);
             }
         }
-        let at = pos2(rect.left() + 15.0 + self.icon.width(), y);
+        let extra = ((rect.width() - self.content(painter)) / 2.0).round();
+        let at = pos2(rect.left() + extra + 15.0 + self.icon.width(), y);
         text(painter, at, Align::Min, self.style(), color, self.label);
         if self.is_page {
             page_arrow(painter, pos2(rect.right() - 22.0, rect.center().y));
@@ -595,6 +721,11 @@ fn icon(painter: &Painter, middle: Pos2, size: f32, line: Stroke, way: &[(f32, f
 
 pub fn tick(painter: &Painter, middle: Pos2, size: f32) {
     let line = Stroke::new(1.5 * size / 16.0, look::GOLD_VALUE);
+    tick_in(painter, middle, size, line);
+}
+
+/// The same, with another line
+pub fn tick_in(painter: &Painter, middle: Pos2, size: f32, line: Stroke) {
     let way = [(3.2, 8.4), (6.4, 11.6), (12.8, 4.6)];
     icon(painter, middle, size, line, &way);
 }

@@ -52,12 +52,14 @@ pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) 
     let trend = numbers.trend();
     // These go from -50% to +50%
     let part = |percent: i64| percent as f32 / 100.0 + 0.5;
-    let moved = |flag: Flag, limit: i64, name| Zone {
-        part: part(limit),
+    let moved = |flag: Flag, start: i64, name| Zone {
+        part: part(start),
         name,
-        start: change(limit),
+        start: change(start),
         is_on: item.flags.contains(&flag),
     };
+    // Nothing marks where a flag would start that's off
+    let trend_starts = limits.trend.start();
     // This one goes from 0 to 5 times as many as usual, and counts in tenths
     let usual = |tenths: i64| tenths as f32 / 50.0;
     let compared = numbers.times_usual();
@@ -86,8 +88,8 @@ pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) 
             color: strong,
             mark: trend.map(part),
             middle: 0.5,
-            low: Some(moved(Flag::Falling, -limits.trend.number, "Falling")),
-            high: Some(moved(Flag::Rising, limits.trend.number, "Rising")),
+            low: trend_starts.map(|start| moved(Flag::Falling, -start, "Falling")),
+            high: trend_starts.map(|start| moved(Flag::Rising, start, "Rising")),
             details: facts.trend(item),
         },
         Gauge {
@@ -105,10 +107,10 @@ pub fn show(ui: &Ui, rect: Rect, item: &Item, facts: &Facts, state: &mut State) 
             },
             middle: usual(10),
             low: is_gone.then_some(none_listed),
-            high: Some(Zone {
-                part: usual(limits.many.number),
+            high: limits.many.start().map(|start| Zone {
+                part: usual(start),
                 name: "Many listed",
-                start: limit(limits.many.number),
+                start: limit(start),
                 is_on: item.flags.contains(&Flag::ManyListed),
             }),
             details: facts.against_usual(item),

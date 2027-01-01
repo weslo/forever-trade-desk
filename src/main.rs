@@ -4,6 +4,7 @@
 // Without this, Windows opens a console behind the window. Development builds keep it for messages.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use eframe::{egui, glow};
@@ -38,21 +39,25 @@ fn main() -> eframe::Result {
             }
         }
     };
-    let desk = Desk::start(folder, game::find, wake);
+    let desk = Desk::start(folder.clone(), game::find, wake);
     eframe::run_native(
         NAME,
         options,
         Box::new(move |cc| {
             let _ = window.set(cc.egui_ctx.clone());
+            let downloads = system::downloads();
             Ok(Box::new(App {
+                folder,
                 desk,
-                window: Window::new(&cc.egui_ctx, Clock::default()),
+                window: Window::new(&cc.egui_ctx, Clock::default(), downloads),
             }))
         }),
     )
 }
 
 struct App {
+    /// Where its own file is
+    folder: PathBuf,
     desk: Desk,
     window: Window,
 }
@@ -62,16 +67,28 @@ impl App {
         match ask {
             Ask::Order(order) => self.desk.ask(order),
             Ask::ChooseFolder => {
-                let picker = rfd::FileDialog::new().set_parent(frame);
-                let picker = picker.set_title("Choose your World of Warcraft folder");
-                if let Some(folder) = picker.pick_folder() {
+                let title = "Choose your World of Warcraft folder";
+                if let Some(folder) = pick_folder(title, frame) {
                     self.desk.ask(Order::UseFolder(folder));
+                }
+            }
+            Ask::ChooseCopyFolder => {
+                let title = "Choose a folder for the copy";
+                if let Some(folder) = pick_folder(title, frame) {
+                    self.desk.ask(Order::Export(folder));
                 }
             }
             Ask::GetForeverTrading => system::show_forever_trading(),
             Ask::ShowFile(path) => system::show_file(&path),
+            Ask::ShowOwnFile => system::show_file(&storage::file(&self.folder)),
         }
     }
+}
+
+/// It's nothing if the user picks none.
+fn pick_folder(title: &str, frame: &eframe::Frame) -> Option<PathBuf> {
+    let picker = rfd::FileDialog::new().set_parent(frame);
+    picker.set_title(title).pick_folder()
 }
 
 impl eframe::App for App {
@@ -82,6 +99,9 @@ impl eframe::App for App {
     fn logic(&mut self, _: &egui::Context, _: &mut eframe::Frame) {
         if let Some(view) = self.desk.news() {
             self.window.set(view);
+        }
+        for answer in self.desk.answers() {
+            self.window.answer(answer);
         }
     }
 

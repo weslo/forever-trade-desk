@@ -6,25 +6,30 @@ mod drawing;
 mod finding;
 mod item_page;
 mod page_drawing;
+mod privacy;
+mod settings;
+mod tabs;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use eframe::egui::accesskit::{Action, ActionData, ActionRequest, Live, NodeId, Toggled, TreeId};
-use eframe::egui::epaint::{ClippedShape, TextShape};
+use eframe::egui::accesskit::{
+    Action, ActionData, ActionRequest, AriaCurrent, Live, NodeId, Toggled, TreeId,
+};
+use eframe::egui::epaint::{ClippedShape, RectShape, TextShape};
 use eframe::egui::{
     FullOutput, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton, Pos2,
-    Rangef, RawInput, Role, Shape, Stroke, TouchPhase, ViewportId,
+    Rangef, RawInput, Role, Shape, Stroke, TouchPhase, ViewportCommand, ViewportId,
 };
 
 use super::*;
 use crate::dashboard::{Dashboard, Item};
-use crate::desk::Gone;
+use crate::desk::{Gone, Settings};
 use crate::market::{Kind, Market, Source};
 use crate::signals::{Numbers, Threshold, Thresholds};
-use crate::storage::{self, KnownMarket, Now, Saved, Update};
+use crate::storage::{self, Files, KnownMarket, Now, Saved, Update};
 use crate::watch::{Game, Problem, Status};
 
 const HOUR: i64 = 60 * 60;
@@ -36,6 +41,9 @@ const SCANNED: i64 = TODAY * DAY + 12 * HOUR + 5 * 60;
 const NOW: i64 = SCANNED + 12 * 60;
 /// The scan before it, which was the last one to look for an item that nobody has ever sold
 const LOOKED: i64 = SCANNED - HOUR;
+
+/// Where the user keeps what they download
+const DOWNLOADS: &str = "secret/Downloads";
 
 const BIG: Vec2 = vec2(1280.0, 900.0);
 const SMALL: Vec2 = SMALLEST;
@@ -240,6 +248,11 @@ fn view_of(dashboard: Dashboard) -> View {
         updates: vec![update, older],
         ..Status::default()
     };
+    let watched = dashboard.items.iter().filter(|item| item.is_watched);
+    let settings = Settings {
+        watched: watched.map(|item| (item.id, item.name.clone())).collect(),
+        ..Settings::default()
+    };
     View {
         status,
         markets: vec![
@@ -248,6 +261,11 @@ fn view_of(dashboard: Dashboard) -> View {
             known("eu-normal-horde", SCANNED - 2 * DAY),
         ],
         dashboard: Some(Arc::new(dashboard)),
+        settings: Some(settings),
+        files: Files {
+            count: 1,
+            size: 6_200_000,
+        },
         ..View::default()
     }
 }
@@ -307,12 +325,17 @@ fn bad_file(is_too_big: bool) -> Problem {
 }
 
 /// Something that the window can show
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Case {
     view: View,
+    tab: Tab,
     /// The item whose page is open
     page: Option<u32>,
-    /// What the user typed into the search
+    /// What the user pressed
+    pressed: &'static [&'static str],
+    /// What came of it
+    answer: Option<Answer>,
+    /// What the user typed into the search, or into the page's own field for finding an item
     typed: &'static str,
     /// Some words that have to be there. After a "!", it's words that can't be.
     words: &'static [&'static str],
@@ -322,13 +345,14 @@ struct Case {
 fn states() -> Vec<Case> {
     let dashboards = dashboards().into_iter().map(|(view, words)| Case {
         view,
-        page: None,
-        typed: "",
         words,
+        ..Case::default()
     });
     dashboards
         .chain(item_page::pages())
         .chain(finding::searches())
+        .chain(settings::pages())
+        .chain(privacy::pages())
         .collect()
 }
 
@@ -397,20 +421,11 @@ fn dashboards() -> Vec<(View, &'static [&'static str])> {
         // Until the first view is there, and until the app has looked for the game
         (View::default(), &["Forever Trade Desk", "!Can’t find"]),
         (
-            without_prices(missing.clone()),
+            without_prices(missing),
             &[
                 "Can’t find World of Warcraft: Forever",
                 "Choose the folder",
                 "No game folder yet",
-            ],
-        ),
-        (
-            without_prices(Status {
-                is_wrong_folder: true,
-                ..missing
-            }),
-            &[
-                "World of Warcraft: Forever isn’t in that folder. Pick the one called World of Warcraft.",
             ],
         ),
         (
@@ -574,6 +589,8 @@ struct Thing {
     is_button: bool,
     /// If it's the chosen one
     is_on: bool,
+    /// If it leads to the page that's open
+    is_current: bool,
     role: Role,
     /// How a screen reader reads it out by itself when it changes
     live: Option<Live>,
@@ -591,9 +608,10 @@ struct Screen {
     is_in_front: bool,
     /// What the window last showed
     output: FullOutput,
-    /// What it asked for since it was opened, and what it copied
+    /// What it asked for since it was opened, what it copied, and if it's closing
     asks: Vec<Ask>,
     copied: Vec<String>,
+    is_closed: bool,
 }
 
 impl Screen {
@@ -605,7 +623,7 @@ impl Screen {
         let ctx = Context::default();
         ctx.enable_accesskit();
         let mut screen = Self {
-            window: Window::new(&ctx, Clock::stopped(NOW)),
+            window: Window::new(&ctx, Clock::stopped(NOW), Some(DOWNLOADS.into())),
             ctx,
             size,
             scale: 1.0,
@@ -613,6 +631,7 @@ impl Screen {
             output: FullOutput::default(),
             asks: vec![],
             copied: vec![],
+            is_closed: false,
         };
         screen.open(view);
         screen
@@ -631,6 +650,7 @@ impl Screen {
         });
         self.asks.clear();
         self.copied.clear();
+        self.is_closed = false;
         // egui only knows where things are after the first one
         self.draw(vec![Event::PointerGone]);
         self.draw(vec![]);
@@ -645,13 +665,40 @@ impl Screen {
 
     fn open_case(&mut self, case: &Case) {
         self.open(case.view.clone());
+        self.go_to(case.tab);
         if let Some(item) = case.page {
             self.open_page(item);
         }
+        for name in case.pressed {
+            // It can be out of sight
+            self.assist(Action::Click, self.thing(name).id, None);
+            self.settle();
+        }
+        if let Some(answer) = &case.answer {
+            self.answer(answer.clone());
+        }
         if !case.typed.is_empty() {
-            self.find(case.typed);
+            if case.tab == Tab::Settings && case.page.is_none() {
+                self.focus_on(settings::ADD);
+                self.type_in(case.typed);
+            } else {
+                self.find(case.typed);
+            }
         }
         self.asks.clear();
+    }
+
+    /// Opens one of the pages in the bar at the top, like a click does.
+    fn go_to(&mut self, tab: Tab) {
+        self.window.state.go_to(tab, None);
+        self.draw(vec![]);
+        self.settle();
+    }
+
+    fn answer(&mut self, answer: Answer) {
+        self.window.answer(answer);
+        self.draw(vec![]);
+        self.settle();
     }
 
     /// Opens an item's page, wherever its row is.
@@ -688,6 +735,8 @@ impl Screen {
                 self.copied.push(text.clone());
             }
         }
+        let commands = &output.viewport_output[&ViewportId::ROOT].commands;
+        self.is_closed |= commands.contains(&ViewportCommand::Close);
         self.output = output;
         self.asks.extend(self.window.asks());
     }
@@ -795,6 +844,12 @@ impl Screen {
         self.click(self.thing(name).rect.center(), PointerButton::Primary);
     }
 
+    /// The same, but after a while. So it's never the second one of a double click.
+    fn then_click_on(&mut self, name: &str) {
+        (0..30).for_each(|_| self.draw(vec![]));
+        self.click_on(name);
+    }
+
     /// Everything in the window
     fn things(&self) -> Vec<Thing> {
         let tree = self.output.platform_output.accesskit_update.as_ref();
@@ -819,8 +874,10 @@ impl Screen {
                 value: value.into(),
                 rect: Rect::from_min_max(corner(min), corner(max)),
                 is_reachable: node.supports_action(Action::Focus),
-                is_button: matches!(node.role(), Role::Button | Role::MenuItem),
+                is_button: matches!(node.role(), Role::Button | Role::MenuItem | Role::CheckBox)
+                    && !node.is_disabled(),
                 is_on: node.toggled() == Some(Toggled::True),
+                is_current: node.aria_current() == Some(AriaCurrent::Page),
                 role: node.role(),
                 live: node.live(),
             }
@@ -831,12 +888,28 @@ impl Screen {
     /// The thing with this name, or else the first one with a name that starts like this
     fn thing(&self, name: &str) -> Thing {
         let things = self.things();
-        let same = things.iter().find(|thing| thing.name == name);
+        // A button can be called like the text beside it
+        let same = || things.iter().filter(|thing| thing.name == name);
+        let same = same().find(|thing| thing.is_button).or(same().next());
         let found = same.or_else(|| things.iter().find(|thing| thing.name.starts_with(name)));
         let names: Vec<_> = things.iter().map(|thing| &thing.name).collect();
         found
             .unwrap_or_else(|| panic!("no {name:?} in {names:#?}"))
             .clone()
+    }
+
+    /// The names of everything, in the order that a screen reader goes through it
+    fn read_out(&self) -> Vec<&str> {
+        let tree = self.output.platform_output.accesskit_update.as_ref();
+        let tree = tree.unwrap();
+        let mut names = vec![];
+        let mut next = vec![tree.tree.as_ref().unwrap().root];
+        while let Some(id) = next.pop() {
+            let (_, node) = tree.nodes.iter().find(|(other, _)| *other == id).unwrap();
+            names.extend(node.label().or(node.value()));
+            next.extend(node.children().iter().rev());
+        }
+        names
     }
 
     fn has(&self, name: &str) -> bool {
@@ -851,11 +924,17 @@ impl Screen {
         self.things().into_iter().find(|thing| thing.id == focus)
     }
 
-    /// If there's a ring around this place or just inside, and nothing of it is cut off
-    fn has_ring(&self, place: Rect) -> bool {
+    /// If there's a ring around something or just inside, and nothing of it is cut off
+    fn has_ring(&self, thing: &Thing) -> bool {
         self.shapes().into_iter().any(|(clip, shape)| match shape {
             Shape::Rect(ring) if ring.stroke == Stroke::new(2.0, look::FOCUS) => {
-                let is_there = ring.rect == place || ring.rect == place.expand(2.0);
+                let (ring, place) = (ring.rect, thing.rect);
+                let is_there = if thing.role == Role::CheckBox {
+                    // It's only around the box, not around its label
+                    ring.size() == vec2(22.0, 22.0) && place.expand(2.0).contains_rect(ring)
+                } else {
+                    ring == place || ring == place.expand(2.0)
+                };
                 let painted = shape.visual_bounding_rect();
                 is_there && clip.expand(0.5).contains_rect(painted)
             }
@@ -944,31 +1023,28 @@ impl Screen {
 
     /// Every text on the screen that isn't cut off, with its place and its order: details and menus come later
     fn texts(&self) -> Vec<Text> {
-        let mut texts = vec![];
-        for (clip, shape) in self.shapes() {
-            let Shape::Text(TextShape { pos, galley, .. }) = shape else {
-                continue;
-            };
-            let rect = galley.mesh_bounds.translate(pos.to_vec2()).intersect(clip);
-            if rect.is_positive() {
-                texts.push((galley.text().into(), rect));
-            }
-        }
-        texts
+        texts_in(&self.shapes())
     }
 
     fn shows(&self, words: &str) -> bool {
         self.texts().iter().any(|(text, _)| text == words)
     }
 
-    /// The texts of the window itself, and those on top of it: in the hover details, or in a menu
-    fn layers(&self) -> (Vec<Text>, Vec<Text>) {
-        let mut texts = self.texts();
+    /// What's painted of the window itself, and what's on top of it: the hover details, or a menu
+    fn painted(&self) -> [Vec<(Rect, &Shape)>; 2] {
+        let mut shapes = self.shapes();
         // The status line is painted after the rest of the window
         let status = self.inside().bottom() - STATUS_HEIGHT;
-        let last = texts.iter().rposition(|(_, rect)| rect.top() > status);
-        let on_top = texts.split_off(last.map_or(texts.len(), |last| last + 1));
-        (texts, on_top)
+        let is_status =
+            |shape: &(Rect, &Shape)| text_in(shape).is_some_and(|(_, rect)| rect.top() > status);
+        let last = shapes.iter().rposition(is_status);
+        let on_top = shapes.split_off(last.map_or(shapes.len(), |last| last + 1));
+        [shapes, on_top]
+    }
+
+    /// The texts of both
+    fn layers(&self) -> (Vec<Text>, Vec<Text>) {
+        self.painted().map(|shapes| texts_in(&shapes)).into()
     }
 
     fn on_top(&self) -> Vec<String> {
@@ -1022,20 +1098,58 @@ fn every_state_says_what_it_should() {
                     None => drop(screen.thing(words)),
                 }
             }
-            // The account's name is in the path of its file
-            let is_secret = |words: &String| words.contains("secret") || words.contains("account");
+            // The account's name can be in the path of a file
+            let is_secret = |words: &String| words.contains("secret");
             assert!(!screen.things().iter().any(|thing| is_secret(&thing.name)));
             assert!(!screen.texts().iter().any(|(text, _)| is_secret(text)));
         });
     }
 }
 
+/// A text with its place, if it isn't cut off
+fn text_in((clip, shape): &(Rect, &Shape)) -> Option<Text> {
+    let Shape::Text(TextShape { pos, galley, .. }) = shape else {
+        return None;
+    };
+    let rect = galley.mesh_bounds.translate(pos.to_vec2()).intersect(*clip);
+    rect.is_positive().then(|| (galley.text().into(), rect))
+}
+
+fn texts_in(shapes: &[(Rect, &Shape)]) -> Vec<Text> {
+    shapes.iter().filter_map(text_in).collect()
+}
+
 /// Checks that the window has room for each text, and that its menu does.
 fn check_texts(screen: &Screen) {
-    let (texts, on_top) = screen.layers();
-    check_room(screen.inside(), &texts);
-    if !on_top.is_empty() {
-        check_room(screen.inside(), &on_top);
+    for shapes in screen.painted() {
+        let texts = texts_in(&shapes);
+        // There isn't always something on top
+        if !shapes.is_empty() {
+            check_room(screen.inside(), &texts);
+        }
+        check_edges(&shapes, &texts);
+    }
+}
+
+/// Checks that no text crosses the edge of a box. Every button, field and panel is in one.
+fn check_edges(shapes: &[(Rect, &Shape)], texts: &[Text]) {
+    for (clip, shape) in shapes {
+        let Shape::Rect(RectShape { rect, stroke, .. }) = shape else {
+            continue;
+        };
+        if stroke.width == 0.0 || stroke.color == look::FOCUS {
+            continue;
+        }
+        let rect = rect.intersect(*clip);
+        for (text, place) in texts {
+            let both = rect.intersect(*place);
+            let is_outside = both.width() <= 1.0 || both.height() <= 1.0;
+            let is_inside = rect.expand(1.0).contains_rect(*place);
+            assert!(
+                is_outside || is_inside,
+                "{text:?} at {place:?} crosses the edge of {rect:?}"
+            );
+        }
     }
 }
 
@@ -1091,7 +1205,7 @@ fn the_keyboard_gets_everywhere_and_everything_has_a_name() {
             }
             // Lists scroll to it, and it has a ring
             assert!(window.contains_rect(focus.rect), "{focus:?}");
-            assert!(screen.has_ring(focus.rect), "{focus:?}");
+            assert!(screen.has_ring(&focus), "{focus:?}");
         }
         for thing in screen.things() {
             assert!(!thing.name.is_empty(), "{thing:?}");
@@ -1103,7 +1217,7 @@ fn the_keyboard_gets_everywhere_and_everything_has_a_name() {
             screen.press_with(Modifiers::SHIFT, Key::Tab);
             let focus = screen.focus().unwrap();
             assert!(reached.contains(&focus.id));
-            assert!(screen.has_ring(focus.rect), "{focus:?}");
+            assert!(screen.has_ring(&focus), "{focus:?}");
         }
     });
 }
@@ -1122,7 +1236,8 @@ fn every_button_works_with_the_keyboard() {
                 Some((star @ ("Watch" | "Stop"), _)) => star.into(),
                 _ => thing.name.clone(),
             };
-            if thing.is_on || !kinds.insert(kind) {
+            let is_chosen = thing.is_on && thing.role != Role::CheckBox;
+            if is_chosen || !kinds.insert(kind) {
                 continue;
             }
             for key in [Key::Enter, Key::Space] {
@@ -1131,25 +1246,42 @@ fn every_button_works_with_the_keyboard() {
                 let before = screen.things();
                 screen.press(key);
                 let has_changed = format!("{:?}", screen.things()) != format!("{before:?}");
-                assert!(has_changed || !screen.asks.is_empty(), "{thing:?} {key:?}");
+                let has_asked = !screen.asks.is_empty() || screen.is_closed;
+                assert!(has_changed || has_asked, "{thing:?} {key:?}");
             }
         }
     }
     let found = [
         "Back to the dashboard",
+        "Change the game’s folder",
+        "Choose a folder",
         "Choose the folder",
+        "Choose the game’s folder",
+        "Close the app",
         "Compared to fair",
+        "Delete everything",
+        "Export my data",
         "Fair price",
+        "Falling and Rising",
+        "ForeverTrading. The price right now. Left out",
         "Get ForeverTrading",
         "Hide from the dashboard",
         "Item",
+        "Keep my data",
         "Listed",
+        "Many listed",
         "Market: EU Normal, Alliance. Change market",
         "Not now",
+        "Open Settings",
+        "Open the folder",
         "Price",
+        "Reset",
+        "Show Rising Bread on the dashboard again",
+        "Show it",
         "Show on the dashboard",
         "Show the file",
         "Signal",
+        "Start fresh",
         "Stop",
         "Try again",
         "Undo",
@@ -1333,7 +1465,7 @@ fn the_rest_of_the_numbers_have_their_details_too() {
     let spread = format!(
         "8 items compared to normal, More than 5% below: 2, Within 5%: 5, More than 5% above: 1, {scan}"
     );
-    let thresholds = "Thresholds, Falling, Rising: 20% in 7 days, Many listed: 3× usual";
+    let thresholds = "Thresholds, Falling, Rising: 20% in 7 days, Many listed: 3× usual, Change them in Settings";
     let keys = "Days shown, Keys: 1, 2 and 3, Normal is always the last 30 days";
     let mut screen = Screen::new(view(40));
     for (thing, expected) in [
@@ -1828,7 +1960,7 @@ fn a_click_outside_a_menu_only_closes_it() {
 #[test]
 fn a_double_click_only_presses_what_was_there_first() {
     type Open = fn(&mut Screen);
-    let found = finding::answer(view(40), "o", &[WATCHED, GONE, UNSEEN]);
+    let found = finding::answer_to(view(40), "o", &[WATCHED, GONE, UNSEEN]);
     let search: Open = |screen| screen.find("o");
     // What the first click opens or brings back can be in the same place, and something can be under a menu
     let cases: [(&View, Open, &str, Option<View>); 7] = [
@@ -1925,7 +2057,7 @@ fn holding_a_key_down_presses_something_once() {
         assert_eq!(screen.asks, [Ask::Order(Order::Open(RISING))], "{key:?}");
         assert!(screen.has("Back to the dashboard"));
     }
-    screen.open(finding::answer(view(40), "o", &[WATCHED]));
+    screen.open(finding::answer_to(view(40), "o", &[WATCHED]));
     screen.find("o");
     screen.hold(Key::Enter);
     assert!(screen.has("Back to the dashboard"));
@@ -2292,7 +2424,7 @@ fn the_keyboard_goes_on_where_an_item_left_or_came_back() {
         screen.focus_on(thing);
         let undo = change(&mut screen, without(item, is_hidden));
         assert_eq!(undo.name, "Undo", "{thing}");
-        assert!(screen.has_ring(undo.rect));
+        assert!(screen.has_ring(&undo));
         let row = change(&mut screen, view(40));
         assert_eq!(row.rect.y_range(), screen.star(item).unwrap().y_range());
         assert_eq!(row.role, Role::Link);
@@ -2439,11 +2571,11 @@ fn one_price_is_one() {
 
 #[test]
 fn an_idle_window_is_not_drawn_again() {
-    in_every_state(BIG, 1.0, |screen, _| {
+    in_every_state(BIG, 1.0, |screen, case| {
         screen.settle();
         // Also with the keyboard somewhere, with hover details, and with a menu
         screen.press(Key::Tab);
-        if screen.star(CHEAP).is_some() {
+        if case.tab == Tab::Dashboard && screen.star(CHEAP).is_some() {
             screen.point(screen.cell(CHEAP, "Price"));
             screen.settle();
             screen.click(screen.cell(CHEAP, "Price"), PointerButton::Secondary);
@@ -2464,7 +2596,9 @@ fn another_day_it_says_what_a_new_window_would() {
         screen.draw(vec![]);
         screen.settle();
         let after = screen.texts();
-        assert_eq!(before != after, case.view.dashboard.is_some());
+        if case.tab == Tab::Dashboard {
+            assert_eq!(before != after, case.view.dashboard.is_some());
+        }
 
         screen.open_case(case);
         assert_eq!(after, screen.texts());

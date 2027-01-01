@@ -165,7 +165,7 @@ fn table(
     let rows = rows(item, levels, source);
     let has_room = rows.len() as f32 * ROW_HEIGHT < list.height() + 1.0;
     let mut ui = parts::part_of(ui, "levels", list);
-    let scroll = page::list(state);
+    let scroll = page::list(&ui, state);
     let mut show = |ui: &mut Ui| {
         for row in &rows {
             let (_, rect) = ui.allocate_space(vec2(list.width(), ROW_HEIGHT));

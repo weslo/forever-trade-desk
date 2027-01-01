@@ -75,6 +75,18 @@ pub fn tenths(tenths: i64) -> String {
     }
 }
 
+/// How big a file is, such as "0.4 MB" or "12 MB"
+pub fn size(bytes: u64) -> String {
+    // No file is "0 MB"
+    let tenths = (bytes * 10).div_ceil(1 << 20) as i64;
+    let size = if tenths < 100 {
+        self::tenths(tenths)
+    } else {
+        count((tenths + 5) / 10)
+    };
+    format!("{size} MB")
+}
+
 /// How many of something, such as "1 day" or "7,412 prices"
 pub fn number_of(number: i64, what: &str) -> String {
     let s = if number == 1 { "" } else { "s" };
@@ -177,6 +189,25 @@ mod tests {
             (u32::MAX, "4,300,000,000"),
         ] {
             assert_eq!(about(number), text);
+        }
+    }
+
+    #[test]
+    fn a_file_is_as_big_as_people_say() {
+        const MB: u64 = 1 << 20;
+        for (bytes, text) in [
+            (1, "0.1 MB"),
+            (MB / 10, "0.1 MB"),
+            (MB * 4 / 10 + 1, "0.5 MB"),
+            (MB, "1 MB"),
+            (MB * 64 / 10, "6.4 MB"),
+            (MB * 99 / 10, "9.9 MB"),
+            (MB * 10, "10 MB"),
+            (MB * 124 / 10, "12 MB"),
+            (MB * 125 / 10, "13 MB"),
+            (MB * 1_234, "1,234 MB"),
+        ] {
+            assert_eq!(size(bytes), text);
         }
     }
 

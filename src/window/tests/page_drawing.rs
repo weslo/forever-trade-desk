@@ -4,6 +4,7 @@ use eframe::egui::epaint::{CircleShape, ColorMode, PathShape, RectShape};
 
 use super::drawing::beside;
 use super::item_page::{falling, item_in, levels, with, with_a_gap};
+use super::settings::{NONE, flagged_by};
 use super::*;
 use crate::fair_price;
 use crate::words::{change, count, money};
@@ -40,7 +41,7 @@ fn copper(words: &str) -> Option<i64> {
 }
 
 impl Screen {
-    fn rects(&self) -> Vec<&RectShape> {
+    pub fn rects(&self) -> Vec<&RectShape> {
         let shapes = self.shapes().into_iter();
         let rects = shapes.filter_map(|(_, shape)| match shape {
             Shape::Rect(rect) => Some(rect),
@@ -694,19 +695,33 @@ fn a_gauge_shows_how_close_a_number_is_to_a_flag() {
         vec![(0.0, 0.3, color(is_falling)), (0.7, 1.0, color(is_rising))]
     };
     // The user can pick thresholds that are further away than a gauge goes
-    let mut far = view(40);
-    Arc::make_mut(far.dashboard.as_mut().unwrap()).thresholds = Thresholds {
+    let far = Thresholds {
         trend: Threshold::on(60),
         many: Threshold::on(60),
     };
     let mut screen = Screen::new(View::default());
     for (view, id, [fair, moved, listed], trend, usual) in [
         (
-            far,
+            flagged_by(view(40), far),
             CHEAP,
             [Some(-29), Some(0), Some(10)],
             vec![(0.0, 0.0, off), (1.0, 1.0, off)],
             vec![(1.0, 1.0, off)],
+        ),
+        // Where a flag would start that's off, there's nothing
+        (
+            flagged_by(view(40), NONE),
+            FALLING,
+            [Some(0), Some(-50), Some(40)],
+            vec![],
+            vec![],
+        ),
+        (
+            flagged_by(view(40), NONE),
+            GONE,
+            [None, Some(0), Some(0)],
+            vec![],
+            vec![(0.0, 0.024, on)],
         ),
         (
             view(40),
@@ -1186,8 +1201,8 @@ fn what_a_figure_says_never_goes_into_the_next_one() {
     let dear = Case {
         view: view_of(long_ago(dashboard(40, dear))),
         page: Some(FALLING),
-        typed: "",
         words: &[],
+        ..Case::default()
     };
     let mut screen = Screen::new(View::default());
     let (mut figures, mut cut_off) = (0, 0);

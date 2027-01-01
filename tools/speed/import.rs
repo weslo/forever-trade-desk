@@ -155,7 +155,7 @@ impl App {
         let find = move || Some(game.clone());
         let desk = Desk::start(own, find, move || tell.send(()).unwrap_or_default());
         let ctx = Context::default();
-        let window = Window::new(&ctx, Clock::default());
+        let window = Window::new(&ctx, Clock::default(), None);
         Self {
             desk,
             wake,
