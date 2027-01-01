@@ -638,6 +638,13 @@ mod tests {
         }
     }
 
+    impl Drop for App {
+        /// Otherwise it goes on without the test, and Windows can't delete its folder.
+        fn drop(&mut self) {
+            self.desk.close();
+        }
+    }
+
     /// The file that the addon saves in the game
     fn addon(folder: &Folder) -> PathBuf {
         file_of(&folder.0.join("_forever_"), "TEST")
@@ -1055,7 +1062,8 @@ mod tests {
         for order in [Order::Watch(1), Order::Hide(2)] {
             app.desk.ask(order);
         }
-        app.wait(|view| view.problem.is_some());
+        // Each of them can have a view of its own
+        app.wait(|view| view.problem.is_some() && view.gone.is_some());
         assert!(matches!(
             app.view.problem,
             Some(Problem::Storage { is_full: false, .. })
