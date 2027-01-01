@@ -195,6 +195,10 @@ has 90 days of history before February 2027, so that test uses generated data.
 The dashboard opens in about 260 of REQ-047's 300 ms (V-061). Nearly all of it is Windows getting the window and the
 graphics driver ready, and the saved data loads at the same time.
 
+The first start of a new version is an exception. NVIDIA's driver then prepares how the window is drawn, which takes
+longer, and the app keeps about 55 MB more until it closes. With an item's page open, that's over REQ-049's 100 MB
+(V-075).
+
 From a file with 90 days of prices, a new scan is on screen within 0.9 seconds (V-061): up to half a second until the
 app notices the file, and 0.4 to read, save and show it. A slower computer may need longer than REQ-051's second.
 
