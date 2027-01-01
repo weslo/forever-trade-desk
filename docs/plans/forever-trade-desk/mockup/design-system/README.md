@@ -46,13 +46,15 @@ Use one word for one thing:
 - **Normal** is the middle price over the last 30 days.
 - **Compared to fair** is how far the price is from the fair price.
 - **Buy at** and **Sell at** are the prices where those two flags start.
-- **Listed** is how many are for sale.
+- **Listed** is how many are for sale. When nobody knows, its hover details say "No count", never 0.
 - **Middle of all 24** is the item in the middle of the 24 on the dashboard. Half are above it and half are below.
 - **Watch** is what the star does, and the **watchlist** is what it makes.
 
 Call each source by its name. Never say "your scans": an addon's prices can include other players'. Undermine is the
 history, and an addon has the price right now. Where both are named, Undermine comes first. When an addon has no price
-for an item, the Sources table on its page says when it last scanned instead.
+for an item, the Sources table on its page says when it last scanned instead. The table also says what each one is used
+for: "Price now", "Past days" or "Both", or "All prices" when no other source has any. While nobody is selling an item,
+there's no price now.
 
 Three times are easy to mix up. A price was *scanned* in the game, its file was *read* by the app, and Undermine was
 *checked*. Give a price the time it was scanned, never the time its file was read.
@@ -108,12 +110,16 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
   name, the hover details give the whole row at once.
 - When a row moves, the keyboard moves with it, and it stays in sight. When a row leaves, the keyboard goes on to "Undo",
   and back again.
+- Ctrl+F picks out what's in the search, so typing replaces it. Esc empties the search, and the keyboard goes back to where
+  it was. Tab, or a click anywhere else, closes its menu and keeps what was typed.
+- A double click presses one thing. When its first click opens something else in the same place, the second one does
+  nothing there. Holding Enter, Space or Esc is one press too.
 - Say a shortcut in the hover details of the control it stands for.
 
 | Key | Does |
 |---|---|
 | Ctrl+F, or Cmd+F on a Mac | Finds an item |
-| Esc | Closes a menu, or goes back to the dashboard |
+| Esc | Closes a menu or the search, or goes back to the dashboard |
 | 1, 2 and 3 | Show 7, 30 and 90 days |
 | Left and right | Move along a chart, a day at a time |
 | Up, down and Enter | Pick from a menu |
@@ -151,6 +157,8 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 - Names beside a chart move apart until none covers another. They never go more than 5px above the chart, where the
   figures are.
 - On an item's chart, the price is one line, whichever source each day is from. The hover details name the source.
+- The line ends in a dot, in `gold-value`, at the price now. Once nobody is selling the item, it ends in a ring at the
+  last price. When that's from before the view, draw no lines, and say when it's from: "Last price on 12 October".
 - On an item's chart, draw thin lines where Buy and Sell start, named at their right ends, with a `field` fill between
   them. The price is outside that band when it's far enough from fair for a flag.
 - Under the pointer, show the day's numbers in hover details. The nearest line turns `gold-value` and gets its name. So

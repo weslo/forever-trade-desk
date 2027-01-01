@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use eframe::egui::epaint::text::VariationCoords;
 use eframe::egui::{Color32, Context, FontData, FontDefinitions, FontFamily, FontId, FontTweak};
-use eframe::egui::{Theme, Visuals, style};
+use eframe::egui::{Stroke, Theme, Visuals, style};
 
 pub const PAGE: Color32 = hex(0x15_18_1c);
 pub const PANEL: Color32 = hex(0x0d_10_14);
@@ -106,6 +106,12 @@ pub const NOTICE_TITLE: Type = Type::new("Alegreya Sans 700", 16.0, 21.0);
 /// The names and numbers around the chart
 pub const CHART: Type = Type::new("Alegreya Sans 400", 14.0, 16.0);
 pub const CHART_BOLD: Type = Type::new("Alegreya Sans 700", 14.0, 16.0);
+/// The same, for what has a price in it
+pub const CHART_PRICE: Type = CHART.with_word_space(1.5);
+pub const CHART_PRICE_BOLD: Type = CHART_BOLD.with_word_space(1.5);
+/// A price in the middle of small text
+pub const SMALL_PRICE: Type = SMALL.with_word_space(1.5);
+pub const SMALL_PRICE_BOLD: Type = SMALL_BOLD.with_word_space(1.5);
 pub const DETAILS_TITLE: Type = Type::new("Alegreya Sans 700", 17.0, 23.0).with_word_space(1.5);
 pub const DETAILS: Type = CONTROL.with_word_space(1.5);
 
@@ -120,7 +126,14 @@ pub fn apply(ctx: &Context) {
     visuals.widgets.inactive.bg_fill = CONTROL_BORDER;
     visuals.widgets.hovered.bg_fill = OUTLINE;
     visuals.widgets.active.bg_fill = OUTLINE;
+    visuals.selection.bg_fill = CONTROL_BORDER;
+    visuals.selection.stroke.color = TEXT_STRONG;
+    // The mark in a field where the next letter goes. If it blinked, an idle window would be drawn all the time.
+    visuals.text_cursor.stroke = Stroke::new(1.0, TEXT_STRONG);
+    visuals.text_cursor.blink = false;
     ctx.set_visuals_of(Theme::Dark, visuals);
+    // As in Windows
+    ctx.options_mut(|options| options.input_options.max_double_click_delay = 0.5);
     ctx.style_mut_of(Theme::Dark, |look| {
         // Nothing moves by itself
         look.animation_time = 0.0;

@@ -3,18 +3,18 @@
 use std::cmp::Ordering;
 
 use eframe::egui::{
-    Align, Color32, Id, Key, Modifiers, Painter, Pos2, Rangef, Rect, Response, Role, ScrollArea,
-    Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2,
+    Align, Color32, CursorIcon, Id, Key, Modifiers, Painter, Pos2, Rangef, Rect, Response, Role,
+    ScrollArea, Sense, Shape, Stroke, Ui, pos2, vec2,
 };
 
 use super::facts::{Facts, shade};
-use super::look;
+use super::look::{self, Type};
 use super::menu::Menu;
 use super::parts::{self, Button};
-use super::{Ask, State};
+use super::{Ask, State, page, signal_list};
 use crate::dashboard::Item;
 use crate::desk::{Gone, Order, View};
-use crate::signals::{Flag, WEEK};
+use crate::signals::{Flag, Numbers, WEEK};
 use crate::words::{change, count, money};
 
 const ROW_HEIGHT: f32 = 32.0;
@@ -333,7 +333,7 @@ impl<'a> Table<'a> {
                 false => ", sorted downwards",
             });
             let control = parts::control(ui, id, button, Role::Button, &format!("{name}{way}"));
-            if control.clicked() {
+            if parts::is_pressed(&control) {
                 state.sort = Sort::after_click(state.sort, column);
             }
             let is_hovered = control.hovered();
@@ -383,14 +383,16 @@ impl<'a> Table<'a> {
 
         let undo = undo(item);
         // The keyboard was on the item, so it goes on here
-        if [star_id(ui, item), name_id(ui, item)]
-            .map(Some)
-            .contains(&self.focus)
-        {
+        let places = [
+            star_id(ui, item),
+            name_id(ui, item),
+            signal_list::id(item.id),
+        ];
+        if places.map(Some).contains(&self.focus) {
             ui.memory_mut(|memory| memory.request_focus(undo.id(ui)));
         }
         let at = pos2(end + 14.0, at.y - parts::BUTTON_HEIGHT / 2.0);
-        if undo.show(ui, at).clicked() {
+        if parts::is_pressed(&undo.show(ui, at)) {
             state.asks.push(Ask::Order(Order::Undo));
         }
     }
@@ -399,6 +401,7 @@ impl<'a> Table<'a> {
         let id = ui.scope_id().with(("row", item.id));
         // The star and the name are on top of this
         let row = ui.interact(rect, id, Sense::CLICK);
+        let row = row.on_hover_cursor(CursorIcon::PointingHand);
         let painter = ui.painter();
         if state.hover.is_on(ui, rect) {
             painter.rect_filled(rect, 0.0, look::FIELD);
@@ -407,8 +410,11 @@ impl<'a> Table<'a> {
         let bottom = rect.bottom() - 1.0;
         parts::line(painter, rect.x_range(), bottom, look::ROW_LINE);
         let star = self.star(ui, rect, item, state);
-        self.name(ui, rect, item, state);
-        if row.secondary_clicked() || star.secondary_clicked() {
+        let name = self.name(ui, rect, item, state);
+        if parts::is_pressed(&row) || parts::is_pressed(&name) {
+            page::open_from(ui, item.id, &name, state);
+        }
+        if [row, star, name].iter().any(Response::secondary_clicked) {
             let at = ui.input(|input| input.pointer.interact_pos());
             state.menu = Some(Menu::for_item(item, at.unwrap_or(rect.center()), None));
         }
@@ -464,7 +470,7 @@ impl<'a> Table<'a> {
         };
         let words = format!("{words} {}", item.name);
         let star = parts::control(ui, id, place, Role::Button, &words);
-        if star.clicked() {
+        if parts::is_pressed(&star) {
             state.asks.push(Ask::Order(order));
         }
         open_menu(ui, &star, item, state);
@@ -479,20 +485,19 @@ impl<'a> Table<'a> {
         star
     }
 
-    /// The name shows the whole row at once when it has the keyboard.
-    fn name(&self, ui: &Ui, row: Rect, item: &Item, state: &mut State) {
+    /// The name opens the item's page. When it has the keyboard, it shows the whole row at once.
+    fn name(&self, ui: &Ui, row: Rect, item: &Item, state: &mut State) -> Response {
         let x = self.column(Column::Name);
         let place = Rect::from_x_y_ranges(x, row.top()..=row.top() + 31.0);
         let id = name_id(ui, item);
-        // The item is back, and so is the keyboard
-        if self.focus == Some(undo(item).id(ui)) {
+        // The item is back, and so is the keyboard. Or it was on the item's signal, and there's none any more.
+        let has_signal = item.flags.first().is_some_and(|flag| flag.is_signal());
+        let was_on_signal = !has_signal && self.focus == Some(signal_list::id(item.id));
+        if was_on_signal || self.focus == Some(undo(item).id(ui)) {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
-        let name = ui.interact(place, id, Sense::focusable_noninteractive());
-        name.widget_info(|| {
-            let words = self.facts.row(item).words();
-            WidgetInfo::labeled(Role::Label, true, words)
-        });
+        let words = self.facts.row(item).words();
+        let name = parts::control(ui, id, place, Role::Link, &words);
         open_menu(ui, &name, item, state);
         let at = pos2(x.min + SPACE, row.top() + 16.0);
         let width = x.span() - 2.0 * SPACE;
@@ -505,23 +510,22 @@ impl<'a> Table<'a> {
             state.hover.item = Some(item.id);
         }
         parts::focus_ring(ui, &name, true);
+        name
     }
 
     fn price(&self, painter: &Painter, y: f32, item: &Item) {
         let at = pos2(self.column(Column::Price).max - SPACE, y);
-        let numbers = &item.numbers;
-        let muted = look::TEXT_MUTED;
         let is_gone = item.flags.first() == Some(&Flag::NoneListed);
-        let (style, color, words) = match (numbers.price_now(), numbers.price) {
-            (Some(price), _) => (look::NUMBER, look::GOLD_VALUE, money(price)),
+        let price = if is_gone && self.facts.dashboard.days < WEEK {
             // There's no Signal column yet to say it
-            _ if is_gone && self.facts.dashboard.days < WEEK => {
-                (look::BODY_BOLD, muted, Flag::NoneListed.name().into())
-            }
-            (None, Some(last)) => (look::OTHER_PRICE, muted, format!("Last {}", money(last))),
-            (None, None) => return,
+            let words = Flag::NoneListed.name().into();
+            Some((look::BODY_BOLD, look::TEXT_MUTED, words))
+        } else {
+            price(&item.numbers)
         };
-        parts::text(painter, at, Align::Max, style, color, &words);
+        if let Some((style, color, words)) = price {
+            parts::text(painter, at, Align::Max, style, color, &words);
+        }
     }
 
     fn number(
@@ -625,6 +629,15 @@ impl<'a> Table<'a> {
             let x = Rangef::new(first.min, last.max);
             cover(x, Align::Center, "From day 2");
         }
+    }
+}
+
+/// How a list shows what an item costs, or what it cost when somebody was still selling it
+pub fn price(numbers: &Numbers) -> Option<(Type, Color32, String)> {
+    let (last, muted) = (look::OTHER_PRICE, look::TEXT_MUTED);
+    match numbers.price_now() {
+        Some(price) => Some((look::NUMBER, look::GOLD_VALUE, money(price))),
+        None => Some((last, muted, format!("Last {}", money(numbers.price?)))),
     }
 }
 

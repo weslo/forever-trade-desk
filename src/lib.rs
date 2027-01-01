@@ -11,6 +11,7 @@ pub mod game;
 pub mod items;
 pub mod market;
 pub mod saved_file;
+pub mod search;
 pub mod signals;
 pub mod storage;
 pub mod system;

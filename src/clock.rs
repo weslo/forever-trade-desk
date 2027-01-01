@@ -62,19 +62,22 @@ impl Clock {
 
     /// Such as "27 December". It has the year if that's long ago.
     pub fn date(&self, time: i64) -> String {
-        let [year, month, day, ..] = self.local(time);
-        let year = if self.now() - time > 300 * DAY {
-            format!(" {year}")
-        } else {
-            String::new()
-        };
-        format!("{day} {}{year}", name(month))
+        self.date_with(time, name)
     }
 
-    /// Such as "27 Dec"
+    /// The same, such as "27 Dec"
     pub fn short_date(&self, time: i64) -> String {
-        let [_, month, day, ..] = self.local(time);
-        format!("{day} {}", &name(month)[..3])
+        self.date_with(time, |month| &name(month)[..3])
+    }
+
+    fn date_with(&self, time: i64, name: impl Fn(i64) -> &'static str) -> String {
+        let [year, month, day, ..] = self.local(time);
+        let date = format!("{day} {}", name(month));
+        if self.now().saturating_sub(time) > 300 * DAY {
+            format!("{date} {year}")
+        } else {
+            date
+        }
     }
 
     /// The date it was here, counted from 1970
@@ -194,8 +197,11 @@ mod tests {
             assert_eq!(clock.ago(NOW - age), words);
         }
         // It's another day in some time zones
-        assert!(clock.date(NOW - 299 * DAY).ends_with(" March"));
-        assert!(clock.date(NOW - 400 * DAY).ends_with(" November 2025"));
+        let (spring, last_year) = (NOW - 299 * DAY, NOW - 400 * DAY);
+        assert!(clock.date(spring).ends_with(" March"));
+        assert!(clock.short_date(spring).ends_with(" Mar"));
+        assert!(clock.date(last_year).ends_with(" November 2025"));
+        assert!(clock.short_date(last_year).ends_with(" Nov 2025"));
         // The same date a year ago
         assert!(!clock.is_today(NOW - 365 * DAY));
     }

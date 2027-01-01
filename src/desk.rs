@@ -1,6 +1,8 @@
 //! Works for the window, on a thread of its own: it loads what the window shows, and saves what the user picks there. So
 //! the window never waits for the saved data.
 
+use std::collections::BTreeMap;
+use std::mem;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -9,6 +11,7 @@ use std::time::Duration;
 
 use crate::dashboard::{Dashboard, Item};
 use crate::market::Market;
+use crate::search;
 use crate::signals::Thresholds;
 use crate::storage::{Error, KnownMarket, List, Storage};
 use crate::watch::{Problem, Status, Watcher};
@@ -31,6 +34,29 @@ pub struct View {
     pub dashboard: Option<Arc<Dashboard>>,
     /// The last item that the user took out of the table
     pub gone: Option<Gone>,
+    /// The item that the user opened last, if it isn't in the table
+    pub opened: Option<Item>,
+    /// It's nothing while the user isn't looking for an item.
+    pub found: Option<Found>,
+}
+
+impl View {
+    /// An item that's in the table, that was opened or that the search found
+    pub fn item(&self, id: u32) -> Option<&Item> {
+        let shown = self.dashboard.iter().flat_map(|dashboard| &dashboard.items);
+        let found = self.found.iter().flat_map(|found| &found.items);
+        let mut all = shown.chain(&self.opened).chain(found);
+        all.find(|item| item.id == id)
+    }
+}
+
+/// What a search found
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    /// What the user typed
+    pub text: String,
+    /// The best ones come first.
+    pub items: Vec<Item>,
 }
 
 /// An item that the user took out of the table. It can still come back.
@@ -49,8 +75,14 @@ pub enum Order {
     Watch(u32),
     StopWatching(u32),
     Hide(u32),
+    /// Puts a hidden item back on the dashboard.
+    Unhide(u32),
     /// Brings back the last item that was taken out of the table.
     Undo,
+    /// Loads an item that isn't in the table, and keeps it up to date.
+    Open(u32),
+    /// Looks for items by their name or number. Without a text, it stops looking.
+    Find(String),
     Show(Market),
     /// Looks for the game in a folder that the user picked.
     UseFolder(PathBuf),
@@ -103,7 +135,11 @@ impl Desk {
             view: View::default(),
             told: None,
             unsaved: vec![],
+            unhidden: vec![],
+            was_shown: BTreeMap::new(),
             picked: None,
+            opened: None,
+            text: String::new(),
         };
         Self {
             jobs,
@@ -143,8 +179,16 @@ struct Worker {
     told: Option<View>,
     /// The items that the user put on a list or took off, until that's saved. The last one is at the end.
     unsaved: Vec<(u32, Option<List>)>,
+    /// The items that the user wants back on the dashboard, until that's loaded
+    unhidden: Vec<u32>,
+    /// The items that the user hid, and if they were on the dashboard until then. Only those that were go back there.
+    was_shown: BTreeMap<u32, bool>,
     /// The market that the user picked, until that's saved
     picked: Option<Market>,
+    /// The item that the user opened last
+    opened: Option<u32>,
+    /// What the user is looking for
+    text: String,
 }
 
 impl Worker {
@@ -172,6 +216,7 @@ impl Worker {
         let mut followed = Ok(());
         // After a problem, maybe it works now
         let mut is_old = self.view.problem.is_some();
+        let mut is_looking = false;
         let mut is_closed = false;
         for job in jobs {
             match job {
@@ -182,7 +227,12 @@ impl Worker {
                     self.view.status = status;
                 }
                 Job::Order(order) => {
-                    is_old = true;
+                    // These change nothing on the dashboard
+                    if matches!(order, Order::Open(_) | Order::Find(_)) {
+                        is_looking = true;
+                    } else {
+                        is_old = true;
+                    }
                     followed = followed.and(self.follow(order));
                 }
                 Job::Close => is_closed = true,
@@ -191,21 +241,61 @@ impl Worker {
         if is_closed {
             let _ = self.save();
         } else if is_old {
-            let saved = followed.and_then(|()| self.save());
-            self.view.problem = saved.and(self.load()).err().map(Problem::from);
+            self.save_and_load(followed);
+            // Only the busiest items are on the dashboard without a star
+            if self.view.problem.is_none() {
+                for item in mem::take(&mut self.unhidden) {
+                    if !self.is_on_dashboard(item) {
+                        let followed = self.follow(Order::Watch(item));
+                        self.save_and_load(followed);
+                    }
+                }
+            }
+        } else if is_looking {
+            self.view.problem = self.look().err().map(Problem::from);
         }
         is_closed
     }
 
+    fn save_and_load(&mut self, followed: Result<(), Error>) {
+        let saved = followed.and_then(|()| self.save());
+        self.view.problem = saved.and(self.load()).err().map(Problem::from);
+    }
+
+    fn is_on_dashboard(&self, id: u32) -> bool {
+        let mut items = self
+            .view
+            .dashboard
+            .iter()
+            .flat_map(|dashboard| &dashboard.items);
+        items.any(|item| item.id == id)
+    }
+
     fn follow(&mut self, order: Order) -> Result<(), Error> {
+        let is_back = matches!(order, Order::Unhide(_));
         let (item, list) = match order {
             Order::Watch(item) => (item, Some(List::Watchlist)),
             Order::StopWatching(item) => (item, None),
             Order::Hide(item) => (item, Some(List::Hidden)),
+            Order::Unhide(item) => {
+                let is_it = |gone: &mut Gone| gone.item.id == item;
+                match self.view.gone.take_if(is_it) {
+                    Some(gone) => self.bring_back(gone),
+                    None => (item, None),
+                }
+            }
             Order::Undo => match self.view.gone.take() {
                 Some(gone) => self.bring_back(gone),
                 None => return Ok(()),
             },
+            Order::Open(item) => {
+                self.opened = Some(item);
+                return Ok(());
+            }
+            Order::Find(text) => {
+                self.text = text;
+                return Ok(());
+            }
             Order::Show(market) => {
                 self.picked = Some(market);
                 return Ok(());
@@ -234,14 +324,27 @@ impl Worker {
                 self.view.problem = None;
                 // The lists start again too. With an item on the watchlist, the addon's wouldn't come back.
                 self.unsaved.clear();
+                self.unhidden.clear();
+                self.was_shown.clear();
                 return Ok(());
             }
+        };
+        let was_shown = if list == Some(List::Hidden) {
+            // A second click can come before the window hears of the first. By then, it isn't there any more.
+            let is_shown = self.is_on_dashboard(item);
+            *self.was_shown.entry(item).or_insert(is_shown)
+        } else {
+            self.was_shown.remove(&item).unwrap_or(true)
         };
         // The window shows what the user picked before it's saved
         self.move_to(list, item);
         self.tell();
         self.unsaved.retain(|(other, _)| *other != item);
         self.unsaved.push((item, list));
+        self.unhidden.retain(|other| *other != item);
+        if is_back && was_shown {
+            self.unhidden.push(item);
+        }
         Ok(())
     }
 
@@ -255,23 +358,37 @@ impl Worker {
 
     /// Shows an item as it is on a list, or on none.
     fn move_to(&mut self, list: Option<List>, id: u32) {
-        let Some(dashboard) = &mut self.view.dashboard else {
+        let is_hidden = list == Some(List::Hidden);
+        let is_watched = list == Some(List::Watchlist);
+        let View {
+            dashboard: Some(dashboard),
+            gone,
+            opened,
+            found,
+            ..
+        } = &mut self.view
+        else {
             return;
         };
         let items = &mut Arc::make_mut(dashboard).items;
-        let Some(place) = items.iter().position(|item| item.id == id) else {
-            return;
-        };
-        let is_hidden = list == Some(List::Hidden);
-        let is_watched = list == Some(List::Watchlist);
-        if is_hidden || !(is_watched || items[place].is_key) {
-            self.view.gone = Some(Gone {
-                item: items.remove(place),
-                place,
-                is_hidden,
-            });
-        } else {
-            items[place].is_watched = is_watched;
+        if let Some(place) = items.iter().position(|item| item.id == id) {
+            if is_hidden || !(is_watched || items[place].is_key) {
+                let item = items.remove(place);
+                if self.opened == Some(id) {
+                    *opened = Some(item.clone());
+                }
+                *gone = Some(Gone {
+                    item,
+                    place,
+                    is_hidden,
+                });
+            } else {
+                items[place].is_watched = is_watched;
+            }
+        }
+        let found = found.iter_mut().flat_map(|found| &mut found.items);
+        for item in found.chain(opened).filter(|item| item.id == id) {
+            (item.is_hidden, item.is_watched) = (is_hidden, is_watched);
         }
     }
 
@@ -333,7 +450,8 @@ impl Worker {
     /// Loads what the window shows. If that fails, it keeps what it had.
     fn load(&mut self) -> Result<(), Error> {
         let (unsaved, picked) = (self.unsaved.clone(), self.picked.clone());
-        let (markets, dashboard) = self.with_storage(|storage| {
+        let asked = self.asked();
+        let (markets, dashboard, looked) = self.with_storage(|storage| {
             let _held = storage.hold()?;
             let markets = storage.markets()?;
             let picked = match picked {
@@ -344,22 +462,16 @@ impl Worker {
             let newest = markets.iter().max_by_key(|known| known.newest);
             let market = markets.iter().find(is_picked).or(newest);
 
-            let mut watched = storage.items_on(List::Watchlist)?;
-            let mut hidden = storage.items_on(List::Hidden)?;
-            for (item, list) in unsaved {
-                for (one, items) in [(List::Watchlist, &mut watched), (List::Hidden, &mut hidden)] {
-                    if list != Some(one) {
-                        items.retain(|other| *other != item);
-                    } else if !items.contains(&item) {
-                        items.push(item);
-                    }
-                }
-            }
+            let lists = lists(storage, unsaved)?;
+            let [watched, hidden] = &lists;
             let thresholds = Thresholds::default();
-            let load = |market| Dashboard::load(storage, market, &watched, &hidden, &thresholds);
+            let load = |market| Dashboard::load(storage, market, watched, hidden, &thresholds);
             let dashboard = market.map(load).transpose()?;
-            Ok((markets, dashboard))
+            let look = |dashboard| look(storage, dashboard, &lists, asked);
+            let looked = dashboard.as_ref().map(look).transpose()?;
+            Ok((markets, dashboard, looked))
         })?;
+        (self.view.opened, self.view.found) = looked.unwrap_or_default();
         self.view.markets = markets;
         let market = |dashboard: &Dashboard| dashboard.market.clone();
         let is_same_market =
@@ -376,6 +488,87 @@ impl Worker {
         self.view.dashboard = dashboard.map(Arc::new);
         Ok(())
     }
+
+    /// Loads only the item that the user opened, and what the search finds.
+    fn look(&mut self) -> Result<(), Error> {
+        let Some(dashboard) = self.view.dashboard.clone() else {
+            return Ok(());
+        };
+        let (unsaved, asked) = (self.unsaved.clone(), self.asked());
+        let looked = self.with_storage(|storage| {
+            let _held = storage.hold()?;
+            let lists = lists(storage, unsaved)?;
+            look(storage, &dashboard, &lists, asked)
+        })?;
+        (self.view.opened, self.view.found) = looked;
+        Ok(())
+    }
+
+    fn asked(&self) -> Asked {
+        let text = self.text.clone();
+        let found = self.view.found.iter().filter(|found| found.text == text);
+        Asked {
+            opened: self.opened,
+            found: found
+                .flat_map(|found| &found.items)
+                .map(|item| item.id)
+                .collect(),
+            text,
+        }
+    }
+}
+
+/// What the user wants to see besides the dashboard
+struct Asked {
+    /// The item that was opened last
+    opened: Option<u32>,
+    /// The text to look for
+    text: String,
+    /// The items that it already found
+    found: Vec<u32>,
+}
+
+/// The items on the watchlist and the hidden ones, with what isn't saved yet
+fn lists(storage: &Storage, unsaved: Vec<(u32, Option<List>)>) -> Result<[Vec<u32>; 2], Error> {
+    let mut watched = storage.items_on(List::Watchlist)?;
+    let mut hidden = storage.items_on(List::Hidden)?;
+    for (item, list) in unsaved {
+        for (one, items) in [(List::Watchlist, &mut watched), (List::Hidden, &mut hidden)] {
+            if list != Some(one) {
+                items.retain(|other| *other != item);
+            } else if !items.contains(&item) {
+                items.push(item);
+            }
+        }
+    }
+    Ok([watched, hidden])
+}
+
+/// The item that was opened, if it isn't on the dashboard, and the ones that fit the text
+fn look(
+    storage: &Storage,
+    dashboard: &Dashboard,
+    [watched, hidden]: &[Vec<u32>; 2],
+    asked: Asked,
+) -> Result<(Option<Item>, Option<Found>), Error> {
+    let Asked {
+        opened,
+        text,
+        mut found,
+    } = asked;
+    let shown: Vec<_> = dashboard.items.iter().map(|item| item.id).collect();
+    let load = |ids: &[u32]| dashboard.load_items(storage, ids, watched, hidden);
+    let opened = opened.filter(|id| !shown.contains(id));
+    let opened = load(opened.as_slice())?.pop();
+    if text.trim().is_empty() {
+        return Ok((opened, None));
+    }
+    // The same text keeps what it found. Otherwise, a click on a star could move the items under the pointer.
+    if found.is_empty() {
+        found = search::find(storage, &text, &shown)?;
+    }
+    let items = load(&found)?;
+    Ok((opened, Some(Found { text, items })))
 }
 
 #[cfg(test)]
@@ -496,7 +689,11 @@ mod tests {
             view: View::default(),
             told: None,
             unsaved: vec![],
+            unhidden: vec![],
+            was_shown: BTreeMap::new(),
             picked: None,
+            opened: None,
+            text: String::new(),
         };
         worker.load().unwrap();
         worker
@@ -610,6 +807,220 @@ mod tests {
         app.desk.ask(Order::Watch(1));
         app.wait(|view| view.gone.is_none());
         assert_eq!(app.items(), [(1, true), (2, false), (3, true)]);
+    }
+
+    #[test]
+    fn what_was_hidden_long_ago_can_come_back() {
+        let folder = Folder::new("desk-unhide");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut app = App::start(&folder);
+        for order in [Order::Watch(2), Order::Hide(3), Order::Hide(1)] {
+            app.desk.ask(order);
+        }
+        app.wait(|view| view.dashboard.as_ref().unwrap().items.len() == 1);
+        let mut app = app.restart(&folder);
+        assert_eq!(
+            (app.items(), app.view.gone.is_none()),
+            (vec![(2, true)], true)
+        );
+
+        // One of the busiest is back as it was. The other one isn't, so it needs a star to be there.
+        app.desk.ask(Order::Unhide(1));
+        app.wait(|view| view.dashboard.as_ref().unwrap().items.len() == 2);
+        app.desk.ask(Order::Unhide(3));
+        app.wait(|view| view.dashboard.as_ref().unwrap().items.len() == 3);
+        let all = [(1, false), (2, true), (3, true)];
+        assert_eq!(app.items(), all);
+        let app = app.restart(&folder);
+        assert_eq!(app.items(), all);
+
+        // If the user only just hid it, it gets its place and its star back
+        for order in [Order::Hide(2), Order::Unhide(2)] {
+            app.desk.ask(order);
+        }
+        assert_eq!(app.restart(&folder).items(), all);
+    }
+
+    #[test]
+    fn only_the_last_thing_that_the_user_picks_for_an_item_counts() {
+        let folder = Folder::new("desk-last-pick");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        let mut picked = |orders: &[Order]| {
+            worker.work([Job::Order(Order::Hide(3))].into_iter());
+            // As if that was long ago
+            worker.view.gone = None;
+            worker.was_shown.clear();
+            worker.work(orders.iter().cloned().map(Job::Order));
+            picks(&folder).0
+        };
+        let unhide = || Order::Unhide(3);
+        assert_eq!(picked(&[unhide()]), [vec![3], vec![]]);
+        assert_eq!(picked(&[unhide(), Order::Hide(3)]), [vec![], vec![3]]);
+        assert_eq!(
+            picked(&[unhide(), Order::StopWatching(3)]),
+            [vec![], vec![]]
+        );
+        assert_eq!(picked(&[unhide(), Order::Hide(1)]), [vec![3], vec![1]]);
+        // Another one that has only just left stays where it is
+        assert_eq!(picked(&[Order::Hide(1), unhide()]), [vec![3], vec![1]]);
+    }
+
+    #[test]
+    fn what_was_not_on_the_dashboard_does_not_go_there() {
+        let folder = Folder::new("desk-elsewhere");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let worker = &mut worker(&folder);
+        let picked = |worker: &mut Worker, orders: &[Order]| {
+            for order in orders {
+                worker.work([Job::Order(order.clone())].into_iter());
+            }
+            picks(&folder).0
+        };
+        let (hide, unhide) = (|| Order::Hide(3), || Order::Unhide(3));
+        // This one isn't one of the busiest, so the user hides it on its own page
+        assert_eq!(picked(worker, &[Order::Open(3), hide()]), [vec![], vec![3]]);
+        assert_eq!(picked(worker, &[unhide()]), [[]; 2]);
+        assert_eq!(picked(worker, &[hide(), unhide()]), [[]; 2]);
+        // Now it's on the dashboard when the user hides it, and then another one
+        let orders = [hide(), Order::Watch(3), hide(), Order::Hide(1)];
+        assert_eq!(picked(worker, &orders), [vec![], vec![3, 1]]);
+        assert_eq!(picked(worker, &[unhide()]), [vec![3], vec![1]]);
+        // A second click can come before the window hears of the first
+        let orders = [hide(), hide(), Order::Hide(2)];
+        assert_eq!(picked(worker, &orders), [vec![], vec![1, 3, 2]]);
+        assert_eq!(picked(worker, &[unhide()]), [vec![3], vec![1, 2]]);
+
+        // With a new file, where it was before doesn't count any more
+        assert_eq!(picked(worker, &[hide()]), [vec![], vec![1, 2, 3]]);
+        worker.view.problem = Some(Problem::Storage {
+            is_full: false,
+            why: "No".into(),
+        });
+        assert_eq!(picked(worker, &[Order::StartNewFile]), [[]; 2]);
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        assert_eq!(picked(worker, &[Order::Open(3), hide(), unhide()]), [[]; 2]);
+        worker.stop();
+    }
+
+    #[test]
+    fn any_item_can_be_opened_and_stays_up_to_date() {
+        let folder = Folder::new("desk-open");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        save(&folder, "eu-normal-alliance", &[3, 4, 1], LAST_DAY - 1);
+        let mut worker = worker(&folder);
+        let dashboard = worker.view.dashboard.clone().unwrap();
+        let mut work = |order: Order| {
+            worker.work([Job::Order(order)].into_iter());
+            worker.view.clone()
+        };
+        // It's in the table already
+        let view = work(Order::Open(1));
+        assert_eq!((&view.opened, view.item(1).unwrap().id), (&None, 1));
+        assert_eq!(view.item(3), None);
+
+        let view = work(Order::Open(3));
+        let item = view.item(3).unwrap();
+        assert_eq!(Some(item), view.opened.as_ref());
+        assert_eq!((item.daily.len(), item.numbers.listed), (7, Some(1)));
+        assert!(!item.is_key && !item.is_watched && !item.is_hidden);
+        // The dashboard wasn't loaded again for that
+        assert!(Arc::ptr_eq(view.dashboard.as_ref().unwrap(), &dashboard));
+
+        // It follows what the user picks, and it's the same item in another market
+        let view = work(Order::Watch(3));
+        assert_eq!(
+            (&view.opened, view.item(3).unwrap().is_watched),
+            (&None, true)
+        );
+        let view = work(Order::Hide(3));
+        let item = view.opened.as_ref().unwrap();
+        assert_eq!((item.id, item.is_hidden, item.is_watched), (3, true, false));
+        let view = work(Order::Show(market("eu-normal-alliance")));
+        assert_eq!(view.opened.unwrap().numbers.listed, Some(100));
+
+        // New prices
+        save(&folder, "eu-normal-alliance", &[4, 3], LAST_DAY);
+        let status = Status {
+            files_read: 1,
+            ..Status::default()
+        };
+        worker.work([Job::News(status)].into_iter());
+        let item = worker.view.item(3).unwrap();
+        assert_eq!((item.daily.len(), item.numbers.listed), (8, Some(1)));
+    }
+
+    #[test]
+    fn a_search_finds_any_item_and_shows_what_the_user_picks() {
+        let folder = Folder::new("desk-find");
+        // "Arcane Crystal" and "Arcanite Bar" are built in, and only the second one is busy
+        save(&folder, "us-pvp-horde", &[1, 12_360, 12_363], LAST_DAY);
+        let mut worker = worker(&folder);
+        let mut find = |order: Order| {
+            let (is_search, before) = (
+                matches!(order, Order::Find(_)),
+                worker.view.dashboard.clone().unwrap(),
+            );
+            worker.work([Job::Order(order)].into_iter());
+            // A search changes nothing on the dashboard, so that isn't loaded again
+            let dashboard = worker.view.dashboard.as_ref().unwrap();
+            assert_eq!(Arc::ptr_eq(&before, dashboard), is_search);
+            let found = worker.view.found.clone().unwrap();
+            let items = found.items.iter();
+            let items: Vec<_> = items
+                .map(|item| (item.id, item.is_watched, item.is_hidden))
+                .collect();
+            (found.text, items)
+        };
+        let text = "  arcan".to_owned();
+        let both = vec![(12_360, false, false), (12_363, false, false)];
+        assert_eq!(find(Order::Find(text.clone())), (text.clone(), both));
+        let picked = vec![(12_360, false, true), (12_363, true, false)];
+        find(Order::Hide(12_360));
+        assert_eq!(find(Order::Watch(12_363)), (text, picked));
+        assert_eq!(find(Order::Find("arcanit bar".into())).1, []);
+        assert_eq!(find(Order::Find("1".into())).1[0].0, 1);
+
+        let view = |worker: &mut Worker, text: &str| {
+            worker.work([Job::Order(Order::Find(text.into()))].into_iter());
+            worker.view.clone()
+        };
+        // An item that was found has everything that its page shows
+        let shown = view(&mut worker, "12360");
+        assert_eq!(shown.item(12_360).unwrap().daily.len(), 7);
+        assert_eq!(view(&mut worker, "  ").found, None);
+    }
+
+    #[test]
+    fn a_pick_shows_at_once_wherever_the_item_is() {
+        let folder = Folder::new("desk-everywhere");
+        save(&folder, "us-pvp-horde", &[1, 2, 3], LAST_DAY);
+        let mut worker = worker(&folder);
+        for order in [Order::Open(3), Order::Find("3".into())] {
+            worker.work([Job::Order(order)].into_iter());
+        }
+        saved_data(&folder)
+            .execute_batch("ALTER TABLE names RENAME TO others")
+            .unwrap();
+        // Nothing can be loaded any more
+        let mut shown = |order: Order| {
+            worker.work([Job::Order(order)].into_iter());
+            assert!(worker.view.problem.is_some());
+            let found = &worker.view.found.as_ref().unwrap().items[0];
+            let opened = worker.view.opened.as_ref().unwrap();
+            assert_eq!(found, opened);
+            (opened.id, opened.is_watched, opened.is_hidden)
+        };
+        assert_eq!(shown(Order::Watch(3)), (3, true, false));
+        assert_eq!(shown(Order::Hide(3)), (3, false, true));
+        assert_eq!(shown(Order::Unhide(3)), (3, false, false));
+        // Another item that leaves the table doesn't take its place
+        assert_eq!(shown(Order::Hide(1)), (3, false, false));
+        worker.opened = Some(2);
+        worker.work([Job::Order(Order::Hide(2))].into_iter());
+        let opened = worker.view.opened.as_ref().unwrap();
+        assert_eq!((opened.id, opened.is_hidden), (2, true));
+        assert!(!worker.view.gone.as_ref().unwrap().item.is_hidden);
     }
 
     #[test]
@@ -945,6 +1356,7 @@ mod tests {
         saved_data(&folder).execute_batch(REFUSE).unwrap();
         app.desk.ask(Order::Watch(1));
         app.wait(|view| view.problem.is_some());
+        app.desk.ask(Order::Unhide(8));
         // The whole app has the old one open. On Windows, it can only be set aside when nobody does. A second click
         // doesn't do the same to the new one.
         for _ in 0..2 {

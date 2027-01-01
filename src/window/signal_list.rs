@@ -1,10 +1,11 @@
 //! The panel that lists the items with a signal, with the number behind each. Without any, it says what it looks for.
 
-use eframe::egui::{Align, Rect, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
+use eframe::egui::{Align, Id, Rect, Role, ScrollArea, Ui, pos2, vec2};
 
 use super::State;
 use super::facts::{Facts, with_name};
 use super::look;
+use super::page;
 use super::parts;
 use crate::dashboard::Item;
 use crate::signals::{Flag, WEEK};
@@ -55,6 +56,11 @@ pub fn show(ui: &mut Ui, rect: Rect, facts: &Facts, state: &mut State) {
     });
 }
 
+/// What egui knows an item's signal by
+pub fn id(item: u32) -> Id {
+    Id::unique(("signal", item))
+}
+
 fn show_item(
     ui: &Ui,
     row: Rect,
@@ -64,12 +70,11 @@ fn show_item(
     facts: &Facts,
     state: &mut State,
 ) {
-    let id = ui.scope_id().with(("signal", item.id));
-    let control = ui.interact(row, id, Sense::focusable_noninteractive());
-    control.widget_info(|| {
-        let words = format!("{}. {}", item.name, facts.flag(item).words());
-        WidgetInfo::labeled(Role::Label, true, words)
-    });
+    let words = format!("{}. {}", item.name, facts.flag(item).words());
+    let control = parts::control(ui, id(item.id), row, Role::Link, &words);
+    if parts::is_pressed(&control) {
+        page::open_from(ui, item.id, &control, state);
+    }
     if state.hover.is_on(ui, row) {
         ui.painter().rect_filled(row, 0.0, look::FIELD);
     }
@@ -169,14 +174,11 @@ fn thresholds(ui: &Ui, rect: Rect, side: f32, facts: &Facts, state: &mut State) 
         ("7 days ", format!("±{}%", limits.trend)),
         ("Listed ", limit(limits.many)),
     ] {
-        for (style, color, words) in [
+        let pieces = [
             (look::SMALL, look::TEXT_MUTED, label),
             (look::SMALL_BOLD, look::TEXT_SOFT, &threshold),
-        ] {
-            let at = pos2(left, y);
-            left = parts::text(painter, at, Align::Min, style, color, words).right();
-        }
-        left += 18.0;
+        ];
+        left = parts::pieces(painter, pos2(left, y), &pieces) + 18.0;
     }
     let details = facts.thresholds();
     parts::say(ui, "thresholds", rect, Role::Label, &details.words());

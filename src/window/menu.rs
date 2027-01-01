@@ -2,20 +2,20 @@
 
 use eframe::egui::{
     Align, Area, Context, EventFilter, Id, InputState, Key, Modifiers, Order as Layer, Pos2, Rect,
-    Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2,
 };
 
 use super::look;
-use super::parts::{self, PANEL_RADIUS};
+use super::parts;
 use super::{Ask, State};
 use crate::dashboard::Item;
 use crate::desk::{Order, View};
 use crate::market::Market;
 use crate::words;
 
-const ROW_HEIGHT: f32 = 32.0;
+pub const ROW_HEIGHT: f32 = 32.0;
 /// The border, and the space above the first row and under the last one
-const EDGE: f32 = 6.0;
+pub const EDGE: f32 = 6.0;
 
 pub struct Menu {
     about: About,
@@ -51,7 +51,7 @@ enum Pick {
 }
 
 impl Menu {
-    /// Opens under a button, at the market in use. If the keyboard pressed the button, it goes back there.
+    /// Opens under a button, at the market in use.
     pub fn for_markets(view: &View, button: &Response) -> Self {
         let shown = view.dashboard.as_ref().map(|dashboard| &dashboard.market);
         let is_shown = |market: &Market| Some(market) == shown;
@@ -60,7 +60,7 @@ impl Menu {
             about: About::Markets,
             at: button.rect.right_bottom() + vec2(0.0, 4.0),
             on: markets.position(is_shown).unwrap_or_default(),
-            from: button.has_focus().then_some(button.id),
+            from: parts::way_back(button),
         }
     }
 
@@ -151,14 +151,10 @@ pub fn show(ctx: &Context, view: &View, state: &mut State) {
     area.show(ctx, |ui| {
         let outside = ui.allocate_rect(window, Sense::CLICK);
         let is_outside = |at: Option<Pos2>| at.is_some_and(|at| !place.contains(at));
-        if outside.clicked() || outside.secondary_clicked() {
+        if parts::is_clicked(&outside) || outside.secondary_clicked() {
             is_closed = is_outside(outside.interact_pointer_pos());
         }
-        let border = Stroke::new(2.0, look::TOOLTIP_BORDER);
-        let kind = StrokeKind::Inside;
-        ui.painter()
-            .rect(place, PANEL_RADIUS, look::TOOLTIP, border, kind);
-
+        parts::on_top(ui.painter(), place);
         let rows = place.shrink2(vec2(2.0, EDGE));
         let mut ui = parts::part_of(ui, "rows", rows);
         ScrollArea::vertical()
@@ -166,7 +162,8 @@ pub fn show(ctx: &Context, view: &View, state: &mut State) {
             .show(&mut ui, |ui| {
                 for (n, choice) in choices.iter().enumerate() {
                     let (_, row) = ui.allocate_space(vec2(rows.width(), ROW_HEIGHT));
-                    if show_choice(ui, row, n, choice, &mut menu, state).clicked() {
+                    let choice = show_choice(ui, row, n, choice, &mut menu, state);
+                    if parts::is_pressed(&choice) {
                         picked = Some(n);
                     }
                 }
@@ -218,7 +215,8 @@ fn show_choice(
     if control.hovered() && !state.hover.by_keyboard {
         menu.on = n;
     }
-    if control.has_focus() {
+    let is_focused = parts::is_focused(ui.ctx(), control.id);
+    if is_focused {
         // The keyboard stays in the menu until it closes
         let filter = EventFilter {
             tab: true,
@@ -228,7 +226,7 @@ fn show_choice(
         };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(control.id, filter));
     }
-    if menu.on == n && !(was_on && control.has_focus()) {
+    if menu.on == n && !(was_on && is_focused) {
         control.request_focus();
         control.scroll_to_me(None);
     }

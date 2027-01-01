@@ -658,6 +658,28 @@ impl Storage {
         })
     }
 
+    /// Every item that has a name, by its number
+    pub fn names(&self) -> Result<BTreeMap<u32, String>, Error> {
+        let built_in = items::BUILT_IN.map(|(item, name)| (item, name.to_owned()));
+        let mut names = BTreeMap::from(built_in);
+        let mut rows = self.db.prepare("SELECT item, name FROM names")?;
+        for name in rows.query_map([], |row| row.try_into())? {
+            let (item, name) = name?;
+            names.insert(item, name);
+        }
+        Ok(names)
+    }
+
+    /// If the app has seen an item in any market, or the user has put it on a list. It may not have a name.
+    pub fn knows(&self, item: u32) -> Result<bool, Error> {
+        // SQLite would go through every price if it weren't told to go through the days
+        let mut rows = self.db.prepare(
+            "SELECT EXISTS (SELECT 1 FROM lists WHERE item = ?1) OR EXISTS
+                 (SELECT 1 FROM days CROSS JOIN prices ON prices.day = days.id WHERE item = ?1)",
+        )?;
+        Ok(rows.query_row([item], |row| row.get(0))?)
+    }
+
     /// The days that a market has prices from, `since` or later, and their numbers in the file. The newest comes first.
     fn day_ids(&self, market: &Market, since: i64) -> Result<Vec<(i64, i64)>, Error> {
         let mut rows = self.db.prepare(
@@ -1004,13 +1026,12 @@ impl Saved {
         self.kind != Kind::Daily && !self.is_guess()
     }
 
-    /// The time to take its date from. If only the day is known, it's the middle of it, which is on that same date
-    /// nearly everywhere.
+    /// The time to take its date from. A closing price always counts from a time on its own date here. A price for a
+    /// whole day has the middle of that, which is on the same date nearly everywhere.
     pub fn dated(&self) -> i64 {
-        if self.has_time() {
-            self.time
-        } else {
-            self.day() * DAY + DAY / 2
+        match self.kind {
+            Kind::Daily => self.day() * DAY + DAY / 2,
+            Kind::Closing | Kind::Seen => self.time,
         }
     }
 
@@ -1194,6 +1215,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::clock::Clock;
     use crate::fair_price;
     use crate::forever_trading;
     use crate::market::MarketReport;
@@ -1637,6 +1659,9 @@ mod tests {
             };
             let found = storage.daily(&here(), &[item], 0).unwrap();
             assert_eq!(found, [expected], "{midnight} {item}");
+            // Here, it always has the date that the addon gave it
+            let dated = date(found[0].dated(), storage.midnight);
+            assert_eq!(dated, price.time / DAY, "{midnight} {item}");
         }
     }
 
@@ -1916,6 +1941,24 @@ mod tests {
         let folder = Folder::new("midnight");
         let midnight = Storage::open(&folder.0).unwrap().midnight;
         assert_eq!(midnight, hours * HOUR);
+    }
+
+    #[test]
+    fn a_price_for_a_whole_day_has_the_date_of_that_day() {
+        let test = "storage::tests::a_price_for_a_whole_day_has_the_date_of_that_day";
+        // From Hawaii to Sydney
+        let zones = ["HST10", "UTC0", "JST-9", "AES-10"];
+        if test_zone::each(test, &zones).is_none() {
+            return;
+        }
+        // Undermine's price is saved with the last second of its day
+        let price = Price {
+            kind: Kind::Daily,
+            ..price(2589, MIDNIGHT + DAY - 1, 90, 3)
+        };
+        let price = saved(Source::Undermine, price);
+        let date = Clock::stopped(price.time).day(price.dated());
+        assert_eq!((price.day(), date), (MIDNIGHT / DAY, MIDNIGHT / DAY));
     }
 
     #[test]
@@ -2236,6 +2279,13 @@ mod tests {
             .unwrap();
         let all = [14047, 1, 2, 3].map(|item| storage.name(item).unwrap());
         assert_eq!(all, ["New name", "Same name", "Same name", "Item 3"]);
+
+        // All of them at once. The one without a name isn't there.
+        let names = storage.names().unwrap();
+        assert_eq!(names.len(), items::BUILT_IN.len() + 2);
+        for (item, name) in names {
+            assert_eq!(storage.name(item).unwrap(), name);
+        }
     }
 
     #[test]

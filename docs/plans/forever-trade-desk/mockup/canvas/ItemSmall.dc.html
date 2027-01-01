@@ -352,14 +352,14 @@ class Component extends DCLogic {
       change: { label: n + '-day change', value: change, from: 'From ' + money(then) + ' on ' + dayName(chart.first, false) },
       chart, level,
       watch: { label: s.watching ? 'Stop watching' : 'Watch', fill: s.watching ? C.gold : 'none', line: s.watching ? C.gold : C.muted, toggle: () => this.setState({ watching: !s.watching, hidden: false }) },
-      hide: { label: s.hidden ? 'Show again' : 'Hide', toggle: () => this.setState({ hidden: !s.hidden, watching: s.hidden ? s.watching : false, tip: null }), tip: this.tipAt(C.strong, s.hidden ? 'Hidden from the dashboard' : 'Hide from the dashboard', [['Dashboard', s.hidden ? 'Hidden' : 'Leaves the list'], ['Watchlist', s.hidden ? 'Not on it' : 'Leaves it'], ['New prices', 'Still come in']], 'Undo it here or in Settings') },
+      hide: { label: s.hidden ? 'Show again' : 'Hide', toggle: () => this.setState({ hidden: !s.hidden, watching: s.hidden ? s.watching : false, tip: null }), tip: this.tipAt(C.strong, s.hidden ? 'Hidden from the dashboard' : 'Hide from the dashboard', [['Dashboard', s.hidden ? 'Hidden' : 'Leaves the list'], ['Watchlist', s.watching ? 'Leaves it' : 'Not on it'], ['New prices', 'Still come in']], 'Undo it here or in Settings') },
       keys: { back: this.tipAt(C.strong, 'Back to the dashboard', [['Key', 'Esc']], 'It opens where you left it'), days: this.tipAt(C.strong, 'Days shown', [['Keys', '1, 2 and 3']], 'Normal is always the last 30 days') },
       figure: {
         price: this.tipAt(C.gold, money(now), [['Fair price', money(FAIR)], ['Normal price', money(NORMAL)]].concat(start), ADDON),
         fair: this.tipAt(C.strong, 'Fair price ' + money(FAIR), [['Middle of', '3 days']].concat([3, 2, 1].map((n) => [dayName(LAST - n, true), money(PRICE[LAST - n])]), [['7 days ago', money(week)]]), 'Undermine, busiest hour each day'),
-        normal: this.tipAt(C.strong, 'Normal price ' + money(NORMAL), [['Compared to normal', signed(now / NORMAL - 1)], ['30-day low', money(Math.min(...PRICE.slice(-30)))], ['30-day high', money(Math.max(...PRICE.slice(-30)))], ['Middle of', 'Last 30 days']], 'Past days: Undermine. Today: ForeverTrading'),
+        normal: this.tipAt(C.strong, 'Normal price ' + money(NORMAL), [['Compared to normal', signed(now / NORMAL - 1)], ['30-day low', money(Math.min(...PRICE.slice(-30)))], ['30-day high', money(Math.max(...PRICE.slice(-30)))], ['Middle of', '30 days']], 'Past days: Undermine. Today: ForeverTrading'),
         change: this.tipAt(C.strong, change + ' in ' + n + ' days', [[dayName(chart.first, true), money(then)], ['Today', money(now)]], 'Then: Undermine. Now: ForeverTrading'),
-        listed: this.tipAt(C.strong, LISTED[LAST].toLocaleString('en-US') + ' listed', [['Usually listed', about(USUAL)], ['Compared to usual', (LISTED[LAST] / USUAL).toFixed(1) + '\u00d7']], ADDON)
+        listed: this.tipAt(C.strong, LISTED[LAST].toLocaleString('en-US') + ' listed', [['Usually listed', about(USUAL)], ['Compared to usual', (LISTED[LAST] / USUAL).toFixed(1) + '\u00d7'], ['Many listed at', '3\u00d7']], ADDON)
       },
       signal: {
         fair: this.tipAt(C.blue, Math.round((1 - now / FAIR) * 100) + '% below fair', [['Price now', money(now)], ['Fair price', money(FAIR)]].concat(start), ADDON),

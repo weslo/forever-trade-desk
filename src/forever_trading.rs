@@ -219,15 +219,18 @@ fn price(item: u32, kind: Kind, time: i64, price: &str, quantity: &str) -> Optio
 fn book(number: f64, text: &[u8]) -> Option<PriceLevels> {
     let mut records = str::from_utf8(text).ok()?.split_terminator(';');
     let [time] = fields(records.next()?)?;
-    let level = |record| {
+    let mut levels = BTreeMap::new();
+    for record in records {
+        // Without the ones that can't be read, it could look as if nobody was selling the item
         let [price, quantity] = fields(record)?;
-        Some((count(price)?, base_36(quantity)?.try_into().ok()?))
-    };
+        let quantity: u32 = base_36(quantity)?.try_into().ok()?;
+        let listed: &mut u32 = levels.entry(count(price)?).or_default();
+        *listed = listed.saturating_add(quantity);
+    }
     Some(PriceLevels {
         item: item(number)?,
         time: minutes(time)?,
-        // Without the ones that can't be read, it could look as if nobody was selling the item
-        levels: records.map(level).collect::<Option<_>>()?,
+        levels: levels.into_iter().collect(),
     })
 }
 
@@ -433,6 +436,21 @@ mod tests {
         assert_eq!(prices.collect::<Vec<_>>(), expected);
         assert_eq!(report.doubts, []);
         assert_eq!((report.levels, report.scans), (vec![], vec![]));
+    }
+
+    #[test]
+    fn each_price_level_has_its_own_price_and_the_cheapest_comes_first() {
+        let tables = r#"["days"] = {
+[2589] = "1yp,2s,3c,2i,32,6y,c;",
+},
+["books"] = {
+[2589] = "xjiu,8,14,3,full;2s,s,5;2n,c,3;2s,1,1;2r,zzzzzz,1;2r,zzzzzz,1;",
+},
+"#;
+        let mut report = read(&markets(&[("us-pvp-Horde", tables)]), NOW).unwrap();
+        let report = report.markets.remove(&market("us-pvp-horde")).unwrap();
+        let levels: Vec<_> = report.levels.into_iter().map(|item| item.levels).collect();
+        assert_eq!(levels, [[(95, 12), (99, u32::MAX), (100, 29)]]);
     }
 
     #[test]

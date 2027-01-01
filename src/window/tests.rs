@@ -3,13 +3,16 @@
 
 mod details;
 mod drawing;
+mod finding;
+mod item_page;
+mod page_drawing;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use eframe::egui::accesskit::{Action, ActionRequest, Live, NodeId, Toggled, TreeId};
+use eframe::egui::accesskit::{Action, ActionData, ActionRequest, Live, NodeId, Toggled, TreeId};
 use eframe::egui::epaint::{ClippedShape, TextShape};
 use eframe::egui::{
     FullOutput, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton, Pos2,
@@ -142,20 +145,28 @@ fn dashboard_of(days: i64, saved: impl Fn(u32, i64) -> Option<Saved>) -> Dashboa
             id,
             name: name(id).into(),
             is_watched: matches!(id, STEADY | WATCHED | UNSEEN),
+            is_hidden: false,
             is_key: id < WATCHED,
             now,
             daily,
+            levels: None,
             flags: numbers.flags(&Thresholds::default()),
             numbers,
         }
     });
+    let items: Vec<_> = items.collect();
+    let last = items.iter().filter_map(|item| item.daily.last());
+    let looks = last.filter(|price| price.day() == TODAY && price.kind != Kind::Daily);
+    let looks = looks.map(Saved::dated);
     Dashboard {
         market: market("eu-normal-alliance"),
         newest: SCANNED,
+        last_look: looks.max(),
         first_day: TODAY - days + 1,
         today: TODAY,
         days: days.min(30) as usize,
-        items: items.collect(),
+        items,
+        scans: vec![(Source::ForeverTrading, SCANNED)],
         thresholds: Thresholds::default(),
     }
 }
@@ -169,6 +180,32 @@ fn never_sold(mut market: Dashboard, id: u32) -> Dashboard {
     now.time = LOOKED;
     item.numbers = Numbers::new(now, &[]);
     item.flags = item.numbers.flags(&Thresholds::default());
+    market
+}
+
+/// The same prices, but all from more than a year ago, so their dates have a year
+fn long_ago(mut market: Dashboard) -> Dashboard {
+    const AGO: i64 = 400;
+    let back = |time: &mut i64| *time -= AGO * DAY;
+    market.first_day -= AGO;
+    market.today -= AGO;
+    back(&mut market.newest);
+    market.last_look.iter_mut().for_each(back);
+    market.scans.iter_mut().for_each(|(_, time)| back(time));
+    for item in &mut market.items {
+        item.daily
+            .iter_mut()
+            .for_each(|price| back(&mut price.time));
+        if let Some(now) = &mut item.now {
+            back(&mut now.time);
+            now.prices
+                .iter_mut()
+                .for_each(|price| back(&mut price.time));
+            if let storage::State::Doubted { since } = &mut now.state {
+                back(since);
+            }
+        }
+    }
     market
 }
 
@@ -235,6 +272,11 @@ fn without(id: u32, is_hidden: bool) -> View {
     view
 }
 
+/// The keys that go with a letter in a shortcut, on any computer
+fn ctrl() -> Modifiers {
+    Modifiers::CTRL.plus(Modifiers::COMMAND)
+}
+
 fn full_drive() -> Problem {
     Problem::Storage {
         is_full: true,
@@ -264,8 +306,34 @@ fn bad_file(is_too_big: bool) -> Problem {
     }
 }
 
-/// Everything that the window can show, and some words that have to be there. After a "!", it's words that can't be.
-fn states() -> Vec<(View, &'static [&'static str])> {
+/// Something that the window can show
+#[derive(Clone)]
+struct Case {
+    view: View,
+    /// The item whose page is open
+    page: Option<u32>,
+    /// What the user typed into the search
+    typed: &'static str,
+    /// Some words that have to be there. After a "!", it's words that can't be.
+    words: &'static [&'static str],
+}
+
+/// Everything that the window can show
+fn states() -> Vec<Case> {
+    let dashboards = dashboards().into_iter().map(|(view, words)| Case {
+        view,
+        page: None,
+        typed: "",
+        words,
+    });
+    dashboards
+        .chain(item_page::pages())
+        .chain(finding::searches())
+        .collect()
+}
+
+/// The window without an item's page, and without a search
+fn dashboards() -> Vec<(View, &'static [&'static str])> {
     let without_prices = |status| View {
         status,
         ..View::default()
@@ -519,6 +587,8 @@ struct Screen {
     window: Window,
     size: Vec2,
     scale: f32,
+    /// If the window gets the keys
+    is_in_front: bool,
     /// What the window last showed
     output: FullOutput,
     /// What it asked for since it was opened, and what it copied
@@ -539,6 +609,7 @@ impl Screen {
             ctx,
             size,
             scale: 1.0,
+            is_in_front: true,
             output: FullOutput::default(),
             asks: vec![],
             copied: vec![],
@@ -565,11 +636,47 @@ impl Screen {
         self.draw(vec![]);
     }
 
+    /// Shows something else in the same window, such as after new prices.
+    fn set(&mut self, view: View) {
+        self.window.set(view);
+        self.draw(vec![]);
+        self.settle();
+    }
+
+    fn open_case(&mut self, case: &Case) {
+        self.open(case.view.clone());
+        if let Some(item) = case.page {
+            self.open_page(item);
+        }
+        if !case.typed.is_empty() {
+            self.find(case.typed);
+        }
+        self.asks.clear();
+    }
+
+    /// Opens an item's page, wherever its row is.
+    fn open_page(&mut self, item: u32) {
+        page::open(&self.ctx, item, None, &mut self.window.state);
+        self.draw(vec![]);
+        self.settle();
+    }
+
+    /// Goes to the search with its key, and types something.
+    fn find(&mut self, text: &str) {
+        self.press_with(ctrl(), Key::F);
+        self.type_in(text);
+    }
+
+    fn type_in(&mut self, text: &str) {
+        self.draw(vec![Event::Text(text.into())]);
+        self.settle();
+    }
+
     fn draw(&mut self, events: Vec<Event>) {
         let mut input = RawInput {
             screen_rect: Some(self.inside()),
             events,
-            focused: true,
+            focused: self.is_in_front,
             ..RawInput::default()
         };
         let window = input.viewports.entry(ViewportId::ROOT).or_default();
@@ -590,8 +697,31 @@ impl Screen {
         Rect::from_min_size(Pos2::ZERO, self.size / self.ctx.zoom_factor())
     }
 
+    /// Goes to another window, such as the game's, and comes back.
+    fn go_away(&mut self) {
+        for is_in_front in [false, true] {
+            self.is_in_front = is_in_front;
+            self.draw(vec![Event::WindowFocused(is_in_front)]);
+            self.settle();
+        }
+    }
+
     fn press(&mut self, key: Key) {
         self.press_with(Modifiers::NONE, key);
+    }
+
+    /// Holds a key down for a while.
+    fn hold(&mut self, key: Key) {
+        for pressed in [true, true, true, true, false] {
+            self.draw(vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+            self.settle();
+        }
     }
 
     fn press_with(&mut self, modifiers: Modifiers, key: Key) {
@@ -645,6 +775,11 @@ impl Screen {
 
     fn click(&mut self, at: Pos2, button: PointerButton) {
         self.point(at);
+        self.click_here(at, button);
+    }
+
+    /// The pointer is there already. Right after another click, it's the second one of a double click.
+    fn click_here(&mut self, at: Pos2, button: PointerButton) {
         for pressed in [true, false] {
             self.draw(vec![Event::PointerButton {
                 pos: at,
@@ -664,8 +799,13 @@ impl Screen {
     fn things(&self) -> Vec<Thing> {
         let tree = self.output.platform_output.accesskit_update.as_ref();
         let nodes = tree.unwrap().nodes.iter();
-        // People know a scroll bar by what it is
-        let without_name = [Role::Window, Role::GenericContainer, Role::ScrollBar];
+        // People know a scroll bar by what it is, and the text in a field by the field
+        let without_name = [
+            Role::Window,
+            Role::GenericContainer,
+            Role::ScrollBar,
+            Role::TextRun,
+        ];
         let nodes = nodes.filter(|(_, node)| !without_name.contains(&node.role()));
         let things = nodes.map(|(id, node)| {
             let bounds = node.bounds().unwrap_or_default();
@@ -723,16 +863,21 @@ impl Screen {
         })
     }
 
+    /// Does what a screen reader asks for. It takes one frame.
+    fn assist(&mut self, action: Action, target_node: NodeId, data: Option<ActionData>) {
+        let request = ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data,
+        };
+        self.draw(vec![Event::AccessKitActionRequest(request)]);
+    }
+
     fn focus_on(&mut self, name: &str) {
         let id = self.thing(name).id;
         // The keyboard test shows that people can get there too
-        let request = ActionRequest {
-            action: Action::Focus,
-            target_tree: TreeId::ROOT,
-            target_node: id,
-            data: None,
-        };
-        self.draw(vec![Event::AccessKitActionRequest(request)]);
+        self.assist(Action::Focus, id, None);
         self.draw(vec![]);
         assert_eq!(self.focus().map(|focus| focus.id), Some(id), "{name}");
     }
@@ -822,7 +967,7 @@ impl Screen {
         // The status line is painted after the rest of the window
         let status = self.inside().bottom() - STATUS_HEIGHT;
         let last = texts.iter().rposition(|(_, rect)| rect.top() > status);
-        let on_top = texts.split_off(last.map_or(0, |last| last + 1));
+        let on_top = texts.split_off(last.map_or(texts.len(), |last| last + 1));
         (texts, on_top)
     }
 
@@ -858,9 +1003,9 @@ fn in_every_state(size: Vec2, scale: f32, check: impl Fn(&mut Screen, &[&str]) +
             threads.spawn(move || {
                 let mut screen = Screen::of_size(size, View::default());
                 screen.scale = scale;
-                for (view, words) in states {
-                    screen.open(view.clone());
-                    check(&mut screen, words);
+                for case in states {
+                    screen.open_case(case);
+                    check(&mut screen, case.words);
                 }
             });
         }
@@ -885,9 +1030,13 @@ fn every_state_says_what_it_should() {
     }
 }
 
-/// Checks that the window has room for each text.
+/// Checks that the window has room for each text, and that its menu does.
 fn check_texts(screen: &Screen) {
-    check_room(screen.inside(), &screen.texts());
+    let (texts, on_top) = screen.layers();
+    check_room(screen.inside(), &texts);
+    if !on_top.is_empty() {
+        check_room(screen.inside(), &on_top);
+    }
 }
 
 fn check_room(window: Rect, texts: &[Text]) {
@@ -927,6 +1076,10 @@ fn no_text_covers_another() {
 fn the_keyboard_gets_everywhere_and_everything_has_a_name() {
     let window = Rect::from_min_size(Pos2::ZERO, SMALL);
     in_every_state(SMALL, 1.0, |screen, _| {
+        // The menu of the search closes when the keyboard goes on
+        for thing in screen.things() {
+            assert!(!thing.name.is_empty(), "{thing:?}");
+        }
         let mut reached = BTreeSet::new();
         loop {
             screen.press(Key::Tab);
@@ -959,9 +1112,11 @@ fn the_keyboard_gets_everywhere_and_everything_has_a_name() {
 fn every_button_works_with_the_keyboard() {
     let mut screen = Screen::new(View::default());
     let mut kinds = BTreeSet::new();
-    for (view, _) in states() {
-        screen.open(view.clone());
-        for thing in screen.things().into_iter().filter(|thing| thing.is_button) {
+    for case in states() {
+        screen.open_case(&case);
+        // The ones in the menu of the search have their own keys
+        let is_it = |thing: &Thing| thing.is_button && thing.is_reachable;
+        for thing in screen.things().into_iter().filter(is_it) {
             // One star is like another
             let kind = match thing.name.split_once(' ') {
                 Some((star @ ("Watch" | "Stop"), _)) => star.into(),
@@ -971,7 +1126,7 @@ fn every_button_works_with_the_keyboard() {
                 continue;
             }
             for key in [Key::Enter, Key::Space] {
-                screen.open(view.clone());
+                screen.open_case(&case);
                 screen.focus_on(&thing.name);
                 let before = screen.things();
                 screen.press(key);
@@ -981,15 +1136,18 @@ fn every_button_works_with_the_keyboard() {
         }
     }
     let found = [
+        "Back to the dashboard",
         "Choose the folder",
         "Compared to fair",
         "Fair price",
         "Get ForeverTrading",
+        "Hide from the dashboard",
         "Item",
         "Listed",
         "Market: EU Normal, Alliance. Change market",
         "Not now",
         "Price",
+        "Show on the dashboard",
         "Show the file",
         "Signal",
         "Stop",
@@ -1125,7 +1283,7 @@ fn every_number_in_the_table_has_its_details() {
             GONE,
             "Listed",
             format!(
-                "0 listed, Usually listed: 90, Compared to usual: 0.0×, Many listed at: 3×, {scan}"
+                "0 listed, Usually listed: 90, Compared to usual: 0×, Many listed at: 3×, {scan}"
             ),
         ),
     ] {
@@ -1346,7 +1504,16 @@ fn the_table_says_how_many_days_it_is_about() {
 fn a_change_is_on_screen_at_once() {
     let mut screen = Screen::new(view(40));
     let seen = |screen: &Screen| format!("{:?} {:?}", screen.things(), screen.texts());
-    for name in ["7 days", "Listed", "90 days", "Item"] {
+    for name in [
+        "7 days",
+        "Listed",
+        "90 days",
+        "Item",
+        "Rising Bread. Signal: Rising. ",
+        "Back to the dashboard",
+        "Rising Bread. Rising. ",
+        "Dashboard",
+    ] {
         let at = screen.thing(name).rect.center();
         screen.point(at);
         let before = seen(&screen);
@@ -1362,6 +1529,54 @@ fn a_change_is_on_screen_at_once() {
         assert_ne!(after, before, "{name}");
         screen.draw(vec![]);
         assert_eq!(seen(&screen), after, "{name}");
+    }
+    // A page is gone before the user lets go of the key
+    screen.open_page(RISING);
+    screen.draw(vec![Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    assert!(screen.has("Signals") && !screen.has("Price levels"));
+}
+
+#[test]
+fn another_window_can_be_in_front_for_a_while() {
+    let mut screen = Screen::new(view(40));
+    let rising = "Rising Bread. Signal: Rising. ";
+    for (from, keys) in [
+        ("Day on the chart", vec![Key::ArrowLeft; 3]),
+        ("Market: ", vec![Key::Enter, Key::ArrowDown]),
+        (rising, vec![]),
+        (rising, vec![Key::Enter]),
+    ] {
+        screen.open(view(40));
+        screen.tab_to(from);
+        for key in &keys {
+            screen.press(*key);
+        }
+        let now = |screen: &Screen| (screen.focus().map(|focus| focus.name), screen.texts());
+        let before = now(&screen);
+        screen.go_away();
+        assert_eq!(now(&screen), before, "{from}, {keys:?}");
+    }
+
+    // A screen reader can press things then too
+    screen.is_in_front = false;
+    for (from, to) in [
+        ("Market: ", "EU Normal, Alliance"),
+        (rising, "Back to the dashboard"),
+    ] {
+        screen.open(view(40));
+        screen.focus_on(from);
+        let button = screen.thing(from).id;
+        screen.assist(Action::Click, button, None);
+        screen.settle();
+        assert_eq!(screen.focus().unwrap().name, to);
+        screen.press(Key::Escape);
+        assert!(screen.focus().unwrap().name.starts_with(from));
     }
 }
 
@@ -1418,9 +1633,6 @@ fn a_row_has_a_menu() {
     assert_eq!(screen.on_top()[2], "Copy the name");
     screen.press(Key::Escape);
     assert_eq!(screen.asks, [Ask::Order(Order::Hide(STEADY))]);
-    // Only the other button opens it
-    screen.click(screen.cell(MANY, "Item"), PointerButton::Primary);
-    assert!(!screen.has("Copy the name"));
     screen.click(screen.cell(MANY, "Item"), PointerButton::Secondary);
     screen.click_on("Copy the name");
     assert_eq!(screen.copied, ["Many Buttons"]);
@@ -1519,13 +1731,8 @@ fn a_menu_works_with_the_keyboard() {
     // A screen reader picks a choice without going there first
     screen.press_with(Modifiers::SHIFT, Key::F10);
     screen.asks.clear();
-    let request = ActionRequest {
-        action: Action::Click,
-        target_tree: TreeId::ROOT,
-        target_node: screen.thing("Hide from the dashboard").id,
-        data: None,
-    };
-    screen.draw(vec![Event::AccessKitActionRequest(request)]);
+    let hide = screen.thing("Hide from the dashboard").id;
+    screen.assist(Action::Click, hide, None);
     assert_eq!(screen.asks, [Ask::Order(Order::Hide(FALLING))]);
 
     // The star has the same one, and gets the keyboard back
@@ -1616,6 +1823,119 @@ fn a_click_outside_a_menu_only_closes_it() {
     }
     screen.click(star, PointerButton::Primary);
     assert_eq!(screen.asks, [Ask::Order(Order::Watch(CHEAP))]);
+}
+
+#[test]
+fn a_double_click_only_presses_what_was_there_first() {
+    type Open = fn(&mut Screen);
+    let found = finding::answer(view(40), "o", &[WATCHED, GONE, UNSEEN]);
+    let search: Open = |screen| screen.find("o");
+    // What the first click opens or brings back can be in the same place, and something can be under a menu
+    let cases: [(&View, Open, &str, Option<View>); 7] = [
+        (&found, search, "Watched Pot. Item 9. ", None),
+        (&found, search, "Unseen Dagger. Item 10. ", None),
+        (
+            &view(40),
+            |screen| {
+                screen.open_page(FALLING);
+                screen.click_on("Market: ");
+            },
+            "US PvP, Horde",
+            None,
+        ),
+        (
+            &view(40),
+            |screen| {
+                let row = screen.cell(FALLING, "Price");
+                screen.click(row, PointerButton::Secondary);
+            },
+            "Watch",
+            None,
+        ),
+        (&without(FALLING, true), |_| {}, "Undo", Some(view(40))),
+        (&view(40), |_| {}, "Falling Leaf. Falling. ", None),
+        // Its menu stays open
+        (&view(40), |_| {}, "Market: ", None),
+    ];
+    let mut screen = Screen::new(View::default());
+    let now = |screen: &Screen| {
+        let names = screen.things().into_iter().map(|thing| thing.name);
+        (screen.asks.clone(), names.collect::<Vec<_>>())
+    };
+    for (before, open, thing, after) in cases {
+        for part in [0.1, 0.3, 0.5, 0.7, 0.9] {
+            screen.open(before.clone());
+            open(&mut screen);
+            let (before, place) = (now(&screen), screen.thing(thing).rect);
+            let at = pos2(place.left() + place.width() * part, place.center().y);
+            screen.click(at, PointerButton::Primary);
+            if let Some(after) = &after {
+                screen.set(after.clone());
+            }
+            let first = now(&screen);
+            assert_ne!(first, before, "{thing}");
+            screen.click_here(at, PointerButton::Primary);
+            assert_eq!(now(&screen), first, "{thing}, {part}");
+        }
+    }
+
+    // On the same thing, both of them count
+    screen.open(view(40));
+    let star = screen.star(CHEAP).unwrap().center();
+    screen.click(star, PointerButton::Primary);
+    screen.click_here(star, PointerButton::Primary);
+    assert_eq!(screen.asks.len(), 2);
+    // Half a second later, it's another click
+    screen.open_page(WATCHED);
+    let hide = screen.thing("Hide from the dashboard").rect.center();
+    for (frames, asks) in [(20, 0), (30, 1)] {
+        screen.open(found.clone());
+        screen.find("o");
+        screen.click(hide, PointerButton::Primary);
+        assert_eq!(screen.thing(name(WATCHED)).role, Role::Heading);
+        screen.asks.clear();
+        (0..frames).for_each(|_| screen.draw(vec![]));
+        screen.click_here(hide, PointerButton::Primary);
+        assert_eq!(screen.asks.len(), asks, "{frames}");
+    }
+    // A first click right beside a button pressed nothing, and what was pressed before that is long ago
+    for (frames, asks) in [(10, 0), (40, 1)] {
+        screen.open(view(40));
+        screen.open_page(WATCHED);
+        screen.click_on("7 days");
+        (0..frames).for_each(|_| screen.draw(vec![]));
+        let hide = screen.thing("Hide from the dashboard").rect.center_top();
+        let count = screen.asks.len();
+        // A click counts for what's less than 5px away
+        for (up, asks) in [(5.5, 0), (-0.4, asks)] {
+            screen.click_here(hide - vec2(0.0, up), PointerButton::Primary);
+            assert_eq!(screen.asks.len() - count, asks, "{frames}, {up}");
+        }
+    }
+}
+
+#[test]
+fn holding_a_key_down_presses_something_once() {
+    let mut screen = Screen::new(View::default());
+    for key in [Key::Enter, Key::Space] {
+        screen.open(view(40));
+        screen.tab_to("Rising Bread. Signal: Rising. ");
+        screen.hold(key);
+        // The button that leads back would have been next
+        assert_eq!(screen.asks, [Ask::Order(Order::Open(RISING))], "{key:?}");
+        assert!(screen.has("Back to the dashboard"));
+    }
+    screen.open(finding::answer(view(40), "o", &[WATCHED]));
+    screen.find("o");
+    screen.hold(Key::Enter);
+    assert!(screen.has("Back to the dashboard"));
+    screen.click_on("Market: ");
+    screen.hold(Key::Escape);
+    assert!(!screen.has("US PvP, Horde") && screen.has("Back to the dashboard"));
+    // Other keys go on
+    screen.tab_to("Day on the chart");
+    screen.hold(Key::ArrowLeft);
+    assert_eq!(screen.window.state.day, Some(TODAY - 4));
 }
 
 #[test]
@@ -1959,14 +2279,13 @@ fn an_item_that_left_the_table_keeps_its_place() {
 fn the_keyboard_goes_on_where_an_item_left_or_came_back() {
     let mut screen = Screen::new(View::default());
     let change = |screen: &mut Screen, view: View| {
-        screen.window.set(view);
-        screen.draw(vec![]);
-        screen.settle();
+        screen.set(view);
         screen.focus().unwrap()
     };
     for (item, thing, is_hidden) in [
         (RISING, "Watch Rising Bread", true),
         (RISING, "Rising Bread. Signal: Rising. Price", true),
+        (RISING, "Rising Bread. Rising. ", true),
         (WATCHED, "Stop watching Watched Pot", false),
     ] {
         screen.open(view(40));
@@ -1976,8 +2295,14 @@ fn the_keyboard_goes_on_where_an_item_left_or_came_back() {
         assert!(screen.has_ring(undo.rect));
         let row = change(&mut screen, view(40));
         assert_eq!(row.rect.y_range(), screen.star(item).unwrap().y_range());
-        assert_eq!(row.role, Role::Label);
+        assert_eq!(row.role, Role::Link);
     }
+    // Only the item's signal can go too
+    screen.open(view(40));
+    screen.focus_on("Rising Bread. Rising. ");
+    let calm = item_page::with(40, RISING, |item| item.flags.clear());
+    let row = change(&mut screen, calm);
+    assert!(row.name.starts_with("Rising Bread. Price now: "));
     // It stays where it is if that wasn't the item
     screen.focus_on("Watch Cheap Trick");
     for view in [without(RISING, true), view(40)] {
@@ -2014,9 +2339,7 @@ fn a_row_with_the_keyboard_stays_in_sight() {
     let place = items.iter().position(|item| item.id == FALLING).unwrap();
     let falling = items.remove(place);
     items.push(falling);
-    screen.window.set(later);
-    screen.draw(vec![]);
-    screen.settle();
+    screen.set(later);
     assert!(is_in_sight(&screen));
     assert!(screen.details().starts_with("Falling Leaf, "));
 
@@ -2026,20 +2349,13 @@ fn a_row_with_the_keyboard_stays_in_sight() {
     assert!(screen.focus().is_none());
     screen.point(pos2(400.0, 560.0));
     screen.scroll(1000.0);
-    let request = ActionRequest {
-        action: Action::Focus,
-        target_tree: TreeId::ROOT,
-        target_node: row,
-        data: None,
-    };
-    screen.draw(vec![Event::AccessKitActionRequest(request)]);
+    screen.assist(Action::Focus, row, None);
     screen.settle();
     assert!(is_in_sight(&screen));
 }
 
 #[test]
 fn everything_can_be_larger_if_there_is_room() {
-    let ctrl = Modifiers::CTRL.plus(Modifiers::COMMAND);
     let is_close = |a: f32, b: f32| (a - b).abs() < 0.001;
     let mut screen = Screen::new(view(40));
     for (size, most) in [
@@ -2055,7 +2371,7 @@ fn everything_can_be_larger_if_there_is_room() {
         screen.draw(vec![]);
         assert!(is_close(screen.output.pixels_per_point, most - 0.1));
         for _ in 0..3 {
-            screen.press_with(ctrl, Key::Plus);
+            screen.press_with(ctrl(), Key::Plus);
             assert!(is_close(screen.output.pixels_per_point, most), "{size:?}");
         }
         for key in [Key::Num1, Key::Num2, Key::Num3] {

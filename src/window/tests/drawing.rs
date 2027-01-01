@@ -16,7 +16,7 @@ type Line = (Color32, f32, Vec<Place>);
 
 impl Screen {
     /// Every text with its place and colour
-    fn colors(&self) -> Vec<(String, Rect, Color32)> {
+    pub fn colors(&self) -> Vec<(String, Rect, Color32)> {
         let shapes = self.shapes().into_iter();
         let texts = shapes.filter_map(|(clip, shape)| match shape {
             Shape::Text(text) => {
@@ -30,12 +30,83 @@ impl Screen {
     }
 
     /// The colour of a text in some part of the window
-    fn color(&self, part: Rect, words: &str) -> Color32 {
+    pub fn color(&self, part: Rect, words: &str) -> Color32 {
         let texts = self.colors();
         let mut found = texts
             .iter()
             .filter(|(text, place, _)| text == words && part.contains(place.center()));
         found.next().unwrap_or_else(|| panic!("no {words:?}")).2
+    }
+
+    /// If a text in some part of the window is bold
+    pub fn is_bold(&self, part: Rect, words: &str) -> bool {
+        let mut texts = self
+            .shapes()
+            .into_iter()
+            .filter_map(|(_, shape)| match shape {
+                Shape::Text(text) if text.galley.text() == words => Some(text),
+                _ => None,
+            });
+        let text = texts.find(|text| part.contains(text.visual_bounding_rect().center()));
+        let font = &text.unwrap().galley.job.sections[0].format.font_id;
+        *font == look::BODY_BOLD.font()
+    }
+
+    /// The places that have this colour
+    pub fn filled(&self, color: Color32) -> Vec<Rect> {
+        let shapes = self.shapes().into_iter();
+        let filled = shapes.filter_map(|(_, shape)| match shape {
+            Shape::Rect(rect) if rect.fill == color => Some(rect.rect),
+            _ => None,
+        });
+        filled.collect()
+    }
+
+    /// If the lines behind these words stop around them, or there are none
+    pub fn is_clear_around(&self, words: &str) -> bool {
+        let shapes = self.shapes();
+        let is_it = |shape: &Shape| match shape {
+            Shape::Text(text) => text.galley.text() == words,
+            _ => false,
+        };
+        let words = shapes.iter().position(|(_, shape)| is_it(shape)).unwrap();
+        let place = shapes[words].1.visual_bounding_rect();
+        let mut behind = shapes[..words].iter().rev();
+        let last = behind.find(|(_, shape)| {
+            let is_over = shape.visual_bounding_rect().intersects(place);
+            is_over && !matches!(shape, Shape::Text(_))
+        });
+        match last.unwrap().1 {
+            Shape::Rect(rect) => {
+                let place = place.expand2(vec2(2.0, 0.0));
+                rect.fill == look::PANEL && rect.rect.contains_rect(place)
+            }
+            _ => false,
+        }
+    }
+
+    /// If there's a full star in this place
+    pub fn has_full_star(&self, place: Rect) -> bool {
+        self.shapes().into_iter().any(|(_, shape)| match shape {
+            Shape::Mesh(mesh) => {
+                let is_gold = mesh.vertices[0].color == look::GOLD_VALUE;
+                is_gold && place.contains_rect(shape.visual_bounding_rect())
+            }
+            _ => false,
+        })
+    }
+
+    /// Where each panel is, and how large
+    pub fn panels(&self) -> Vec<[f32; 4]> {
+        let shapes = self.shapes().into_iter();
+        let panels = shapes.filter_map(|(_, shape)| match shape {
+            Shape::Rect(rect) if rect.stroke.width == 2.0 && rect.fill == look::PANEL => {
+                let (at, size) = (rect.rect.min, rect.rect.size());
+                Some([at.x, at.y, size.x, size.y])
+            }
+            _ => None,
+        });
+        panels.collect()
     }
 
     /// Where the lines of the chart are
@@ -350,6 +421,7 @@ fn a_chart_with_few_days_says_when_they_start() {
                 let plot = screen.plot();
                 let start = plot.right() - plot.width() * (days - 1) as f32 / (shown - 1) as f32;
                 assert!(plot.contains_rect(place));
+                assert!(screen.is_clear_around(&words), "{days} of {shown}");
                 let is_before = (start - 12.0 - place.right()).abs() < 1.5;
                 assert!(is_before || (place.left() - plot.left() - 8.0).abs() < 1.5);
                 let has_room = start - plot.left() > place.width() + 22.0;
@@ -412,17 +484,6 @@ fn a_line_marks_the_day_that_the_user_is_on() {
 
 #[test]
 fn the_panels_are_where_the_design_has_them() {
-    let panels = |screen: &Screen| -> Vec<_> {
-        let shapes = screen.shapes().into_iter();
-        let panels = shapes.filter_map(|(_, shape)| match shape {
-            Shape::Rect(rect) if rect.stroke.width == 2.0 && rect.fill == look::PANEL => {
-                let (at, size) = (rect.rect.min, rect.rect.size());
-                Some([at.x, at.y, size.x, size.y])
-            }
-            _ => None,
-        });
-        panels.collect()
-    };
     let mut screen = Screen::new(View::default());
     for (days, size, expected) in [
         (
@@ -455,12 +516,12 @@ fn the_panels_are_where_the_design_has_them() {
     ] {
         screen.size = size;
         screen.open(view(days));
-        assert_eq!(panels(&screen), expected, "{days} days, {size:?}");
+        assert_eq!(screen.panels(), expected, "{days} days, {size:?}");
     }
 }
 
 /// The texts beside each other at some height, from left to right, with their colours
-fn beside(screen: &Screen, x: Rangef, y: f32) -> Vec<(String, Color32)> {
+pub fn beside(screen: &Screen, x: Rangef, y: f32) -> Vec<(String, Color32)> {
     let mut texts = screen.colors();
     texts.retain(|(_, place, _)| x.contains(place.left()) && place.y_range().contains(y));
     texts.sort_by(|(_, a, _), (_, b, _)| a.left().total_cmp(&b.left()));
@@ -795,21 +856,8 @@ fn the_small_charts_go_up_and_down_with_the_price() {
 fn a_full_star_means_that_an_item_is_watched() {
     let screen = Screen::new(view(40));
     for (item, is_watched) in [(STEADY, true), (UNSEEN, true), (FALLING, false)] {
-        let place = screen.star(item).unwrap();
-        let mut shapes = screen.shapes().into_iter().filter_map(|(_, shape)| {
-            let is_inside = place.contains_rect(shape.visual_bounding_rect());
-            is_inside.then_some(shape)
-        });
-        let fill = shapes.find_map(|shape| match shape {
-            Shape::Mesh(mesh) => Some(mesh.vertices[0].color),
-            _ => None,
-        });
-        assert_eq!(
-            fill,
-            is_watched.then_some(look::GOLD_VALUE),
-            "{}",
-            name(item)
-        );
+        let star = screen.star(item).unwrap();
+        assert_eq!(screen.has_full_star(star), is_watched, "{}", name(item));
     }
 }
 

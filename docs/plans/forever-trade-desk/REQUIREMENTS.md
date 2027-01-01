@@ -148,7 +148,7 @@ They go by these numbers:
 - If there was no fair price 7 days ago, it's the one from the closest day that had one, at most 3 days away.
 - The normal price and the usual number listed are medians over the item's last 30 days. Today counts too. With an even
   number of days, a median is halfway between the two in the middle, and a half is rounded up.
-- The fair price and the normal price start on an item's second day of prices.
+- The fair price, the normal price and the usual number listed start on an item's second day of prices.
 - Percentages are rounded to whole numbers, and multiples to one decimal, before they're compared with a threshold.
 - Buy, Sell, Falling, Rising and Many listed need 7 days of prices. If a number can't be worked out, its flags stay off.
 - Buy also stays off when there's no telling whether the item is Falling. If the user turns Falling off, Buy doesn't go
@@ -194,6 +194,10 @@ has 90 days of history before February 2027, so that test uses generated data.
 
 The dashboard opens in about 260 of REQ-047's 300 ms (V-061). Nearly all of it is Windows getting the window and the
 graphics driver ready, and the saved data loads at the same time.
+
+The first start of a new version is an exception. NVIDIA's driver then prepares how the window is drawn, which takes
+longer, and the app keeps about 55 MB more until it closes. With an item's page open, that's over REQ-049's 100 MB
+(V-075).
 
 From a file with 90 days of prices, a new scan is on screen within 0.9 seconds (V-061): up to half a second until the
 app notices the file, and 0.4 to read, save and show it. A slower computer may need longer than REQ-051's second.
@@ -297,6 +301,13 @@ From Phase 2.
 | DEC-064 | The app takes an addon's name for an item only if its fonts can write it: up to 100 Latin or Cyrillic letters. An item without such a name has its built-in English one, or goes by its number | For REQ-028. The two fonts have no Korean or Chinese, so those names would be rows of empty boxes. The fonts that come with the computer could write them later |
 | DEC-065 | Ctrl with +, − or 0 makes everything larger, smaller, or as it was, a tenth at a time. On a Mac, that's Cmd. It stops where a part would no longer have room, which is where the window shows as much as the smallest one does. After a restart, everything is its own size again | For REQ-057. Small text is hard to read for some people, and on some screens. egui can do it by itself, but it didn't stop |
 | DEC-066 | What the user picks shows at once. If it can't be saved, it stays on screen, a notice says why, and the app tries again every 10 seconds and when it closes | For REQ-033 and REQ-036. The file can be busy for a moment, or the drive can be full. Nobody should have to click twice |
+| DEC-067 | **Show on the dashboard** takes an item off the hidden list. If it isn't one of the busiest, it also gets a star. It gets none if it wasn't on the dashboard either when the user hid it, which the app knows until it closes | For REQ-033. Without the star, it still wouldn't be on the dashboard. And hiding an item by mistake, then showing it again, changes nothing |
+| DEC-068 | The search finds a text anywhere in a name, or at the start of an ID. Capitals and apostrophes make no difference. An exact name or ID comes first, then the items on the dashboard, then the rest, 8 at most | For REQ-033. What's on the dashboard is most likely what the user means, and eight rows fit in the smallest window |
+| DEC-069 | Enter in the search opens the item that the user moved to. If they haven't moved, it goes by the text that's there: if its results aren't there yet, the app opens the first one as soon as they are | For REQ-057. Otherwise a fast typist would open what the first few letters found, or nothing |
+| DEC-070 | At 1280 × 900, an item's page shows everything at once, and only a long list of price levels scrolls. In a smaller window, the page scrolls as one, and nothing in it scrolls by itself | For REQ-034. With two things that scroll, one inside the other, the wheel does something else depending on where the pointer is |
+| DEC-071 | The price levels mark the price in use only if they're from the same look as that price. When more are listed than the source has levels for, a last row has the rest: "Higher". Once a newer look finds nobody selling the item, there are none left | For REQ-034. ForeverTrading keeps 30 levels at most, and only for items that the player opened there. Older ones can't say which price is in use now, and what they list isn't for sale any more |
+| DEC-072 | The table of sources lists each one that has a price for the item or has scanned its market, also if the app uses nothing from it | For REQ-023 and REQ-035. "Last scan 28 December" says why there's no price from today |
+| DEC-073 | If the first click of a double click presses something, the second one can't press anything else. It counts as a double click for half a second, as in Windows. Holding Enter, Space or Esc is one press | For REQ-057. Many people double-click everything. What the first click opens is often in the same place, so the second one would press that too |
 
 ### Signals instead of sentences
 
