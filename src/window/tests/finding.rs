@@ -1,6 +1,7 @@
 //! Finding an item: the field in the top bar, and the menu under it
 
 use eframe::egui::epaint::ColorMode;
+use eframe::egui::os::OperatingSystem;
 
 use super::*;
 use crate::desk::Found;
@@ -645,12 +646,21 @@ fn there_is_no_search_without_prices() {
 #[test]
 fn the_field_says_which_key_leads_there() {
     let mut screen = screen("o", &ALL);
-    let expected = "Find an item, By: Name or ID, Keys: Ctrl+F";
-    screen.point(screen.thing(FIELD).rect.center());
-    assert_eq!(screen.details(), expected);
-    screen.point(Pos2::ZERO);
+    let keys = [
+        (OperatingSystem::Mac, "Cmd+F"),
+        (OperatingSystem::Windows, "Ctrl+F"),
+    ];
+    for (system, key) in keys {
+        screen.ctx.set_os(system);
+        let expected = format!("Find an item, By: Name or ID, Keys: {key}");
+        screen.point(screen.thing(FIELD).rect.center());
+        assert_eq!(screen.details(), expected);
+        screen.point(Pos2::ZERO);
+        screen.tab_to(FIELD);
+        assert_eq!(screen.details(), expected);
+        screen.press(Key::Escape);
+    }
     screen.tab_to(FIELD);
-    assert_eq!(screen.details(), expected);
     // That's in the way while the menu is open
     screen.type_in("o");
     let menu = screen.on_top();
