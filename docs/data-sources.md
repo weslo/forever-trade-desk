@@ -23,7 +23,7 @@ updated 2026-12-14).
 - Send GET requests to `https://api.undermine.exchange` with `Authorization: ApiKey <key>` and
   `Accept-Encoding: gzip`, which costs fewer points.
 - Say what the app is in each one, which is our own rule (REQ-060):
-  `User-Agent: forever-trade-desk/0.1.0 (+https://github.com/weslo/forever-trade-desk)`.
+  `User-Agent: forever-trade-desk/<version> (+https://github.com/weslo/forever-trade-desk)`.
 - Every answer is wrapped: `{"request": {...}, "result": {...}}`. Prices are in copper. Times are in UTC.
 - The limit is 3,000 points in any hour. The docs don't say what the answer is when you go over it.
 - No key gives 401, and a malformed key gives 403.
@@ -136,7 +136,10 @@ Counted in 72 real files from Forever on Windows, 30 MB in all.
 (`4f85309`) and checked against a real file, the last time on 2026-12-30.
 
 - The table is `ForeverTradingDB`. `realms["<market>"]` holds `days`, `today`, `snaps` and `books`, each keyed by
-  item ID. `names["<language>"][<id>]` holds item names. `watch` is keyed by item ID.
+  item ID. `names["<language>"][<id>]` holds item names. The app takes the English one
+  if it's there, and only names of up to 100 Latin or Cyrillic letters, because its fonts have no others.
+- `watch[<id>]` is an item on the player's watchlist. `added` is the Unix time when they picked it. The addon's own
+  alerts for it, `above`, `below`, `belowQty` and `state`, can be there too.
 - **Skip negative item keys.** They're versions of one piece of gear.
 - Each value is a string. Records are separated by `;`, fields by `,`, and numbers are base 36. A field can be
   empty.

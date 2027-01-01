@@ -1,5 +1,5 @@
-//! Times how long new prices take to get from ForeverTrading's file into the app. REQ-051 says under a second for a new
-//! scan, with the screen that shows them.
+//! Times how long prices take to get from ForeverTrading's file onto the screen. REQ-051 says under a second for a new
+//! scan. It also times how soon the saved ones are there after a start, which is a part of REQ-047.
 //!
 //!   cargo bench --bench import
 //!
@@ -10,14 +10,18 @@
 
 use std::fmt::Write;
 use std::fs;
+use std::hint::black_box;
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use eframe::egui::{Context, Pos2, RawInput, Rect, vec2};
+use forever_trade_desk::clock::Clock;
+use forever_trade_desk::desk::Desk;
 use forever_trade_desk::market::{Market, Source};
 use forever_trade_desk::storage::Storage;
-use forever_trade_desk::watch::{Status, Watcher};
+use forever_trade_desk::window::Window;
 use forever_trade_desk::{forever_trading, saved_file};
 
 const ITEMS: i64 = 7_700;
@@ -84,42 +88,95 @@ fn main() {
 
     drop(storage);
 
-    // By itself, with the time it takes to notice
+    // By itself, from the file to the screen
     let game = folder.join("World of Warcraft/_forever_");
     let account = game.join("WTF").join("Account").join("1#1");
     let path = account.join("SavedVariables").join("ForeverTrading.lua");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let today = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let mut now = today.as_secs() as i64 - 20 * BETWEEN_SCANS;
+    let mut now = today.as_secs() as i64 / MINUTE * MINUTE - 20 * BETWEEN_SCANS;
     fs::write(&path, file(now)).unwrap();
-    let (tell, news) = mpsc::channel();
-    let watcher = Watcher::start(
-        folder.join("watched"),
-        move || Some(game.clone()),
-        move |status| tell.send(status.clone()).unwrap(),
-    );
-    let wait_until_read = |files| {
-        let is_done = |status: &Status| status.files_read == files && status.reading.is_none();
-        while !is_done(&news.recv().unwrap()) {}
-    };
-    let mut files = 1;
-    wait_until_read(files);
+    let mut app = App::start(&folder, &game);
+    app.show_prices_from(now);
     let mut slowest: f64 = 0.0;
+    let mut run = 0;
     let by_itself = median(11, || {
         now += BETWEEN_SCANS;
-        files += 1;
+        run += 1;
         let contents = file(now);
         // It looks every half second, and the game can save at any moment in between
-        thread::sleep(Duration::from_millis(u64::from(files) * 45));
+        thread::sleep(Duration::from_millis(run * 45));
         fs::write(&path, contents).unwrap();
-        let time = time(|| wait_until_read(files));
+        let time = time(|| app.show_prices_from(now));
         slowest = slowest.max(time);
         time
     });
-    watcher.stop();
-    println!("By itself, after the game saves one more: {by_itself:.0} ms (slowest {slowest:.0})");
+    println!("From the game's file to the screen: {by_itself:.0} ms (slowest {slowest:.0})");
+    let draw = median(101, || time(|| app.draw()));
+    println!("Drawing it again: {draw:.1} ms");
+    app.desk.close();
+
+    let start = median(11, || {
+        let mut app = None;
+        let time = time(|| {
+            let app = app.insert(App::start(&folder, &game));
+            app.show_prices_from(now);
+        });
+        app.unwrap().desk.close();
+        time
+    });
+    println!("From a start to the saved prices, without opening a real window: {start:.0} ms");
 
     fs::remove_dir_all(folder).unwrap();
+}
+
+/// The app, but its window is only drawn in memory
+struct App {
+    desk: Desk,
+    /// Says when there's something new to draw
+    wake: Receiver<()>,
+    ctx: Context,
+    window: Window,
+}
+
+impl App {
+    fn start(folder: &Path, game: &Path) -> Self {
+        let (tell, wake) = mpsc::channel();
+        let (own, game) = (folder.join("watched"), game.to_path_buf());
+        let find = move || Some(game.clone());
+        let desk = Desk::start(own, find, move || tell.send(()).unwrap_or_default());
+        let ctx = Context::default();
+        let window = Window::new(&ctx, Clock::default());
+        Self {
+            desk,
+            wake,
+            ctx,
+            window,
+        }
+    }
+
+    /// Draws whatever is new, until that's the prices from some time.
+    fn show_prices_from(&mut self, time: i64) {
+        let mut newest = None;
+        while newest != Some(time) {
+            self.wake.recv().unwrap();
+            if let Some(view) = self.desk.news() {
+                newest = view.dashboard.as_ref().map(|dashboard| dashboard.newest);
+                self.window.set(view);
+                self.draw();
+            }
+        }
+    }
+
+    fn draw(&mut self) {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 900.0))),
+            ..RawInput::default()
+        };
+        let mut output = self.ctx.run_ui(input, |ui| self.window.show(ui));
+        output.textures_delta.clear();
+        black_box(self.ctx.tessellate(output.shapes, output.pixels_per_point));
+    }
 }
 
 /// In milliseconds

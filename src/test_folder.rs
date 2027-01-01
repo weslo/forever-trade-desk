@@ -1,6 +1,6 @@
-//! A folder for a test
+//! A folder for a test, and the file that an addon saves in a made-up game
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::SystemTime;
 use std::{env, fs, process};
@@ -44,4 +44,28 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// Where a game keeps ForeverTrading's file for an account
+pub fn file_of(game: &Path, account: &str) -> PathBuf {
+    let account = game.join("WTF").join("Account").join(account);
+    account.join("SavedVariables").join("ForeverTrading.lua")
+}
+
+/// The addon's file with these prices in it
+pub fn file(prices: &str) -> String {
+    let file = format!(
+        r#"
+ForeverTradingDB = {{
+["realms"] = {{
+["eu-normal-Alliance"] = {{
+["snaps"] = {{
+{prices}
+}},
+}},
+}},
+}}
+"#
+    );
+    file.replace('\n', "\r\n")
 }

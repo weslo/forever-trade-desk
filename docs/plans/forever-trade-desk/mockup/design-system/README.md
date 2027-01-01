@@ -97,6 +97,7 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 - Scroll bars float. They take no room, and show only while the pointer is over a list that goes on.
 - Design for a 1280 × 900 window. The smallest is 960 × 640. There the item's page, Settings and Privacy scroll as one
   page under the top bar. On the dashboard, only its lists scroll.
+- Everything can be made larger, a tenth at a time, until the window shows only as much as the smallest one does.
 
 ## Pointer and keyboard
 
@@ -105,6 +106,8 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 - A click anywhere on an item's row opens the item. A right-click has the rest.
 - Everything works without a mouse. Tab goes through the controls in reading order, with a ring in `focus`. On an item's
   name, the hover details give the whole row at once.
+- When a row moves, the keyboard moves with it, and it stays in sight. When a row leaves, the keyboard goes on to "Undo",
+  and back again.
 - Say a shortcut in the hover details of the control it stands for.
 
 | Key | Does |
@@ -114,12 +117,15 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 | 1, 2 and 3 | Show 7, 30 and 90 days |
 | Left and right | Move along a chart, a day at a time |
 | Up, down and Enter | Pick from a menu |
+| Shift+F10, or the Menu key | Opens the menu of an item's row |
+| Ctrl with +, − or 0, or Cmd on a Mac | Makes everything larger, smaller, or as it was |
 
 ## When something goes wrong
 
 - Show a notice only when there's something the user can do. All other news goes in the status line, and the prices stay
   on screen.
 - Answer a press right under what was pressed, with a message.
+- Give the real reason when the app knows it: "It's damaged.", not "It may be damaged."
 - When something can't be reached, try again without being asked, after 1, 5 and then every 15 minutes, and say when.
 - When Undermine refuses the key, don't try again. Send nothing more until the user adds a key or starts the app again.
 - Keep what the user typed.
@@ -135,8 +141,15 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 - Fill between the thick line and normal with `price-below` or `price-above` at `wash`.
 - Keep the market chart's scale fixed at 30% above and below. A line that goes further gets an arrow where it leaves,
   and dashes along the edge to its name and number.
-- With less history than the view, show the days there are and say when they start.
+- With less history than the view, show the days there are and say when they start: before the lines, or over them at the
+  left if there's no room.
 - With one day, draw no line. Show how many days there are as a bar, with a mark for the day each thing starts.
+- With 2 to 6 days, draw those days, and show under them how many are in the normal price.
+- On a day without a price, a line goes on at the last one, and the hover details call it "Last price".
+- Days are UTC days, shown with local dates, so two of them can have the same date. Write it only once under the chart.
+  In the hover details, the first one says when it ended: "Today, until 16:00".
+- Names beside a chart move apart until none covers another. They never go more than 5px above the chart, where the
+  figures are.
 - On an item's chart, the price is one line, whichever source each day is from. The hover details name the source.
 - On an item's chart, draw thin lines where Buy and Sell start, named at their right ends, with a `field` fill between
   them. The price is outside that band when it's far enough from fair for a flag.

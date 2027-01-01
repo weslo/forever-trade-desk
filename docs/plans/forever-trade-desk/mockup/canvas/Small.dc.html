@@ -344,7 +344,7 @@ class Component extends DCLogic {
     };
   }
   headTip() {
-    return this.tipAt(C.blue, words(MIDDLE[LAST], 'normal'), [['Middle of', '24 items'], ['7 days ago', signed(MIDDLE[LAST - 7])], ['30 days ago', signed(MIDDLE[LAST - 29])], ['Normal price', 'Middle of 30 days']], BOTH);
+    return this.tipAt(C.blue, words(MIDDLE[LAST], 'normal'), [['Middle of', '24 items'], ['7 days ago', signed(MIDDLE[LAST - 7])], ['30 days ago', signed(MIDDLE[LAST - 30])], ['Normal price', 'Middle of 30 days']], BOTH);
   }
   row(i) {
     const { view, watched } = this.state, none = i.listed === 0, now = i.price[LAST];

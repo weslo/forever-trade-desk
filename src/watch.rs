@@ -419,7 +419,7 @@ mod tests {
     use super::*;
     use crate::market::Market;
     use crate::saved_file::MAX_SIZE;
-    use crate::test_folder::Folder;
+    use crate::test_folder::{Folder, file, file_of};
 
     /// 1 January 2100, so the files that a test makes aren't from the future
     const NOW: i64 = 4_102_444_800;
@@ -505,30 +505,6 @@ mod tests {
         let refuse = "BEGIN SELECT raise(ABORT, 'no'); END";
         let trigger = format!("CREATE TRIGGER refuse BEFORE INSERT ON {table} {refuse}");
         saved_data.execute_batch(&trigger).unwrap();
-    }
-
-    /// Where a game keeps ForeverTrading's file for an account
-    fn file_of(game: &Path, account: &str) -> PathBuf {
-        let account = game.join("WTF").join("Account").join(account);
-        account.join("SavedVariables").join("ForeverTrading.lua")
-    }
-
-    /// The addon's file with these prices in it
-    fn file(prices: &str) -> String {
-        let file = format!(
-            r#"
-ForeverTradingDB = {{
-["realms"] = {{
-["eu-normal-Alliance"] = {{
-["snaps"] = {{
-{prices}
-}},
-}},
-}},
-}}
-"#
-        );
-        file.replace('\n', "\r\n")
     }
 
     impl Worker {

@@ -1,7 +1,7 @@
 # Requirements
 
 - **State:** what's on `main` is approved. The owner approves a change by approving its pull request.
-- **Updated:** 2026-12-30
+- **Updated:** 2026-12-31
 - **Source:** the owner's private build plan of 2026-12-29, with [these changes](#changes-to-the-plan),
   [what the design settled](#settled-by-the-design), [what building it settled](#settled-while-building), and the
   owner's later choices: [signals instead of sentences](#signals-instead-of-sentences), and
@@ -146,6 +146,8 @@ They go by these numbers:
 - An item's days are counted back from its own newest price, and the market's from the market's newest. The computer's
   clock isn't used, so the same data always gives the same flags.
 - If there was no fair price 7 days ago, it's the one from the closest day that had one, at most 3 days away.
+- The normal price and the usual number listed are medians over the item's last 30 days. Today counts too. With an even
+  number of days, a median is halfway between the two in the middle, and a half is rounded up.
 - The fair price and the normal price start on an item's second day of prices.
 - Percentages are rounded to whole numbers, and multiples to one decimal, before they're compared with a threshold.
 - Buy, Sell, Falling, Rising and Many listed need 7 days of prices. If a number can't be worked out, its flags stay off.
@@ -154,6 +156,16 @@ They go by these numbers:
 - The list of signals covers every item in the table, so also a watched one that isn't among the 24. Each counts once,
   under its first flag. "Doubted" and "1 of 7 days" aren't in the list, because they only say why there's no signal.
 - The market's numbers and its chart are about the 24 alone. On a day without a price, an item counts with its last one.
+- A change over 7, 30 or 90 days compares the price now with the one from that view's first day. Without one, it goes by
+  the closest day that has a price, at most 3 days away. If there's none either, the change stays blank (DEC-059).
+
+How much the dashboard shows depends on how many of the last 30 days have prices (DEC-060):
+
+| Days | The market | Signals |
+|---|---|---|
+| 1 | What's ready now, and when the rest starts | What it looks for, and that they start on day 7 |
+| 2 to 6 | The chart of those days, and how many are in the normal price | The same |
+| 7 or more | The numbers, and the chart | Every item that has one |
 
 ## Watchlist and trades
 
@@ -180,12 +192,11 @@ They go by these numbers:
 Starting targets. We'll measure them on a release build in Phase 2, and say so if one isn't realistic. No market
 has 90 days of history before February 2027, so that test uses generated data.
 
-An empty window already takes about 250 of REQ-047's 300 ms (V-018). Nearly all of it is Windows getting the window
-and the graphics driver ready, so the saved data has to load at the same time. It can: 90 days of prices for 50 items
-are ready 40 ms after the program starts, and the window opens as fast as before (V-029).
+The dashboard opens in about 260 of REQ-047's 300 ms (V-061). Nearly all of it is Windows getting the window and the
+graphics driver ready, and the saved data loads at the same time.
 
-From a file with 90 days of prices, a new scan is saved within 0.9 seconds (V-051): up to half a second until the app
-notices the file, and a third to read and save it. What's left of REQ-051's second is for drawing.
+From a file with 90 days of prices, a new scan is on screen within 0.9 seconds (V-061): up to half a second until the
+app notices the file, and 0.4 to read, save and show it. A slower computer may need longer than REQ-051's second.
 
 | ID | What | Target | Phase |
 |---|---|---|---|
@@ -277,6 +288,15 @@ From Phase 2.
 | DEC-054 | A file that was read is remembered by its addon, when it changed and how big it is, and never by where it is. After an update of the app, it reads every file again | For REQ-015 and DEC-013. An account's folder can name the player. A new version may find more in a file than the one before |
 | DEC-055 | The game's folder is only remembered if the user picked it. Otherwise the app finds it by itself, and looks again every 10 seconds. An exported copy leaves it out | For REQ-014. Looking takes a tenth of a millisecond (V-047). Without a click, it finds a game that has moved, and goes back to the right one when its drive was gone for a moment. The path can have the user's name in it |
 | DEC-056 | Microsoft's `windows-registry` crate reads the registry, on Windows only | For REQ-014. Rust can't read it by itself, and our own code can't use `unsafe`. The crate is MIT or Apache-2.0, and what it needs was already in the app |
+| DEC-058 | "Listed on most days" means on more than half of the market's days with prices, of the last 30. A hidden item doesn't take one of the 24 places. Until day 7, the built-in items are in the same order, by median price × median quantity, and ones that were never seen come last | For REQ-032. Counting the market's days, not the calendar's, means that days without a scan don't push items out. The rule for the order is the same one all along, so the table doesn't jump on day 7 |
+| DEC-059 | A change over a view stays blank if there's no price from within 3 days of the view's first day | For REQ-031. With 10 days of prices, a change in the last 10 days under the head "30-day change" would be wrong |
+| DEC-060 | With 2 to 6 days of prices, the dashboard shows the chart of those days, and the list of what the flags look for | For REQ-004 and REQ-037. No flag about prices can show before day 7, and an empty list would look like a quiet market |
+| DEC-061 | A day on screen has the local date of its newest price. If only the day of that price is known, it has that day's own date. It's called "Today" only if it's today by the computer's clock, and "None listed" counts its days back from there too. If two days have the same date, the first one says when it ended, such as "Today, until 16:00" | For REQ-022. After a scan in the evening in America, the UTC day is already the next one, so its own date would be tomorrow's. With a scan that morning too, both days are from the same date |
+| DEC-062 | The app shows the market that the user picked, or else the one with the newest price | For REQ-014's rule of asking only when there's no other way. Most people have one market. With two, the newest price is where they played last |
+| DEC-063 | `rfd` opens the window for picking a folder, and eframe's own `clipboard` feature copies an item's name. On Windows, that feature needs two small crates, `clipboard-win` and `error-code`, under the Boost license. Only those two may have it | For REQ-014 and the menu of a row. Rust can do neither by itself, and our own code can't use `unsafe`. `rfd` is MIT. Boost's license is as free as MIT, and asks for nothing from a finished program |
+| DEC-064 | The app takes an addon's name for an item only if its fonts can write it: up to 100 Latin or Cyrillic letters. An item without such a name has its built-in English one, or goes by its number | For REQ-028. The two fonts have no Korean or Chinese, so those names would be rows of empty boxes. The fonts that come with the computer could write them later |
+| DEC-065 | Ctrl with +, − or 0 makes everything larger, smaller, or as it was, a tenth at a time. On a Mac, that's Cmd. It stops where a part would no longer have room, which is where the window shows as much as the smallest one does. After a restart, everything is its own size again | For REQ-057. Small text is hard to read for some people, and on some screens. egui can do it by itself, but it didn't stop |
+| DEC-066 | What the user picks shows at once. If it can't be saved, it stays on screen, a notice says why, and the app tries again every 10 seconds and when it closes | For REQ-033 and REQ-036. The file can be busy for a moment, or the drive can be full. Nobody should have to click twice |
 
 ### Signals instead of sentences
 
@@ -288,7 +308,7 @@ The owner's change to the approved design, from 2026-12-30.
 | DEC-038 | The thresholds start at 20%, and at 3 times the usual number for Many listed. [Fixed rules](#the-numbers-behind-the-signals) work out the numbers they're compared with | Answers Q-009, together with DEC-040. They're a starting point that's easy to remember, and the user can change them |
 | DEC-039 | Buy and Sell come in Phase 5, once REQ-041's test has set their thresholds. Until then, the app leaves out both flags, their lines in Settings, and everything else that marks where they start | The design shows them, but nothing has shown yet that they make money. The other flags only state facts |
 | DEC-040 | The notice about old prices shows once the market's newest price is 48 hours old | Answers the rest of Q-009. Skipping a day of play is normal, and the hover details always say how old a price is |
-| DEC-041 | If the watchlist is empty when the app first reads ForeverTrading, it starts as a copy of the addon's, by item ID. After that, each keeps its own | Answers Q-007. The player has already picked those items, so the app saves them the clicks |
+| DEC-041 | If the watchlist is empty when the app first reads ForeverTrading, it starts as a copy of the addon's, by item ID. That takes in every account's file that was there by then, also one that could only be read later that day. After that, each keeps its own | Answers Q-007. The player has already picked those items, so the app saves them the clicks |
 
 ### Undermine for history, and our own fair price
 
@@ -312,6 +332,7 @@ DEC-041, Q-008 by DEC-022, and Q-009 by DEC-038 and DEC-040.
 |---|---|---|---|
 | Q-002 | What do real Auctionator and Goonberg Terminal files look like? | REQ-009, REQ-024 | The owner supplies one of each before Phase 4 |
 | Q-010 | Does Trades still need a lower limit for items with under a week of prices? They never get a Buy flag now, so nothing would use it | REQ-039 | Proposed: leave it out, in the design too. Decide before Phase 5 |
+| Q-011 | Should an item still have its signals when nobody has seen it for a while? Its numbers go by its own newest price. So one that was last seen 40 days ago can still be Falling today, if no whole scan has come in since. After a whole scan, it's None listed | REQ-058 | Proposed: none once its newest price is more than 7 days older than the market's. Until that's decided, it keeps them |
 
 ## Starting point for testing Buy and Sell
 

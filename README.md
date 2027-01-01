@@ -5,8 +5,8 @@ what things cost, what they usually cost, and what stands out today. Its history
 [Undermine Exchange](https://undermine.exchange), with your own free key. The price right now comes from
 what your auction addons already save. Either one works alone, and everything stays on your computer.
 
-**Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app has been started. So far
-it opens an empty window, and saves new prices from ForeverTrading behind it.
+**Status:** the [design](docs/plans/forever-trade-desk/mockup/README.md) is done, and the app is being built. So far it
+shows the dashboard, with ForeverTrading's prices. An item's own page, the search, the settings and Undermine come next.
 
 ## What it will do
 
@@ -17,8 +17,10 @@ it opens an empty window, and saves new prices from ForeverTrading behind it.
 - Flag what stands out, such as a falling price or an item nobody is selling. Each flag shows the number
   behind it, and you can change its threshold or turn it off.
 - Flag what to buy and sell too, once that has been tested over past prices.
-- Keep your watchlist. If you turn it on, it will also say how many to buy and sell within your limits,
-  and log your trades.
+- Keep your watchlist, starting with the one you have in ForeverTrading. If you turn it on, it will also say how
+  many to buy and sell within your limits, and log your trades.
+- Be as large as you need. Ctrl with + or − changes the size of everything, and Ctrl with 0 resets it. On a Mac, use
+  Cmd.
 
 There's no AI in the app. Every number comes from a fixed rule, so the same prices always give the
 same answer.
@@ -50,9 +52,9 @@ In this order:
 2. [Auctionator](https://www.curseforge.com/wow/addons/auctionator)
 3. [Goonberg Terminal](https://github.com/gusnino123/goonberg)
 
-It finds the game by itself, in Battle.net's list of what's installed, the Windows registry or the usual folders. Then
-it only reads the files that these addons save. It never changes anything in the game's folder, and it never touches
-the running game.
+It finds the game by itself, in Battle.net's list of what's installed, the Windows registry or the usual folders. If
+it can't, it asks you for the folder. Then it only reads the files that these addons save. It never changes anything
+in the game's folder, and it never touches the running game.
 
 ## Privacy
 
@@ -84,4 +86,5 @@ Exchange, and is something about this app a problem for you? Please
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The two fonts are other people's work, under
+[the SIL Open Font License](assets/fonts/README.md).

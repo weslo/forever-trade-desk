@@ -3,9 +3,9 @@
 #   cargo build --release
 #   powershell -ExecutionPolicy Bypass -File tools/speed/measure.ps1
 #
-# It takes less than a minute. The app runs on a second desktop that Windows never shows, so nothing pops up over what
-# you're doing, and your mouse doesn't change the numbers. It gets a made-up game with three accounts to watch, and a
-# folder of its own, so it reads and changes nothing of yours.
+# It takes about a minute. The app runs on a second desktop that Windows never shows, so nothing pops up over what
+# you're doing, and your mouse doesn't change the numbers. It gets a made-up game with three accounts to watch and 90
+# days of prices, and a folder of its own, so it reads and changes nothing of yours.
 param(
     [string]$Program = "$PSScriptRoot/../../target/release/forever-trade-desk.exe",
     [int]$Starts = 20,
@@ -96,12 +96,45 @@ function Get-Field([int]$Number, [byte[]]$Bytes) {
     [byte[]](@($Number * 8 + 2) + $size + $Bytes)
 }
 
+# How ForeverTrading writes a number
+function Get-Base36([long]$Number) {
+    $digits = ''
+    do {
+        $digits = '0123456789abcdefghijklmnopqrstuvwxyz'[$Number % 36] + $digits
+        $Number = [math]::Floor($Number / 36)
+    } while ($Number)
+    $digits
+}
+
+# What ForeverTrading saves after 90 days with the prices of 7,700 items. Every 30th item has the same ones.
+function Get-Prices {
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $today = [math]::Floor(($now - 1577836800) / 86400)
+    $minute = Get-Base36 ([math]::Floor(($now - 1704067200) / 60))
+    $days, $last = @(), @()
+    foreach ($kind in 1..30) {
+        $records = foreach ($day in ($today - 89)..$today) {
+            $price = Get-Base36 (10000 * $kind + $day * $kind * 37 % 3000)
+            "$(Get-Base36 $day),$price,$price,$price,$price,$(Get-Base36 (100 + $day * $kind % 50)),3k"
+        }
+        $days += $records[0..88] -join ';'
+        $last += "$($records[89]),$minute"
+    }
+    $items = 0..7699
+    'ForeverTradingDB = {', '["realms"] = {', '["eu-normal-Alliance"] = {'
+    '["days"] = {', $items.ForEach({ "[$($_ + 2589)] = `"$($days[$_ % 30])`"," }), '},'
+    '["today"] = {', $items.ForEach({ "[$($_ + 2589)] = `"$($last[$_ % 30])`"," }), '},'
+    "[`"meta`"] = {", "[`"lastFull`"] = $now,", '},', '},', '},'
+    '["names"] = {', '["enUS"] = {', $items.ForEach({ "[$($_ + 2589)] = `"Made-up Item $_`"," }), '},', '},', '}'
+}
+
 $folder = Join-Path ([IO.Path]::GetTempPath()) "forever-trade-desk-measure-$PID"
 $text = [Text.Encoding]::UTF8
 foreach ($account in '1#1', '2#1', '3#1') {
     $saved = "$folder/World of Warcraft/_forever_/WTF/Account/$account/SavedVariables"
     New-Item -ItemType Directory $saved | Out-Null
-    [IO.File]::WriteAllText("$saved/ForeverTrading.lua", "`r`nForeverTradingDB = {`r`n}`r`n")
+    $lines = if ($account -eq '1#1') { Get-Prices | ForEach-Object { $_ } } else { 'ForeverTradingDB = {', '}' }
+    [IO.File]::WriteAllText("$saved/ForeverTrading.lua", "`r`n$($lines -join "`r`n")`r`n")
 }
 New-Item -ItemType Directory "$folder/Battle.net/Agent" | Out-Null
 $game = (Get-Field 2 $text.GetBytes('wowf')) + (Get-Field 3 (Get-Field 1 $text.GetBytes("$folder/World of Warcraft")))
@@ -127,6 +160,11 @@ $own = $env:ProgramData, $env:LOCALAPPDATA
 try {
     $env:ProgramData = $env:LOCALAPPDATA = $folder
     $first = Open-App
+    # It reads the prices behind its window
+    do {
+        $before = [HiddenDesktop]::Cycles($first.Handle)
+        Start-Sleep -Milliseconds 500
+    } while ([HiddenDesktop]::Cycles($first.Handle) - $before -gt 100000000)
     Close-App $first
     $times = @(1..$Starts | ForEach-Object {
             $app = Open-App
@@ -149,10 +187,10 @@ try {
     $env:ProgramData, $env:LOCALAPPDATA = $own
     # Nobody could see it or close it there
     if ($running -and -not $running.HasExited) { $running.Kill(); $running.WaitForExit() }
-    $wasUsed = Test-Path "$folder/Forever Trade Desk/forever-trade-desk.db"
+    $size = (Get-Item "$folder/Forever Trade Desk/forever-trade-desk.db" -ErrorAction Ignore).Length
     Remove-Item -Recurse -Force $folder
 }
-if (-not $wasUsed) { throw "The app didn't use the made-up folders." }
+if ($size -lt 10MB) { throw "The app didn't save the made-up prices." }
 
 "Start, first time:      {0:N0} ms" -f $first.StartMs
 "Start, middle of {0}:    {1:N0} ms (fastest {2:N0}, slowest {3:N0})" -f $Starts, $times[[math]::Floor($Starts / 2)], $times[0], $times[-1]

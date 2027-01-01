@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::market::{Doubt, Kind, Market, MarketReport, Price, PriceLevels, Report, Scan};
+use crate::market::{self, Doubt, Kind, Market, MarketReport, Price, PriceLevels, Report, Scan};
 use crate::saved_file::Key::{self, Number, Text};
 use crate::saved_file::{Error, SavedFile, Value};
 
@@ -18,11 +18,16 @@ const MINUTES_FROM: i64 = 1_704_067_200;
 /// It counts days from the start of 2020, by the computer's clock. This is that date at midnight UTC.
 const DAYS_FROM: i64 = 1_577_836_800;
 
+/// The longest watchlist it reads. If there's more, it's the newest items. The dashboard has to load them all.
+const MOST_WATCHED: usize = 1000;
+
 /// Reads everything the app uses from a whole file. `now` is in seconds since 1970, and what's dated later than that
 /// can't be right, so it's left out.
 pub fn read(file: &[u8], now: i64) -> Result<Report, Error> {
     let mut report = Report::default();
     let mut realms: BTreeMap<&[u8], Realm> = BTreeMap::new();
+    // With when each was picked
+    let mut watched = vec![];
     let mut file = SavedFile::new(file);
     while let Some((path, value)) = file.next_value()? {
         let [Text(b"ForeverTradingDB"), path @ ..] = path else {
@@ -36,11 +41,14 @@ pub fn read(file: &[u8], now: i64) -> Result<Report, Error> {
                 // There can be names in several languages, and the app is in English
                 let is_english = language.starts_with(b"en");
                 if let (Some(item), Ok(name)) = (item(*number), str::from_utf8(&name))
-                    && !name.is_empty()
+                    && market::is_name(name)
                     && (is_english || !report.names.contains_key(&item))
                 {
                     report.names.insert(item, name.to_owned());
                 }
+            }
+            ([Text(b"watch"), Number(number), Text(b"added")], Value::Number(added)) => {
+                watched.extend(item(*number).map(|item| (added as i64, item)));
             }
             _ => {}
         }
@@ -62,6 +70,9 @@ pub fn read(file: &[u8], now: i64) -> Result<Report, Error> {
             None => report.unknown.push(name.into()),
         }
     }
+    watched.sort_unstable();
+    let newest = &watched[watched.len().saturating_sub(MOST_WATCHED)..];
+    report.watched = newest.iter().map(|(_, item)| *item).collect();
     Ok(report)
 }
 
@@ -454,10 +465,15 @@ mod tests {
 ["enUS"] = {
 [2589] = "Linen Cloth",
 [4306] = "",
+[14047] = "\a",
 [-7] = "A version of a piece of gear",
 },
 ["frFR"] = {
 [2589] = "Étoffe de lin",
+},
+["koKR"] = {
+[14047] = "룬무늬 옷감",
+[14256] = "지옥매듭 천",
 },
 },
 "#;
@@ -467,6 +483,38 @@ mod tests {
             report.names,
             names.map(|(item, name)| (item, name.into())).into()
         );
+    }
+
+    #[test]
+    fn watched_items_are_in_the_order_they_were_picked() {
+        let watch = r#"["watch"] = {
+[2589] = {
+["added"] = 1797959130,
+["below"] = 100,
+["belowQty"] = 20,
+["state"] = "below",
+},
+[4306] = {
+["added"] = 1797940800,
+},
+[-7] = {
+["added"] = 1797940800,
+},
+[2592] = {
+["above"] = 5,
+},
+[13468] = {
+["added"] = "now",
+},
+},
+"#;
+        assert_eq!(read(&file(watch), NOW).unwrap().watched, [4306, 2589]);
+
+        let many =
+            (1..=1002).map(|item| format!("[{item}] = {{ [\"added\"] = {} }},\n", 5000 - item));
+        let watch = format!("[\"watch\"] = {{\n{}}},\n", many.collect::<String>());
+        let newest: Vec<_> = (1..=1000).rev().collect();
+        assert_eq!(read(&file(&watch), NOW).unwrap().watched, newest);
     }
 
     #[test]

@@ -10,6 +10,11 @@ yanked = "deny"
 
 [licenses]
 allow = ["Apache-2.0", "ISC", "MIT", "Unicode-3.0", "Zlib"]
+# Both are for the clipboard on Windows
+exceptions = [
+    { crate = "clipboard-win", allow = ["BSL-1.0"] },
+    { crate = "error-code", allow = ["BSL-1.0"] },
+]
 
 [bans]
 wildcards = "deny"

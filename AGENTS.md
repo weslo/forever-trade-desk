@@ -4,9 +4,9 @@ Forever Trade Desk is a small, fast, private desktop app for World of Warcraft: 
 house prices from addon files and the Undermine Exchange API. It's built with Rust, egui and one local
 SQLite file, for Windows first and macOS second.
 
-**Where it stands:** the design is approved. The app opens an empty window. Behind it, it finds the game and saves new
-prices from ForeverTrading by itself. It can also work out fair prices, and keep lists and settings, but nothing uses
-that yet. The [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
+**Where it stands:** the design is approved. The app finds the game, reads ForeverTrading's prices by itself, and shows
+them on the dashboard, with the signals and the watchlist. It has no page for an item yet, no search, no settings and no
+Undermine. The [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
 
 ## What matters, in order
 
@@ -57,8 +57,12 @@ work, then the saved copy once the owner approves. The app and its design never 
 
 | Path | What it is |
 |---|---|
-| `src/main.rs` | The app's window |
-| `src/lib.rs` | What the app does behind it |
+| `src/main.rs` | Starts the app, and connects its window with the rest |
+| `src/lib.rs` | Everything else, as a library that the speed tools use too |
+| `src/window.rs`, `src/window/` | What the window shows, and what the user does there: a file for each part. `look.rs` is the design system in code, and `facts.rs` has the hover details |
+| `src/desk.rs` | Works for the window on a thread of its own: loads what it shows, and saves what the user picks |
+| `src/dashboard.rs` | What the dashboard shows of a market |
+| `src/signals.rs` | The numbers behind the signals, the flags, and which items are the busiest |
 | `src/watch.rs` | Reads new prices from the addons' files by itself, on a thread of its own, and says what it's doing |
 | `src/game.rs` | Finds the game on this computer, and where its addons save |
 | `src/saved_file.rs` | Reads the files addons save their data in |
@@ -67,16 +71,20 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `src/storage.rs` | Keeps prices, lists and settings in one SQLite file, and which addon files were read. Says what an item costs now, and what it cost each day. Exports and deletes everything |
 | `src/fair_price.rs` | Works out an item's fair price from its daily prices |
 | `src/items.rs` | The names of the items the dashboard starts with |
+| `src/words.rs`, `src/clock.rs` | How prices, percentages, names, dates and times are written on screen |
+| `src/system.rs` | Opens a page in the browser, or shows a file in its folder |
 | `src/test_folder.rs` | A folder for a test, which is gone when the test ends |
+| `src/test_zone.rs` | Runs a test again in other time zones |
+| `assets/fonts/` | The design's two fonts, with digits that line up, and their licenses. `tools/fonts/line_up_digits.py` made them |
 | `Cargo.toml`, `rust-toolchain.toml` | What it's built from, and the Rust version everyone uses |
 | `deny.toml` | The licenses and sources a dependency may have |
 | `docs/plans/forever-trade-desk/mockup/` | An exact copy of the approved design: every screen, its picture and the design system |
 | `tools/checks/check-private.sh` | Fails if git holds a private file, a saved addon file or a path that names a person |
 | `tools/checks/check-release.sh` | Fails if a release build holds the test port or a path that names a person |
-| `tools/speed/measure.ps1` | Measures a release build's start, idle CPU, memory and size on Windows, with a made-up game and without showing a window |
+| `tools/speed/measure.ps1` | Measures a release build's start, idle CPU, memory and size on Windows, with a made-up game, 90 days of prices and no window on the screen |
 | `tools/speed/saved_file.rs` | Times the reader of saved files |
 | `tools/speed/storage.rs` | Times the storage, and measures how much it grows |
-| `tools/speed/import.rs` | Times an import, from ForeverTrading's file to saved prices, and how soon the app does it by itself |
+| `tools/speed/import.rs` | Times an import, and the whole way from ForeverTrading's file to prices on screen |
 | `tools/fuzz/` | Tries to crash the readers, on Linux or macOS. It's a project of its own, so the app doesn't depend on it |
 | `.githooks/pre-commit` | Runs that check and a secret scan before each commit |
 | `.github/workflows/checks.yml` | Runs both over every commit of a pull request. Builds, tests and lints the app on Windows and macOS, tries to crash its readers, and checks its dependencies |
