@@ -166,7 +166,8 @@ mod tests {
         assert_eq!(find("901"), [901]);
         assert_eq!(find("Item 901"), [901]);
         assert_eq!(find("90"), [5]);
-        for text in ["902", "99999999999999", "-901"] {
+        // "741" is only the end of a number
+        for text in ["902", "741", "99999999999999", "-901"] {
             assert_eq!(find(text), [], "{text}");
         }
         // One that's on a list can always be found

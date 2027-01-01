@@ -1215,6 +1215,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::clock::Clock;
     use crate::fair_price;
     use crate::forever_trading;
     use crate::market::MarketReport;
@@ -1940,6 +1941,24 @@ mod tests {
         let folder = Folder::new("midnight");
         let midnight = Storage::open(&folder.0).unwrap().midnight;
         assert_eq!(midnight, hours * HOUR);
+    }
+
+    #[test]
+    fn a_price_for_a_whole_day_has_the_date_of_that_day() {
+        let test = "storage::tests::a_price_for_a_whole_day_has_the_date_of_that_day";
+        // From Hawaii to Sydney
+        let zones = ["HST10", "UTC0", "JST-9", "AES-10"];
+        if test_zone::each(test, &zones).is_none() {
+            return;
+        }
+        // Undermine's price is saved with the last second of its day
+        let price = Price {
+            kind: Kind::Daily,
+            ..price(2589, MIDNIGHT + DAY - 1, 90, 3)
+        };
+        let price = saved(Source::Undermine, price);
+        let date = Clock::stopped(price.time).day(price.dated());
+        assert_eq!((price.day(), date), (MIDNIGHT / DAY, MIDNIGHT / DAY));
     }
 
     #[test]

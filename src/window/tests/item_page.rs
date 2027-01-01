@@ -1139,6 +1139,22 @@ fn the_sources_say_what_each_price_is_used_for() {
             format!("ForeverTrading: 20g 00s, {}. Past days", day(2))
         ]
     );
+    // Another source has scanned since then. What this one found is still its newest price.
+    let (one, other) = (Source::ForeverTrading, Source::Auctionator);
+    let mut market = dashboard_of(40, |id, ago| {
+        let source = if ago == 0 { other } else { one };
+        let saved = scanned(id, ago, price(id, ago)?);
+        Some(Saved { source, ..saved })
+    });
+    market.scans = vec![(one, SCANNED - DAY), (other, SCANNED)];
+    let yesterday = clock.date(SCANNED - DAY);
+    assert_eq!(
+        rows(market, STEADY),
+        [
+            format!("Auctionator: 8g 00s, {time} today. Price now"),
+            format!("ForeverTrading: 8g 00s, {yesterday}. Past days")
+        ]
+    );
     // A price for all of today doesn't say when it was
     assert_eq!(
         rows(mixed(|_| false), STEADY),
