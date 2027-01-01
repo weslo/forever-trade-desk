@@ -1,6 +1,6 @@
 # The design
 
-How Forever Trade Desk looks, what it does on screen and what it says. The owner approved it on 31 December 2026.
+How Forever Trade Desk looks, what it does on screen and what it says. The owner approved it on 1 January 2027.
 
 ![The dashboard. A row of numbers says that the middle of 24 key commodities is 7% below normal, over a chart of all of them. Beside it is a list of signals, such as Buy, Sell and Falling, each with its number. Under both is a table of prices, with the watchlist first.](pictures/Main.png)
 
@@ -14,8 +14,8 @@ where they start ([DEC-039](../REQUIREMENTS.md#signals-instead-of-sentences)).
 
 | Folder | Holds | Saved from |
 |---|---|---|
-| [`canvas`](canvas) | Every screen and state, each on its own board | The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt), version `1798752136-12df` |
-| [`design-system`](design-system/README.md) | The colours, type, parts and words they share | The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB), version `1798752122-1937` |
+| [`canvas`](canvas) | Every screen and state, each on its own board | The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt), version `1798825038-152c` |
+| [`design-system`](design-system/README.md) | The colours, type, parts and words they share | The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB), version `1798779967-0780` |
 | [`pictures`](pictures) | What each board looks like | |
 
 The live versions are private claude.ai artifacts that only the owner can open. These files are exact copies, and they

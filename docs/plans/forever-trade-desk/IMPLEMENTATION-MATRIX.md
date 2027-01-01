@@ -1,7 +1,7 @@
 # Implementation matrix
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
-- **Updated:** 2026-12-31
+- **Updated:** 2027-01-01
 - **Now:** Phase 2. IMP-010 to IMP-013 and IMP-029 to IMP-032 are done. Next is IMP-014, the settings and the Privacy page
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
@@ -46,7 +46,7 @@ comparison with the design.
 | IMP-029 | An item's newest price of the day from each source, and one price once the day is over | REQ-020 to REQ-022 | Verified: V-042 to V-045 |
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Verified: V-047 to V-052 |
 | IMP-013 | Dashboard, watchlist, and every signal but Buy and Sell | REQ-002 to REQ-004, REQ-014, REQ-016, REQ-017, REQ-022, REQ-029 to REQ-033, REQ-035 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Verified: V-055 to V-069 |
-| IMP-032 | An item's page, and finding an item by name or ID. It was a part of IMP-013, which got too big for one review | REQ-033 to REQ-036, REQ-042 to REQ-044, REQ-057, REQ-058 | Verified: V-070 to V-080 |
+| IMP-032 | An item's page, and finding an item by name or ID. It was a part of IMP-013, which got too big for one review | REQ-033 to REQ-036, REQ-042 to REQ-044, REQ-057, REQ-058 | Verified: V-070 to V-081 |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Planned |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
 | IMP-030 | Undermine for history, and our own fair price: the changed rules and design | REQ-018, REQ-020 to REQ-022, REQ-025, REQ-027, REQ-056, REQ-059 | Verified: V-040, V-041 |
@@ -97,8 +97,8 @@ Gate: the owner approves the release.
 ## Evidence
 
 V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and the ones from V-017 on from Phase 2. V-001 to V-025
-were on 2026-12-29, V-026 to V-054 on 2026-12-30, and the rest on 2026-12-31. Facts and format details are in
-[data sources](../../data-sources.md).
+were on 2026-12-29, V-026 to V-054 on 2026-12-30, V-055 to V-080 on 2026-12-31, and the rest on 2027-01-01. Facts and
+format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
 |---|---|---|---|
@@ -182,6 +182,7 @@ were on 2026-12-29, V-026 to V-054 on 2026-12-30, and the rest on 2026-12-31. Fa
 | V-078 | The finished app, from the outside | The release build with a made-up game, on a desktop that isn't shown. A script searched, opened pages and pressed their buttons through UI Automation, as a screen reader does, and then with real key messages. While a page was open, it saved new prices 32 times | Pass. The new price and its price level were on the open page 390 to 862 ms after the game had saved, every time. Watching, hiding and both ways back work, and the star is still there after a restart. Ctrl+F, a name, the down arrow and Enter open an item, 1 shows 7 days, and Esc goes back |
 | V-079 | What the app depends on | `cargo audit` and `cargo deny` | Pass. The page and the search need no new package. No known security problems, and the three unmaintained ones from V-020 are the same |
 | V-080 | The design with IMP-032's changes | Like V-065 | Pass, with no errors on all 17 boards. Checksums show that the live files are the ones that were checked |
+| V-081 | The saved design, with IMP-032's changes | Like V-069 | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 
