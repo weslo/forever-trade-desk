@@ -189,17 +189,19 @@ How much the dashboard shows depends on how many of the last 30 days have prices
 
 ## Speed
 
-Starting targets. We'll measure them on a release build in Phase 2, and say so if one isn't realistic. No market
-has 90 days of history before February 2027, so that test uses generated data.
+A release build meets every target, on one fast Windows 11 computer with an NVIDIA card (V-095). Nobody has measured a
+slower one or a Mac. No market has 90 days of history before February 2027, so that test uses generated data.
 
-The dashboard opens in about 260 of REQ-047's 300 ms (V-061). Nearly all of it is Windows getting the window and the
-graphics driver ready, and the saved data loads at the same time.
+The dashboard opens in 199 ms, and in 209 at most. Nearly all of it is Windows getting the window and the graphics
+driver ready, and the saved data loads at the same time. While other programs keep the graphics card busy, it's 265 ms,
+and 279 at most (V-097). With the game running, it was 294 ms, and 341 at most, but by a script that slowed every start
+by 70 ms or more (V-096). It hasn't been measured again since.
 
 The first start of a new version is an exception. NVIDIA's driver then prepares how the window is drawn, which takes
 longer, and the app keeps about 55 MB more until it closes. With an item's page open, that's over REQ-049's 100 MB
 (V-075).
 
-From a file with 90 days of prices, a new scan is on screen within 0.9 seconds (V-061): up to half a second until the
+From a file with 90 days of prices, a new scan is on screen within 0.9 seconds (V-095): up to half a second until the
 app notices the file, and 0.4 to read, save and show it. A slower computer may need longer than REQ-051's second.
 
 | ID | What | Target | Phase |
@@ -274,7 +276,7 @@ From Phase 2.
 
 | ID | Decision | Why |
 |---|---|---|
-| DEC-029 | egui draws with `glow`, not `wgpu` | Answers Q-003. The window opens in about 250 ms instead of 400 at best, and the program is smaller and uses less memory (V-018). The drawbacks: `glow` needs a real graphics driver, which a virtual machine may not have, and Apple has marked OpenGL, which it uses, as outdated. As long as the app draws only through egui, changing to `wgpu` later is one line in `Cargo.toml` |
+| DEC-029 | egui draws with `glow`, not `wgpu` | Answers Q-003. The window opens about 200 ms sooner than with `wgpu` at its best, and the program is smaller and uses less than half the memory (V-100). The drawbacks: `glow` needs a real graphics driver, which a virtual machine may not have, and Apple has marked OpenGL, which it uses, as outdated. As long as the app draws only through egui, changing to `wgpu` later is one line in `Cargo.toml` |
 | DEC-030 | The test port is a build feature, `test-port`, that's off by default. A release build with it doesn't compile, and CI searches the finished program for the port's code | For REQ-013. Code that isn't in the program can't be switched on, and the search would catch it coming in some other way |
 | DEC-031 | The app reads saved files of up to 200 MB, with up to 200 tables inside each other | For REQ-009. The design already says 200 MB. A ForeverTrading file with 110 days of prices is about 20 MB, and one at the limit takes under a second (V-024). Lua itself stops at 200 tables, so the game can't read a deeper file either |
 | DEC-032 | The fuzzer is libFuzzer, through the `libfuzzer-sys` crate. It's a program of its own in `tools/fuzz`, so the app doesn't depend on it. GitHub runs it on Linux, and checks its dependencies for everything but their licenses, because libFuzzer's own, NCSA, isn't on the app's list | For REQ-009. It learns from the code that each try reaches, so it gets deep into the reader within seconds (V-023). On Windows it would need more than Rust |
@@ -313,7 +315,7 @@ From Phase 2.
 | DEC-076 | The number beside a threshold counts every item with that flag, and its hover details name them. An item with two flags counts beside both, although the dashboard lists it once | For REQ-058. The threshold decides about all of them |
 | DEC-077 | Leaving out an addon only stops the app from reading it. Its saved prices stay, and the app goes on with them. Ticked again, its file is read at once | For REQ-038. An addon only keeps the last weeks or months, so prices that are deleted here may be gone for good. Undermine's do go, because the app can't keep them for long without it (DEC-011) |
 | DEC-078 | A copy goes to the Downloads folder at once, with the day in its name, and never takes another file's place. The app only asks for a folder if that one can't be used. It never saves one in the game's folder, also not through a link | For REQ-008 and REQ-011. It saves a click, and the downloads are easy to find |
-| DEC-079 | **Delete everything** deletes all of the app's files, or none of them. If another program has one open, they all stay, and the app says what to do. Copies that the user saved stay too, wherever they are | For REQ-008. Otherwise some of the data could stay without anyone noticing. A copy belongs to the user |
+| DEC-079 | **Delete everything** deletes all of the app's files, or none of them. If another program has one open, they all stay, and the app says what to do. Copies that the user saved with the app stay too, wherever they are. A copy of the app's own file that someone made by hand in its folder goes, because it's named like the app's files | For REQ-008. Otherwise some of the data could stay without anyone noticing. A copy that the user saved belongs to them |
 | DEC-080 | When what has the keyboard goes away or turns off, the keyboard goes on to what takes its place, such as the next row. If nothing does, that's the open tab. After a click, it's nowhere | For REQ-057. From nowhere, Tab starts at the top again, and a screen reader has nothing to say |
 | DEC-081 | If the saved data can't be opened, Settings only shows the notice that says so. The Privacy page still works | For REQ-008 and REQ-036. There's nothing to change then, but a damaged file can be deleted |
 

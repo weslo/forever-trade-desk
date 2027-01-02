@@ -233,8 +233,8 @@ pub struct Files {
     pub size: u64,
 }
 
-/// Every file the app made in its folder, even one that's damaged, and the ones that were set aside. A copy that the
-/// user saved there isn't one of them.
+/// Every file in the app's folder that's named like its own. That's also a damaged one, the ones that were set aside,
+/// and a copy of the app's file that the user made by hand. It isn't a copy that they saved there with the app.
 fn own_files(folder: &Path) -> Result<Vec<PathBuf>, Error> {
     let entries = match fs::read_dir(folder) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(vec![]),
@@ -254,9 +254,9 @@ fn own_files(folder: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(files)
 }
 
-/// Deletes every file the app made in its folder. The folder goes as well, unless something else is in it, such as a
-/// copy that the user saved there. Close the saved data first. If another program has one of the files open, they all
-/// stay.
+/// Deletes every file in the app's folder that's named like its own. The folder goes as well, unless something else is
+/// in it, such as a copy that the user saved there with the app. Close the saved data first. If another program has one
+/// of the files open, they all stay.
 pub fn delete_everything(folder: &Path) -> Result<(), Error> {
     let mut files = own_files(folder)?;
     // The file can need its journal as long as it's there, so that goes last
@@ -2864,10 +2864,13 @@ mod tests {
         // A file that the app can't open, with a journal
         fs::write(file(&folder.0), "damaged").unwrap();
         fs::write(journal(&file(&folder.0)), "damaged").unwrap();
-        // And half a copy, because the app was stopped while it made one there
+        // Half a copy, because the app was stopped while it made one there
         let half = "forever-trade-desk-2026-12-27.json.part";
         fs::write(folder.0.join(half), "{").unwrap();
-        assert_eq!(names(&folder).len(), 6);
+        // And one of the app's own file, made by hand
+        let by_hand = "forever-trade-desk - Copy.db";
+        fs::copy(file(&folder.0), folder.0.join(by_hand)).unwrap();
+        assert_eq!(names(&folder).len(), 7);
         delete_everything(&folder.0).unwrap();
         assert!(!folder.0.exists());
         // There's nothing left to delete
@@ -2911,6 +2914,28 @@ mod tests {
             let storage = Storage::open(&folder.0).unwrap();
             assert_eq!(storage.items_on(List::Watchlist).unwrap(), [2589]);
         }
+        delete_everything(&folder.0).unwrap();
+        assert!(!folder.0.exists());
+    }
+
+    /// A Mac deletes a file that's open, but none in a folder that can't be changed.
+    #[cfg(unix)]
+    #[test]
+    fn either_everything_is_deleted_or_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = Folder::new("delete-later");
+        drop(Storage::open(&folder.0).unwrap());
+        drop(Storage::open_new(&folder.0).unwrap());
+        let all = names(&folder);
+        let allow = |mode| {
+            fs::set_permissions(&folder.0, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(0o500);
+        let result = delete_everything(&folder.0);
+        allow(0o700);
+        assert!(matches!(result, Err(Error::System(_))), "{result:?}");
+        assert_eq!(names(&folder), all);
         delete_everything(&folder.0).unwrap();
         assert!(!folder.0.exists());
     }
