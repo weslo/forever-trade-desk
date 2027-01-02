@@ -3,6 +3,7 @@
 use eframe::egui::Mesh;
 use eframe::egui::epaint::{ColorMode, PathShape};
 
+use super::super::settings::WRONG_FOLDER;
 use super::*;
 
 /// How far the days are under the lines of the chart
@@ -94,6 +95,21 @@ impl Screen {
             }
             _ => false,
         })
+    }
+
+    /// The color of a star's line
+    pub fn star_line(&self, place: Rect) -> Option<Color32> {
+        self.shapes()
+            .into_iter()
+            .find_map(|(_, shape)| match shape {
+                Shape::Path(path) if place.contains_rect(shape.visual_bounding_rect()) => {
+                    match path.stroke.color {
+                        ColorMode::Solid(color) => Some(color),
+                        ColorMode::UV(_) => None,
+                    }
+                }
+                _ => None,
+            })
     }
 
     /// Where each panel is, and how large
@@ -772,20 +788,26 @@ fn a_very_long_number_is_there_without_its_bar() {
 #[test]
 fn a_step_that_is_done_has_a_tick() {
     let mut screen = Screen::new(View::default());
-    for is_installed in [false, true] {
-        let addons = [Source::ForeverTrading];
+    for (is_installed, is_left_out) in [(false, false), (true, false), (true, true)] {
+        let addons = [Source::ForeverTrading].into_iter();
         let status = Status {
             game: found(),
-            installed: addons.into_iter().filter(|_| is_installed).collect(),
+            installed: addons.clone().filter(|_| is_installed).collect(),
             ..Status::default()
+        };
+        let settings = Settings {
+            left_out: addons.filter(|_| is_left_out).collect(),
+            ..Settings::default()
         };
         screen.open(View {
             status,
+            settings: Some(settings),
             ..View::default()
         });
         let steps = [
             "ForeverTrading is installed.",
             "Install ForeverTrading.",
+            "Tick ForeverTrading in Settings.",
             "Open the auction house in the game and let it scan.",
             "Type /reload, or log out.",
         ];
@@ -794,7 +816,7 @@ fn a_step_that_is_done_has_a_tick() {
             let row = screen.thing(words).rect;
             let place =
                 Rect::from_center_size(row.left_center() + vec2(11.0, 0.0), vec2(22.0, 22.0));
-            let is_done = n == 0 && is_installed;
+            let is_done = n == 0 && is_installed && !is_left_out;
             let shapes = screen.shapes();
             let line = shapes.iter().find_map(|(_, shape)| match shape {
                 Shape::Rect(step) if step.rect == place => Some(step.stroke),
@@ -859,6 +881,81 @@ fn a_full_star_means_that_an_item_is_watched() {
         let star = screen.star(item).unwrap();
         assert_eq!(screen.has_full_star(star), is_watched, "{}", name(item));
     }
+}
+
+/// Only what's in a panel says how high it is, so the panel is made after that, but painted before it.
+#[test]
+fn nothing_is_painted_over_a_text() {
+    in_every_state(BIG, 1.0, |screen, _| {
+        // A menu is over the page
+        if !screen.on_top().is_empty() {
+            return;
+        }
+        let shapes = screen.shapes();
+        for (n, painted) in shapes.iter().enumerate() {
+            let Some((text, place)) = text_in(painted) else {
+                continue;
+            };
+            let is_over_it = |(clip, shape): &(Rect, &Shape)| match shape {
+                Shape::Rect(face) => {
+                    let face_place = face.rect.intersect(*clip);
+                    face.fill.is_opaque() && face_place.contains(place.center())
+                }
+                _ => false,
+            };
+            assert!(!shapes[n + 1..].iter().any(is_over_it), "{text:?}");
+        }
+    });
+}
+
+#[test]
+fn what_went_wrong_has_a_sign_and_is_said_at_once() {
+    let check = |screen: &Screen, words: &str| {
+        let warning = screen.thing(words);
+        let (role, live) = (warning.role, warning.live);
+        assert_eq!(
+            (role, live),
+            (Role::Alert, Some(Live::Assertive)),
+            "{words}"
+        );
+        let middle = warning.rect.left_top() + vec2(-19.0, 11.0);
+        let place = Rect::from_center_size(middle, Vec2::splat(18.0));
+        let signs = screen
+            .shapes()
+            .into_iter()
+            .filter(|(_, shape)| match shape {
+                Shape::Path(path) => {
+                    let is_gold = path.stroke.color == ColorMode::Solid(look::GOLD);
+                    path.closed && is_gold && place.contains_rect(shape.visual_bounding_rect())
+                }
+                _ => false,
+            });
+        assert_eq!(signs.count(), 1, "{words}");
+    };
+    let mut screen = Screen::new(settings::without_source(view(40)));
+    screen.go_to(Tab::Settings);
+    check(&screen, "No source is on, so prices won’t update.");
+    screen.answer(Answer::WrongFolder);
+    check(&screen, WRONG_FOLDER);
+
+    screen.go_to(Tab::Privacy);
+    let why = String::from("the drive is full");
+    let (folder, is_in_use) = (Some("C:/Made up".into()), true);
+    let to = [
+        (folder, "Couldn’t save the copy in Made up. "),
+        (None, "Couldn’t read your saved data. "),
+    ];
+    for (folder, words) in to {
+        let why = why.clone();
+        screen.answer(Answer::NotCopied { folder, why });
+        check(&screen, words);
+    }
+    screen.answer(Answer::NotDeleted { is_in_use, why });
+    check(&screen, "Couldn’t delete the app’s file. ");
+
+    screen.open(settings::empty(Game::Missing));
+    screen.answer(Answer::WrongFolder);
+    check(&screen, WRONG_FOLDER);
 }
 
 #[test]

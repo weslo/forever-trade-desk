@@ -73,8 +73,8 @@ pub fn pages() -> Vec<Case> {
     let page = |view, item, words| Case {
         view,
         page: Some(item),
-        typed: "",
         words,
+        ..Case::default()
     };
     let many_levels: Vec<_> = (0..30).map(|n| (300_000 + n * 1_000, 17)).collect();
     let many_levels = with(40, MANY, |item| item.levels = levels(MANY, &many_levels));
@@ -350,7 +350,7 @@ fn the_keyboard_goes_back_to_where_it_was() {
             // It goes on at the button that leads back, which says nothing by itself
             let focus = screen.focus().unwrap();
             assert_eq!((&*focus.name, &*screen.details()), (back, ""));
-            assert!(screen.has_ring(focus.rect));
+            assert!(screen.has_ring(&focus));
             match way {
                 "Esc" => screen.press(Key::Escape),
                 "button" => screen.press(Key::Enter),
@@ -431,7 +431,7 @@ fn the_keyboard_stays_where_it_is_when_something_around_it_changes() {
         screen.set(after);
         let focus = screen.focus().unwrap();
         assert!(focus.name.starts_with(thing), "{}", focus.name);
-        assert!(screen.has_ring(focus.rect));
+        assert!(screen.has_ring(&focus));
     }
     // Another figure takes the place of the change, and the other way around
     let change = "30-day change: ";
@@ -480,8 +480,6 @@ fn the_pointer_goes_back_without_the_keyboard() {
         }
         assert!(screen.has("Signals"), "{way}");
         assert!(screen.focus().is_none(), "{way}");
-        // The tab is only for going back
-        assert_eq!(screen.thing("Dashboard").role, Role::Label);
     }
 }
 
@@ -608,7 +606,7 @@ fn a_long_name_leaves_room_for_the_rest() {
         // The keyboard only stops at a name that's cut off
         screen.point(Pos2::ZERO);
         let title = screen.tab_to(long);
-        assert!(screen.has_ring(title.rect));
+        assert!(screen.has_ring(&title));
         assert_eq!(screen.details(), whole);
         screen.open(falling());
         screen.open_page(FALLING);
@@ -695,7 +693,7 @@ fn only_an_items_first_price_is_called_that() {
 #[test]
 fn a_page_keeps_what_it_has_until_the_desk_knows_that_it_is_open() {
     // The search found an item that isn't on the dashboard
-    let mut found = finding::answer(view(40), "many", &[MANY]);
+    let mut found = finding::answer_to(view(40), "many", &[MANY]);
     let market = Arc::make_mut(found.dashboard.as_mut().unwrap());
     market.items.retain(|item| item.id != MANY);
     let mut screen = Screen::new(found.clone());
@@ -843,7 +841,7 @@ fn everything_on_a_page_has_its_details() {
         ),
         (
             "Hide from the dashboard",
-            &"Hide from the dashboard, Dashboard: Leaves the list, Watchlist: Not on it, New prices: Still come in, Undo it here".into(),
+            &"Hide from the dashboard, Dashboard: Leaves the list, Watchlist: Not on it, New prices: Still come in, Undo it here or in Settings".into(),
         ),
         (
             "90 days",
@@ -1060,7 +1058,7 @@ fn the_details_of_other_items_say_what_is_different() {
         (CHEAP, "Leaves the list", "Not on it"),
     ] {
         let words = format!(
-            "Hide from the dashboard, Dashboard: {dashboard}, Watchlist: {watchlist}, New prices: Still come in, Undo it here"
+            "Hide from the dashboard, Dashboard: {dashboard}, Watchlist: {watchlist}, New prices: Still come in, Undo it here or in Settings"
         );
         check(&market, item, "Hide from the dashboard", &words);
     }
@@ -1069,9 +1067,9 @@ fn the_details_of_other_items_say_what_is_different() {
             (item.is_watched, item.is_hidden) = (false, is_hidden);
         })
     };
-    let words = "Hide from the dashboard, Dashboard: Stays off it, Watchlist: Not on it, New prices: Still come in, Undo it here";
+    let words = "Hide from the dashboard, Dashboard: Stays off it, Watchlist: Not on it, New prices: Still come in, Undo it here or in Settings";
     check(&change(false), WATCHED, "Hide from the dashboard", words);
-    let words = "Hidden from the dashboard, Dashboard: Hidden, Watchlist: Not on it, New prices: Still come in, Undo it here";
+    let words = "Hidden from the dashboard, Dashboard: Hidden, Watchlist: Not on it, New prices: Still come in, Undo it here or in Settings";
     check(&change(true), WATCHED, "Show on the dashboard", words);
 }
 

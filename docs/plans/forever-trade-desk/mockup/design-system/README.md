@@ -8,7 +8,8 @@ doing. It looks quiet, dark and close to the game's own panels: thin grey border
   away, so anyone can check it.
 - Buy, Sell, Falling, Rising and Many listed have a threshold in Settings, where it can be changed or turned off. The
   other flags are always on.
-- Turning a flag off also takes away what marks where it starts: in the gauges, on the chart and in the price levels.
+- Turning a flag off also takes away what marks where it starts: in the gauges, on the chart, in the price levels and
+  under the list of signals. Hover details then say "Off" in place of the threshold.
 - Go by the rounded number on screen, so a flag never disagrees with the number beside it.
 - A list shows an item's first flag, in the order below. The item's own page shows them all.
 - When there's too little to judge by, that's a flag too: "Doubted" or "1 of 7 days". Buy and Sell stay off meanwhile.
@@ -55,6 +56,9 @@ history, and an addon has the price right now. Where both are named, Undermine c
 for an item, the Sources table on its page says when it last scanned instead. The table also says what each one is used
 for: "Price now", "Past days" or "Both", or "All prices" when no other source has any. While nobody is selling an item,
 there's no price now.
+
+Leaving a source out only stops the app from reading it. The prices it brought stay, and the status line says that it's
+left out.
 
 Three times are easy to mix up. A price was *scanned* in the game, its file was *read* by the app, and Undermine was
 *checked*. Give a price the time it was scanned, never the time its file was read.
@@ -109,17 +113,19 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 - Everything works without a mouse. Tab goes through the controls in reading order, with a ring in `focus`. On an item's
   name, the hover details give the whole row at once.
 - When a row moves, the keyboard moves with it, and it stays in sight. When a row leaves, the keyboard goes on to "Undo",
-  and back again.
+  and back again. In Settings, it goes on to the next row.
+- The keyboard is never nowhere. When what it's on goes away or turns off, and nothing takes its place, it goes on at the
+  tab of the open page.
 - Ctrl+F picks out what's in the search, so typing replaces it. Esc empties the search, and the keyboard goes back to where
   it was. Tab, or a click anywhere else, closes its menu and keeps what was typed.
 - A double click presses one thing. When its first click opens something else in the same place, the second one does
-  nothing there. Holding Enter, Space or Esc is one press too.
+  nothing there. Holding Enter, Space or Esc is one press too, and never presses what takes that control's place.
 - Say a shortcut in the hover details of the control it stands for.
 
 | Key | Does |
 |---|---|
 | Ctrl+F, or Cmd+F on a Mac | Finds an item |
-| Esc | Closes a menu or the search, or goes back to the dashboard |
+| Esc | Closes a menu or the search, takes back a question, or goes back: from an item to where it was opened, and from there to the dashboard |
 | 1, 2 and 3 | Show 7, 30 and 90 days |
 | Left and right | Move along a chart, a day at a time |
 | Up, down and Enter | Pick from a menu |
@@ -130,13 +136,14 @@ for thousands, one decimal for a multiple (`3.2×`), and local dates and times.
 
 - Show a notice only when there's something the user can do. All other news goes in the status line, and the prices stay
   on screen.
-- Answer a press right under what was pressed, with a message.
+- Answer a press right under what was pressed, with a message. When that's out of sight, scroll just far enough.
 - Give the real reason when the app knows it: "It's damaged.", not "It may be damaged."
 - When something can't be reached, try again without being asked, after 1, 5 and then every 15 minutes, and say when.
 - When Undermine refuses the key, don't try again. Send nothing more until the user adds a key or starts the app again.
 - Keep what the user typed.
-- Before deleting, ask once in the same place. Put the safe button where the first one was, so a double click can't
-  delete anything.
+- Before deleting, ask once in the same place, with the whole question in sight. Put the safe button where the first one
+  was, so a double click can't delete anything.
+- Delete everything or nothing. A copy that the user saved is theirs, and it's never deleted.
 - After deleting, bring nothing back until the user says so.
 
 ## Charts

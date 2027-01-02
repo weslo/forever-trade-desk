@@ -3,10 +3,11 @@
 use eframe::egui::{Align, Id, Rect, Role, ScrollArea, Ui, pos2, vec2};
 
 use super::State;
-use super::facts::{Facts, with_name};
+use super::facts::{self, Facts, with_name};
 use super::look;
 use super::page;
 use super::parts;
+use super::settings::{self, Part};
 use crate::dashboard::Item;
 use crate::signals::{Flag, WEEK};
 use crate::words::{change, limit, money, times};
@@ -140,8 +141,8 @@ fn show_item(
 /// The flags with their thresholds
 fn looks_for(ui: &Ui, inner: Rect, top: f32, height: f32, side: f32, facts: &Facts) {
     let limits = &facts.dashboard.thresholds;
-    let trend = format!("{}% in 7 days", limits.trend);
-    let many = format!("{} usual", limit(limits.many));
+    let trend = facts::trend_starts(limits.trend);
+    let many = facts::many_starts(limits.many);
     let rows: [(&[&str], String); 2] = [(&["Falling", "Rising"], trend), (&["Many listed"], many)];
     let painter = ui.painter();
     let mut top = top;
@@ -164,23 +165,41 @@ fn looks_for(ui: &Ui, inner: Rect, top: f32, height: f32, side: f32, facts: &Fac
     }
 }
 
+/// The thresholds that are on, which lead to where the user can change them
 fn thresholds(ui: &Ui, rect: Rect, side: f32, facts: &Facts, state: &mut State) {
     let painter = ui.painter();
     parts::line(painter, rect.x_range(), rect.top(), look::LINE);
+    let details = facts.thresholds();
+    let id = ui.scope_id().with("thresholds");
+    let control = parts::control(ui, id, rect, Role::Link, &details.words());
+    if parts::is_pressed(&control) {
+        settings::open_at(Part::Thresholds, &control, state);
+    }
     let limits = &facts.dashboard.thresholds;
     let y = rect.center().y;
+    let (at, style) = (pos2(rect.right() - side, y), look::SMALL);
+    let blue = if control.hovered() {
+        look::BLUE_HOVER
+    } else {
+        look::BLUE
+    };
+    let link = parts::text(painter, at, Align::Max, style, blue, "Thresholds");
+    parts::underline(painter, link, style, blue);
     let mut left = rect.left() + side;
+    let trend = limits.trend.start();
     for (label, threshold) in [
-        ("7 days ", format!("±{}%", limits.trend)),
-        ("Listed ", limit(limits.many)),
+        ("7 days ", trend.map(|percent| format!("±{percent}%"))),
+        ("Listed ", limits.many.start().map(limit)),
     ] {
+        let Some(threshold) = threshold else {
+            continue;
+        };
         let pieces = [
             (look::SMALL, look::TEXT_MUTED, label),
             (look::SMALL_BOLD, look::TEXT_SOFT, &threshold),
         ];
         left = parts::pieces(painter, pos2(left, y), &pieces) + 18.0;
     }
-    let details = facts.thresholds();
-    parts::say(ui, "thresholds", rect, Role::Label, &details.words());
-    state.hover.explain_on(ui, rect, || details);
+    state.hover.explain_control(ui, &control, || details);
+    parts::focus_ring(ui, &control, true);
 }

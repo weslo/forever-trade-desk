@@ -5,8 +5,8 @@ house prices from addon files and the Undermine Exchange API. It's built with Ru
 SQLite file, for Windows first and macOS second.
 
 **Where it stands:** the design is approved. The app finds the game, reads ForeverTrading's prices by itself, and shows
-them on the dashboard, with the signals and the watchlist. Each item has its own page, and a search finds it. There are
-no settings yet, and no Undermine. The
+them on the dashboard, with the signals and the watchlist. Each item has its own page, and a search finds it. Settings
+and the Privacy page are there too, but no Undermine yet. The
 [implementation matrix](docs/plans/forever-trade-desk/IMPLEMENTATION-MATRIX.md) says what's next.
 
 ## What matters, in order
@@ -61,7 +61,7 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `src/main.rs` | Starts the app, and connects its window with the rest |
 | `src/lib.rs` | Everything else, as a library that the speed tools use too |
 | `src/window.rs`, `src/window/` | What the window shows, and what the user does there: a file for each part. `look.rs` is the design system in code, and `facts.rs` has the hover details |
-| `src/desk.rs` | Works for the window on a thread of its own: loads what it shows, and saves what the user picks |
+| `src/desk.rs` | Works for the window on a thread of its own: loads what it shows, and saves what the user picks. Also saves a copy of everything, or deletes it |
 | `src/dashboard.rs` | What the window shows of a market and its items |
 | `src/search.rs` | Finds items by name or ID |
 | `src/signals.rs` | The numbers behind the signals, the flags, and which items are the busiest |
@@ -72,9 +72,9 @@ work, then the saved copy once the owner approves. The app and its design never 
 | `src/market.rs` | What a source can say about a market. Each reader makes this, and the storage keeps it |
 | `src/storage.rs` | Keeps prices, lists and settings in one SQLite file, and which addon files were read. Says what an item costs now, and what it cost each day. Exports and deletes everything |
 | `src/fair_price.rs` | Works out an item's fair price from its daily prices |
-| `src/items.rs` | The names of the items the dashboard starts with |
+| `src/items.rs` | The items the app knows without an addon, and their names. The dashboard starts with some of them |
 | `src/words.rs`, `src/clock.rs` | How prices, percentages, names, dates and times are written on screen |
-| `src/system.rs` | Opens a page in the browser, or shows a file in its folder |
+| `src/system.rs` | Opens a page in the browser, or shows a file in its folder. Finds the Downloads folder |
 | `src/test_folder.rs` | A folder for a test, which is gone when the test ends |
 | `src/test_zone.rs` | Runs a test again in other time zones |
 | `assets/fonts/` | The design's two fonts, with digits that line up, and their licenses. `tools/fonts/line_up_digits.py` made them |

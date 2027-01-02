@@ -28,17 +28,56 @@ const ENOUGH_LISTED: u32 = 30;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thresholds {
     /// For Falling and Rising: how far the fair price moved in 7 days, in percent
-    pub trend: i64,
+    pub trend: Threshold,
     /// For Many listed: how many times as many as usual, in tenths
-    pub many: i64,
+    pub many: Threshold,
 }
 
 impl Default for Thresholds {
     fn default() -> Self {
         Self {
-            trend: 20,
-            many: 30,
+            trend: Threshold::on(20),
+            many: Threshold::on(30),
         }
+    }
+}
+
+/// A number where a flag starts. The user can change it, or turn the flag off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Threshold {
+    /// At least 1. While the flag is off, this is where it would start.
+    pub number: i64,
+    pub is_on: bool,
+}
+
+/// What's after the number of one that's off, when it's saved
+const OFF: &str = ", off";
+
+impl Threshold {
+    pub const fn on(number: i64) -> Self {
+        let is_on = true;
+        Self { number, is_on }
+    }
+
+    /// Where the flag starts. It's nothing if the flag is off.
+    pub fn start(self) -> Option<i64> {
+        self.is_on.then_some(self.number)
+    }
+
+    /// How it's saved, such as "25" or "25, off"
+    pub fn text(self) -> String {
+        let off = if self.is_on { "" } else { OFF };
+        format!("{}{off}", self.number)
+    }
+
+    /// It's nothing if the text isn't one.
+    pub fn from_text(text: &str) -> Option<Self> {
+        let off = text.strip_suffix(OFF);
+        let number = off.unwrap_or(text).parse().ok()?;
+        let is_on = off.is_none();
+        (1..10_000)
+            .contains(&number)
+            .then_some(Self { number, is_on })
     }
 }
 
@@ -151,10 +190,14 @@ impl Numbers {
             .filter(|_| has_a_week)
             .unwrap_or_default();
         let is_doubted = matches!(self.state, Some(State::Doubted { .. }));
+        let has_passed = |threshold: Threshold, number| {
+            let start = threshold.start();
+            start.is_some_and(|start| number >= start)
+        };
         let flags = [
-            (trend <= -thresholds.trend, Flag::Falling),
-            (trend >= thresholds.trend, Flag::Rising),
-            (times >= thresholds.many, Flag::ManyListed),
+            (has_passed(thresholds.trend, -trend), Flag::Falling),
+            (has_passed(thresholds.trend, trend), Flag::Rising),
+            (has_passed(thresholds.many, times), Flag::ManyListed),
             (is_doubted, Flag::Doubted),
             (!has_a_week, Flag::FewDays(self.days)),
         ];
@@ -314,14 +357,52 @@ mod tests {
 
     #[test]
     fn a_flag_goes_by_its_own_threshold() {
-        let thresholds = Thresholds { trend: 5, many: 12 };
-        for (fair, listed, expected) in [
-            (960, 114, vec![]),
-            (950, 115, vec![Flag::Falling, Flag::ManyListed]),
-            (1050, 100, vec![Flag::Rising]),
+        let (trend, many) = (Threshold::on(5), Threshold::on(12));
+        let off = |threshold| Threshold {
+            is_on: false,
+            ..threshold
+        };
+        for (fair, listed, trends, manies) in [
+            (960, 114, vec![], vec![]),
+            (950, 115, vec![Flag::Falling], vec![Flag::ManyListed]),
+            (1040, 124, vec![], vec![Flag::ManyListed]),
+            (1050, 100, vec![Flag::Rising], vec![]),
         ] {
             let numbers = week(fair, listed, State::Listed);
-            assert_eq!(numbers.flags(&thresholds), expected);
+            let flags = |trend, many| numbers.flags(&Thresholds { trend, many });
+            assert_eq!(flags(trend, many), [&trends[..], &manies].concat());
+            // Without its threshold, a flag is gone, however far the number is
+            assert_eq!(flags(off(trend), many), manies);
+            assert_eq!(flags(trend, off(many)), trends);
+            assert_eq!(flags(off(trend), off(many)), []);
+        }
+        // The other flags have none
+        let thresholds = Thresholds {
+            trend: off(trend),
+            many: off(many),
+        };
+        let gone = week(1000, 0, State::Gone);
+        assert_eq!(gone.flags(&thresholds), [Flag::NoneListed]);
+        let doubted = numbers(&[1000], 900, State::Doubted { since: 0 });
+        let expected = [Flag::Doubted, Flag::FewDays(1)];
+        assert_eq!(doubted.flags(&thresholds), expected);
+    }
+
+    #[test]
+    fn a_threshold_is_saved_with_its_number() {
+        for (number, is_on, text) in [
+            (25, true, "25"),
+            (1, false, "1, off"),
+            (9_990, true, "9990"),
+        ] {
+            let threshold = Threshold { number, is_on };
+            assert_eq!(threshold.text(), text);
+            assert_eq!(Threshold::from_text(text), Some(threshold));
+        }
+        for wrong in [
+            "", "off", "0", "-5", "2.5", "10000", "20 off", ", off", "20, on",
+        ] {
+            assert_eq!(Threshold::from_text(wrong), None, "{wrong}");
         }
     }
 

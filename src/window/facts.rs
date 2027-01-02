@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use eframe::egui::Color32;
 
+use super::Tab;
 use super::levels::Level;
 use super::look;
 use super::parts::Details;
@@ -12,7 +13,7 @@ use crate::clock::{Clock, DAY};
 use crate::dashboard::{Dashboard, Item, NEAR};
 use crate::fair_price;
 use crate::market::{Kind, PriceLevels, Source};
-use crate::signals::{self, Flag, MONTH, Numbers, WEEK};
+use crate::signals::{self, Flag, MONTH, Numbers, Threshold, Thresholds, WEEK};
 use crate::storage::{Now, Saved, State};
 use crate::words::{self, about, change, compared, count, limit, money, number_of, times};
 
@@ -57,6 +58,55 @@ fn line(label: impl Into<String>, value: impl Into<String>) -> (String, String) 
 pub fn with_name(mut details: Details, item: &Item) -> Details {
     details.lines.insert(0, line(&item.name, ""));
     details
+}
+
+/// Where a flag starts, or that it's off
+fn starts(threshold: Threshold, words: impl Fn(i64) -> String) -> String {
+    threshold.start().map_or_else(|| "Off".into(), words)
+}
+
+/// Where Falling and Rising start
+pub fn trend_starts(threshold: Threshold) -> String {
+    starts(threshold, |percent| format!("{percent}% in 7 days"))
+}
+
+/// Where Many listed starts
+pub fn many_starts(threshold: Threshold) -> String {
+    starts(threshold, |tenths| format!("{} usual", limit(tenths)))
+}
+
+/// An item's whole name, for where it's cut off
+pub fn named(name: &str, id: u32) -> Details {
+    Details {
+        title: name.into(),
+        color: look::TEXT_STRONG,
+        lines: vec![],
+        source: format!("Item {id}"),
+    }
+}
+
+/// The button on an item's page that goes back
+pub fn back(to: Tab) -> Details {
+    Details {
+        title: to.back().into(),
+        color: look::TEXT_STRONG,
+        lines: vec![line("Key", "Esc")],
+        source: "It opens where you left it".into(),
+    }
+}
+
+/// The button that makes the thresholds the ones that the app started with
+pub fn reset() -> Details {
+    let start = Thresholds::default();
+    Details {
+        title: "Back to the start".into(),
+        color: look::TEXT_STRONG,
+        lines: vec![
+            line("Falling, Rising", trend_starts(start.trend)),
+            line("Many listed", many_starts(start.many)),
+        ],
+        source: String::new(),
+    }
 }
 
 /// The search in the top bar, with the keys that lead there
@@ -421,11 +471,8 @@ impl Facts<'_> {
                 lines = self.fair_prices(item);
                 lines.extend(numbers.trend().map(|trend| line("Change", change(trend))));
                 let is_falling = flag == Some(&Flag::Falling);
-                let trend = if is_falling {
-                    -limits.trend
-                } else {
-                    limits.trend
-                };
+                let trend = limits.trend.number;
+                let trend = if is_falling { -trend } else { trend };
                 lines.push(line("Threshold", change(trend)));
                 source = self.up_to_the_day_before(item).unwrap_or(source);
             }
@@ -438,7 +485,7 @@ impl Facts<'_> {
                 );
                 let compared = times_usual(numbers);
                 lines.extend(compared.map(|compared| line("Compared to usual", compared)));
-                lines.push(line("Threshold", limit(limits.many)));
+                lines.push(line("Threshold", limit(limits.many.number)));
                 source = item.now.as_ref().map_or(source, |now| self.look(now));
             }
             Some(Flag::Doubted) => {
@@ -499,8 +546,10 @@ impl Facts<'_> {
         };
         let mut lines = self.fair_prices(item);
         let title = if let Some(trend) = numbers.trend() {
-            let limit = self.dashboard.thresholds.trend;
-            lines.push(line("Falling, Rising at", format!("±{limit}%")));
+            let start = starts(self.dashboard.thresholds.trend, |start| {
+                format!("±{start}%")
+            });
+            lines.push(line("Falling, Rising at", start));
             format!("{} in {WEEK} days", change(trend))
         } else {
             let week_ago = self.before(WEEK as i64, last.dated());
@@ -649,10 +698,8 @@ impl Facts<'_> {
         );
         let compared = times_usual(numbers);
         lines.extend(compared.map(|compared| line("Compared to usual", compared)));
-        lines.push(line(
-            "Many listed at",
-            limit(self.dashboard.thresholds.many),
-        ));
+        let start = starts(self.dashboard.thresholds.many, limit);
+        lines.push(line("Many listed at", start));
         Details {
             title: match numbers.listed {
                 Some(listed) => format!("{} listed", count(listed)),
@@ -680,13 +727,14 @@ impl Facts<'_> {
             return self.listed(item);
         };
         let usual = numbers.usual.map(about);
+        let start = starts(self.dashboard.thresholds.many, limit);
         Details {
             title: format!("{compared} usual"),
             color: look::TEXT_STRONG,
             lines: vec![
                 line("Listed", count(listed)),
                 line("Usually listed", known(usual)),
-                line("Many listed at", limit(self.dashboard.thresholds.many)),
+                line("Many listed at", start),
             ],
             source: self.look(now),
         }
@@ -932,26 +980,6 @@ impl Facts<'_> {
         }
     }
 
-    /// An item's whole name, for where it's cut off
-    pub fn named(&self, item: &Item) -> Details {
-        Details {
-            title: item.name.clone(),
-            color: look::TEXT_STRONG,
-            lines: vec![],
-            source: format!("Item {}", item.id),
-        }
-    }
-
-    /// The button on an item's page that goes back
-    pub fn back(&self) -> Details {
-        Details {
-            title: "Back to the dashboard".into(),
-            color: look::TEXT_STRONG,
-            lines: vec![line("Key", "Esc")],
-            source: "It opens where you left it".into(),
-        }
-    }
-
     /// The button on an item's page that takes the item off the dashboard, or puts it back
     pub fn hide(&self, item: &Item) -> Details {
         let (title, dashboard) = if item.is_hidden {
@@ -974,7 +1002,32 @@ impl Facts<'_> {
                 line("Watchlist", watchlist),
                 line("New prices", "Still come in"),
             ],
-            source: "Undo it here".into(),
+            source: "Undo it here or in Settings".into(),
+        }
+    }
+
+    /// The items that have one of these flags now
+    pub fn now(&self, flags: &[Flag]) -> Details {
+        /// More than that would be a second list of signals
+        const MOST: usize = 8;
+        let items = self.dashboard.flagged(flags);
+        let number = |item: &Item, flag| match flag {
+            Flag::ManyListed => known(item.numbers.times_usual().map(times)),
+            _ => known(item.numbers.trend().map(change)),
+        };
+        let shown = items.iter().take(MOST);
+        let more = items.len().saturating_sub(MOST);
+        Details {
+            title: format!("{} now", items.len()),
+            color: look::TEXT_STRONG,
+            lines: shown
+                .map(|(item, flag)| line(&item.name, number(item, *flag)))
+                .collect(),
+            source: if more > 0 {
+                format!("And {more} more")
+            } else {
+                String::new()
+            },
         }
     }
 
@@ -984,10 +1037,10 @@ impl Facts<'_> {
             title: "Thresholds".into(),
             color: look::TEXT_STRONG,
             lines: vec![
-                line("Falling, Rising", format!("{}% in 7 days", limits.trend)),
-                line("Many listed", format!("{} usual", limit(limits.many))),
+                line("Falling, Rising", trend_starts(limits.trend)),
+                line("Many listed", many_starts(limits.many)),
             ],
-            source: String::new(),
+            source: "Change them in Settings".into(),
         }
     }
 

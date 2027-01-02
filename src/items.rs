@@ -39,3 +39,9 @@ pub const BUILT_IN: [(u32, &str); 30] = [
     (252487, "Mystic Rugged Armor Kit"),
     (14155, "Mooncloth Bag"),
 ];
+
+/// What an item is called until an addon says its name
+pub fn name(item: u32) -> String {
+    let built_in = BUILT_IN.iter().find(|(number, _)| *number == item);
+    built_in.map_or_else(|| format!("Item {item}"), |(_, name)| (*name).to_owned())
+}

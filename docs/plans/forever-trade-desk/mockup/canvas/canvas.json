@@ -89,12 +89,12 @@
       "x": 5280,
       "y": 2199,
       "w": 1296,
-      "h": 1219,
+      "h": 1374,
       "title": "Hover details and menus"
     },
     "Settings.dc.html": {
       "x": 0,
-      "y": 3878,
+      "y": 4033,
       "w": 1280,
       "h": 900,
       "title": "Settings",
@@ -102,7 +102,7 @@
     },
     "SettingsSmall.dc.html": {
       "x": 1360,
-      "y": 3878,
+      "y": 4033,
       "w": 960,
       "h": 640,
       "title": "Settings, smallest window",
@@ -110,7 +110,7 @@
     },
     "Privacy.dc.html": {
       "x": 2400,
-      "y": 3878,
+      "y": 4033,
       "w": 1280,
       "h": 900,
       "title": "Privacy",
@@ -118,7 +118,7 @@
     },
     "PrivacySmall.dc.html": {
       "x": 3760,
-      "y": 3878,
+      "y": 4033,
       "w": 960,
       "h": 640,
       "title": "Privacy, smallest window",
@@ -126,17 +126,33 @@
     },
     "Notices.dc.html": {
       "x": 5600,
-      "y": 3878,
+      "y": 4033,
       "w": 1280,
-      "h": 1757,
+      "h": 1990,
       "title": "When something goes wrong"
     },
     "Empty.dc.html": {
       "x": 6960,
-      "y": 3878,
+      "y": 4033,
       "w": 1280,
-      "h": 1182,
+      "h": 1401,
       "title": "Little or nothing to show"
+    },
+    "SettingsNow.dc.html": {
+      "x": 0,
+      "y": 6483,
+      "w": 1280,
+      "h": 900,
+      "title": "Settings in this version",
+      "is_interactive": true
+    },
+    "PrivacyNow.dc.html": {
+      "x": 1360,
+      "y": 6483,
+      "w": 1280,
+      "h": 900,
+      "title": "Privacy in this version",
+      "is_interactive": true
     }
   },
   "order": [
@@ -156,7 +172,9 @@
     "Privacy.dc.html",
     "PrivacySmall.dc.html",
     "Notices.dc.html",
-    "Empty.dc.html"
+    "Empty.dc.html",
+    "SettingsNow.dc.html",
+    "PrivacyNow.dc.html"
   ],
   "notes": {
     "row-dash": {
@@ -208,23 +226,36 @@
     },
     "row-settings": {
       "x": 0,
-      "y": 3578,
+      "y": 3733,
       "text": "Settings and privacy",
       "kind": "title1",
       "maxW": 2640
     },
     "note-settings": {
       "x": 4800,
-      "y": 3878,
+      "y": 4033,
       "text": "Press Play to try it. Set Buy to 10, and the count beside it goes up.\n\nPress Forget key, then type anything as the key. “wrong” shows a key that’s refused, and “offline” shows no internet. On Privacy, try Export my data and Delete everything.\n\nBuy and Sell come in Phase 5, once they’ve been tested over past prices. So does the Trades page: this is only its switch and its amounts.",
       "w": 320
     },
     "row-states": {
       "x": 5600,
-      "y": 3578,
+      "y": 3733,
       "text": "When something’s wrong or missing",
       "kind": "title1",
       "maxW": 2640
+    },
+    "row-now": {
+      "x": 0,
+      "y": 6183,
+      "text": "Settings and privacy in this version",
+      "kind": "title1",
+      "maxW": 2640
+    },
+    "note-now": {
+      "x": 2720,
+      "y": 6483,
+      "text": "What the app has until Undermine, Buy, Sell and Trades come in. Everything else is as above. Each of these two goes once its page is complete.\n\nPress Play to try it.",
+      "w": 300
     }
   },
   "designSystems": [
@@ -232,8 +263,8 @@
       "title": "Forever Trade Desk design system",
       "namespace": "forever-trade-desk",
       "artifact": "https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB",
-      "version": "1798779966-3b03",
-      "copiedAt": "2027-01-01T05:06:11.286Z"
+      "version": "1798839449-6dd8",
+      "copiedAt": "2027-01-01T21:37:35.374Z"
     }
   ]
 }

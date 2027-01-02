@@ -51,12 +51,12 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 </div>
 <div style="position: relative; padding: 12px 18px 14px"><input id="add" type="text" aria-label="Add an item by name or ID" placeholder="Add an item by name or ID" value="{{add.text}}" onChange="{{add.type}}" onKeyDown="{{add.key}}" autocomplete="off" spellcheck="false" style="width: 100%; height: 32px; box-sizing: border-box; padding: 0 10px; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: #e6e9ed; font-family: 'Alegreya Sans', sans-serif; font-size: 16px">
 <sc-if value="{{add.open}}" hint-placeholder-val="{{ false }}">
-<div style="position: absolute; left: 18px; right: 18px; top: 48px; z-index: 2; box-sizing: border-box; padding: 4px 0; background: #080a12; border: 2px solid #565c68; border-radius: 6px">
+<div style="position: absolute; left: 18px; right: 18px; top: 50px; z-index: 2; box-sizing: border-box; padding: {{add.pad}}; background: #080a12; border: 2px solid #565c68; border-radius: 6px">
 <sc-for list="{{add.matches}}" as="m" hint-placeholder-count="2">
-<button type="button" class="m" onClick="{{m.pick}}" style="display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 12px; background: {{m.bg}}; border: 0; color: #f2f4f6; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer"><span>{{m.name}}</span><span style="flex: 1; font-size: 14px; font-weight: 400; color: #a3acb6">{{m.id}}</span><span style="font-size: 15px; font-weight: 400; color: #a3acb6">{{m.note}}</span></button>
+<button type="button" class="m" onClick="{{m.pick}}" style="display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 12px; background: {{m.bg}}; border: 0; color: #f2f4f6; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer"><span>{{m.name}}</span><span style="flex: 1; font-size: 14px; font-weight: 400; color: #a3acb6">{{m.id}}</span><span style="font-size: {{m.size}}; font-weight: {{m.weight}}; word-spacing: {{m.gap}}; color: {{m.color}}">{{m.note}}</span></button>
 </sc-for>
 <sc-if value="{{add.none}}" hint-placeholder-val="{{ false }}">
-<div style="padding: 5px 12px; color: #c9ced6">{{add.message}}</div>
+<div style="color: #c9ced6">{{add.message}}<br>Check the spelling, or use its ID.</div>
 </sc-if>
 </div>
 </sc-if>
@@ -112,19 +112,19 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 <div style="border-top: 1px solid #2c3139">
 <div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px; border-bottom: 1px solid #1f242b">
 <label for="buy" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="buy" type="checkbox" aria-label="Buy" checked="{{sig.buy.on}}" onChange="{{sig.buy.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: #8fb8ff; border: 1px solid #8fb8ff; font-weight: 700; color: #0b1426">Buy</span></label>
-<input type="text" inputmode="decimal" aria-label="Buy: percent below fair" value="{{sig.buy.value}}" disabled="{{sig.buy.off}}" onChange="{{sig.buy.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.buy.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<input type="text" inputmode="decimal" aria-label="Buy: percent below fair" value="{{sig.buy.value}}" placeholder="{{sig.buy.start}}" disabled="{{sig.buy.off}}" onChange="{{sig.buy.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.buy.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
 <span style="white-space: nowrap; color: #c9ced6">% below fair</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.buy.count}}</span></div>
 <div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px; border-bottom: 1px solid #1f242b">
 <label for="sell" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="sell" type="checkbox" aria-label="Sell" checked="{{sig.sell.on}}" onChange="{{sig.sell.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: #ff8c6e; border: 1px solid #ff8c6e; font-weight: 700; color: #1d0f0a">Sell</span></label>
-<input type="text" inputmode="decimal" aria-label="Sell: percent above fair" value="{{sig.sell.value}}" disabled="{{sig.sell.off}}" onChange="{{sig.sell.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.sell.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<input type="text" inputmode="decimal" aria-label="Sell: percent above fair" value="{{sig.sell.value}}" placeholder="{{sig.sell.start}}" disabled="{{sig.sell.off}}" onChange="{{sig.sell.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.sell.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
 <span style="white-space: nowrap; color: #c9ced6">% above fair</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.sell.count}}</span></div>
 <div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px; border-bottom: 1px solid #1f242b">
 <label for="trend" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="trend" type="checkbox" aria-label="Falling and Rising" checked="{{sig.trend.on}}" onChange="{{sig.trend.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: transparent; border: 1px solid #636b77; font-weight: 500; color: #e6e9ed">Falling</span><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: transparent; border: 1px solid #636b77; font-weight: 500; color: #e6e9ed">Rising</span></label>
-<input type="text" inputmode="decimal" aria-label="Falling and Rising: percent the fair price moved in 7 days" value="{{sig.trend.value}}" disabled="{{sig.trend.off}}" onChange="{{sig.trend.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.trend.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<input type="text" inputmode="decimal" aria-label="Falling and Rising: percent the fair price moved in 7 days" value="{{sig.trend.value}}" placeholder="{{sig.trend.start}}" disabled="{{sig.trend.off}}" onChange="{{sig.trend.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.trend.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
 <span style="white-space: nowrap; color: #c9ced6">% in 7 days</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.trend.count}}</span></div>
 <div style="display: flex; align-items: center; gap: 10px; height: 42px; box-sizing: border-box; padding: 0 18px">
 <label for="many" style="display: flex; align-items: center; gap: 10px; width: 176px; height: 32px; flex-shrink: 0; cursor: pointer"><input id="many" type="checkbox" aria-label="Many listed" checked="{{sig.many.on}}" onChange="{{sig.many.toggle}}" style="width: 18px; height: 18px; margin: 0; flex-shrink: 0"><span style="display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 7px 1px; border-radius: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; background: transparent; border: 1px solid #636b77; font-weight: 500; color: #e6e9ed">Many listed</span></label>
-<input type="text" inputmode="decimal" aria-label="Many listed: times the usual number" value="{{sig.many.value}}" disabled="{{sig.many.off}}" onChange="{{sig.many.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.many.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
+<input type="text" inputmode="decimal" aria-label="Many listed: times the usual number" value="{{sig.many.value}}" placeholder="{{sig.many.start}}" disabled="{{sig.many.off}}" onChange="{{sig.many.set}}" autocomplete="off" style="width: 52px; height: 32px; box-sizing: border-box; padding: 0 10px; text-align: right; background: #15191f; border: 1px solid #4b525d; border-radius: 4px; color: {{sig.many.color}}; font-family: 'Alegreya Sans', sans-serif; font-size: 16px; font-weight: 700">
 <span style="white-space: nowrap; color: #c9ced6">× usual</span><span style="flex: 1; text-align: right; font-size: 15px; white-space: nowrap; color: #a3acb6">{{sig.many.count}}</span></div>
 </div>
 </section>
@@ -166,7 +166,7 @@ input[type=checkbox]:checked{border-color:#e8c25a;background:#e8c25a url("data:i
 </div>
 </div>
 </main>
-<footer style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-shrink: 0; height: 28px; box-sizing: border-box; padding: 0 20px; border-top: 1px solid #2c3139; font-size: 12px; color: #a3acb6"><div>Read 7,412 prices from ForeverTrading at 14:02</div><div>{{key.status}}</div></footer>
+<footer style="display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-shrink: 0; height: 28px; box-sizing: border-box; padding: 0 20px; border-top: 1px solid #2c3139; font-size: 12px; color: #a3acb6"><div>{{status}}</div><div>{{key.status}}</div></footer>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
@@ -209,20 +209,24 @@ class Component extends DCLogic {
   matches() {
     const t = this.state.text.trim().toLowerCase();
     if (!t) return [];
-    const starts = (i) => (i[0].toLowerCase().startsWith(t) || String(i[2]).startsWith(t) ? 0 : 1);
-    return ITEMS.filter((i) => i[0].toLowerCase().includes(t) || String(i[2]).startsWith(t)).sort((a, b) => starts(a) - starts(b)).slice(0, 5);
+    // An exact name or ID comes first, then what isn't on the watchlist yet
+    const order = (i) => { const name = i[0].toLowerCase(), id = String(i[2]); return name === t || id === t ? 0 : (this.has(i[0]) ? 3 : 1) + (name.startsWith(t) || id.startsWith(t) ? 0 : 1); };
+    return ITEMS.filter((i) => i[0].toLowerCase().includes(t) || String(i[2]).startsWith(t)).sort((a, b) => order(a) - order(b)).slice(0, 8);
   }
+  has(name) { return this.state.watch.includes(name) && !this.state.off.includes(name); }
   add(item) {
     const s = this.state, name = item[0];
     this.setState({ watch: s.watch.includes(name) ? s.watch : s.watch.concat(name), off: s.off.filter((n) => n !== name), text: '', sel: 0 });
   }
-  // How many items each signal is on for, with these thresholds. An item counts once, for the first one that fits
+  // How many items have each flag, with these thresholds. One item can have several
   counts() {
     const s = this.state, n = { buy: 0, sell: 0, trend: 0, many: 0 }, at = (k) => (s.noFlag.includes(k) ? Infinity : Number(s.limit[k]) || Number(START[k]));
     for (const [, price, , , fair, move, times] of ITEMS) {
       if (price === 'None listed') continue;
-      const k = -fair >= at('buy') && -move < at('trend') ? 'buy' : fair >= at('sell') ? 'sell' : Math.abs(move) >= at('trend') ? 'trend' : times >= at('many') ? 'many' : '';
-      if (k) n[k]++;
+      if (-fair >= at('buy') && -move < at('trend')) n.buy++;
+      if (fair >= at('sell')) n.sell++;
+      if (Math.abs(move) >= at('trend')) n.trend++;
+      if (times >= at('many')) n.many++;
     }
     return n;
   }
@@ -245,8 +249,11 @@ class Component extends DCLogic {
     return {
       watch, noWatch: watch.length === 0,
       add: {
-        text: s.text, open: s.text.trim() !== '', none: found.length === 0, message: 'No item called \u201c' + s.text.trim() + '\u201d. Check the spelling, or use its ID.',
-        matches: found.map((i, k) => ({ name: i[0], id: i[2], note: s.watch.includes(i[0]) && !s.off.includes(i[0]) ? 'Already on your watchlist' : i[1], bg: k === s.sel ? '#2a2f37' : 'transparent', pick: () => this.add(i) })),
+        text: s.text, open: s.text.trim() !== '', none: found.length === 0, pad: found.length ? '4px 0' : '11px 12px 9px', message: 'No item called \u201c' + s.text.trim() + '\u201d.',
+        matches: found.map((i, k) => {
+          const has = this.has(i[0]), plain = has || i[1] === 'None listed';
+          return { name: i[0], id: i[2], note: has ? 'Already on your watchlist' : i[1], size: has ? '15px' : '16px', weight: plain ? 400 : 700, gap: plain ? 'normal' : '2px', color: plain ? '#a3acb6' : '#f2c94c', bg: k === s.sel ? '#2a2f37' : 'transparent', pick: () => this.add(i) };
+        }),
         type: (e) => this.setState({ text: e.target.value, sel: 0 }),
         key: (e) => {
           if (e.key === 'Enter' && found[s.sel]) this.add(found[s.sel]);
@@ -260,9 +267,9 @@ class Component extends DCLogic {
         s1: { on: s.src.s1, off: false, text: s.src.s1 ? '7,412 prices, read at 14:02 today' : 'Left out', toggle: () => this.setState({ src: { ...s.src, s1: !s.src.s1 } }) },
         s4: { on: saved && s.src.s4, off: !saved, text: !saved ? 'Needs a key' : s.src.s4 ? 'Checked at 13:41 today. Used 3% of what it allows an hour' : 'Left out', toggle: () => this.setState({ src: { ...s.src, s4: !s.src.s4 } }) }
       },
-      noSource: !s.src.s1 && !(saved && s.src.s4),
+      noSource: !s.src.s1 && !(saved && s.src.s4), status: s.src.s1 ? 'Read 7,412 prices from ForeverTrading at 14:02' : 'ForeverTrading is left out',
       amount: Object.fromEntries(Object.keys(s.amounts).map((k) => [k, { value: s.amounts[k], set: (e) => this.setState({ amounts: { ...s.amounts, [k]: e.target.value.replace(/[^0-9]/g, '') } }) }])),
-      sig: Object.fromEntries(Object.keys(START).map((k) => { const on = !s.noFlag.includes(k); return [k, { on, off: !on, value: s.limit[k], color: on ? '#f2c94c' : '#a3acb6', count: on ? counts[k] + ' now' : 'Off', toggle: () => this.setState({ noFlag: on ? s.noFlag.concat(k) : s.noFlag.filter((n) => n !== k) }), set: (e) => this.setState({ limit: { ...s.limit, [k]: e.target.value.replace(k === 'many' ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 3) } }) }]; })),
+      sig: Object.fromEntries(Object.keys(START).map((k) => { const on = !s.noFlag.includes(k); return [k, { on, off: !on, value: s.limit[k], start: START[k], color: on ? '#f2c94c' : '#a3acb6', count: on ? counts[k] + ' now' : 'Off', toggle: () => this.setState({ noFlag: on ? s.noFlag.concat(k) : s.noFlag.filter((n) => n !== k) }), set: (e) => this.setState({ limit: { ...s.limit, [k]: e.target.value.replace(k === 'many' ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 3) } }) }]; })),
       sigReset: { ...(changed ? ON : OFF), go: () => this.setState({ limit: { ...START }, noFlag: [] }) },
       trades: { on: s.trades, toggle: () => this.setState({ trades: !s.trades }), wrong: message !== '', message },
       key: {

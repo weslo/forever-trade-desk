@@ -64,7 +64,27 @@ pub fn times(tenths: i64) -> String {
 
 /// A limit in tenths, such as "3×"
 pub fn limit(tenths: i64) -> String {
-    times(tenths).replace(".0", "")
+    format!("{}×", self::tenths(tenths))
+}
+
+/// Tenths as a number, such as "2.5" or "3"
+pub fn tenths(tenths: i64) -> String {
+    match (count(tenths / 10), tenths % 10) {
+        (whole, 0) => whole,
+        (whole, rest) => format!("{whole}.{rest}"),
+    }
+}
+
+/// How big a file is, such as "0.4 MB" or "12 MB"
+pub fn size(bytes: u64) -> String {
+    // No file is "0 MB"
+    let tenths = (bytes * 10).div_ceil(1 << 20) as i64;
+    let size = if tenths < 100 {
+        self::tenths(tenths)
+    } else {
+        count((tenths + 5) / 10)
+    };
+    format!("{size} MB")
 }
 
 /// How many of something, such as "1 day" or "7,412 prices"
@@ -147,6 +167,10 @@ mod tests {
         assert_eq!([times(0), times(32), times(30)], ["0.0×", "3.2×", "3.0×"]);
         assert_eq!([limit(30), limit(35), limit(100)], ["3×", "3.5×", "10×"]);
         assert_eq!(
+            [tenths(0), tenths(25), tenths(10_000)],
+            ["0", "2.5", "1,000"]
+        );
+        assert_eq!(
             [number_of(1, "day"), number_of(7, "day")],
             ["1 day", "7 days"]
         );
@@ -165,6 +189,25 @@ mod tests {
             (u32::MAX, "4,300,000,000"),
         ] {
             assert_eq!(about(number), text);
+        }
+    }
+
+    #[test]
+    fn a_file_is_as_big_as_people_say() {
+        const MB: u64 = 1 << 20;
+        for (bytes, text) in [
+            (1, "0.1 MB"),
+            (MB / 10, "0.1 MB"),
+            (MB * 4 / 10 + 1, "0.5 MB"),
+            (MB, "1 MB"),
+            (MB * 64 / 10, "6.4 MB"),
+            (MB * 99 / 10, "9.9 MB"),
+            (MB * 10, "10 MB"),
+            (MB * 124 / 10, "12 MB"),
+            (MB * 125 / 10, "13 MB"),
+            (MB * 1_234, "1,234 MB"),
+        ] {
+            assert_eq!(size(bytes), text);
         }
     }
 

@@ -10,4 +10,5 @@ Hover details give the facts behind a number, where it’s from and how old it i
 - In the last line, say what a source’s price of a day is: "Undermine, busiest hour that day", or "ForeverTrading, last scan each day". On a day without prices, also say which day they’re from. The rest is in the Sources table on an item’s page.
 - Open under what it explains, or above it when there’s no room, and never cover it. On a chart, open under the plot, below the day it’s about.
 - Open for the keyboard too. On an item’s name, it gives the whole row at once.
+- For how many items have a flag, give each item and its number, the furthest past the threshold first. Past 8, the last line says how many more there are: “And 2 more”.
 - It’s 300px wide, with no arrow and no delay longer than the system’s own.

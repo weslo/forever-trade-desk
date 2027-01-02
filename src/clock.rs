@@ -70,6 +70,12 @@ impl Clock {
         self.date_with(time, |month| &name(month)[..3])
     }
 
+    /// Today's date for the name of a file, such as "2026-12-27"
+    pub fn file_date(&self) -> String {
+        let [year, month, day, ..] = self.local(self.now());
+        format!("{year}-{month:02}-{day:02}")
+    }
+
     fn date_with(&self, time: i64, name: impl Fn(i64) -> &'static str) -> String {
         let [year, month, day, ..] = self.local(time);
         let date = format!("{day} {}", name(month));
@@ -179,6 +185,12 @@ mod tests {
         assert_eq!(clock.short_date(summer), words[0][..6]);
         let ago = [evening, night].map(|time| clock.day(NOW) - clock.day(time));
         assert_eq!(ago, days_ago);
+        let file_dates = [summer, evening].map(|time| Clock::stopped(time).file_date());
+        let expected = match zone {
+            "EST5EDT" => ["2026-07-21", "2026-12-28"],
+            _ => ["2026-07-22", "2026-12-29"],
+        };
+        assert_eq!(file_dates, expected);
     }
 
     #[test]

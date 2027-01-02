@@ -389,7 +389,7 @@ impl<'a> Table<'a> {
             signal_list::id(item.id),
         ];
         if places.map(Some).contains(&self.focus) {
-            ui.memory_mut(|memory| memory.request_focus(undo.id(ui)));
+            parts::go_on(ui.ctx(), undo.id(ui));
         }
         let at = pos2(end + 14.0, at.y - parts::BUTTON_HEIGHT / 2.0);
         if parts::is_pressed(&undo.show(ui, at)) {
@@ -494,7 +494,7 @@ impl<'a> Table<'a> {
         let has_signal = item.flags.first().is_some_and(|flag| flag.is_signal());
         let was_on_signal = !has_signal && self.focus == Some(signal_list::id(item.id));
         if was_on_signal || self.focus == Some(undo(item).id(ui)) {
-            ui.memory_mut(|memory| memory.request_focus(id));
+            parts::go_on(ui.ctx(), id);
         }
         let words = self.facts.row(item).words();
         let name = parts::control(ui, id, place, Role::Link, &words);

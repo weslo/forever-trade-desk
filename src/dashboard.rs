@@ -38,7 +38,7 @@ pub struct Dashboard {
     pub thresholds: Thresholds,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
     pub id: u32,
     pub name: String,
@@ -222,10 +222,21 @@ impl Dashboard {
 
     /// The items with a signal, by their first flag. The furthest past its threshold comes first.
     pub fn signals(&self) -> Vec<(&Item, Flag)> {
+        self.by_flag(|item| item.flags.first().filter(|flag| flag.is_signal()))
+    }
+
+    /// The items that have one of these flags, in the same order. An item can have another one first.
+    pub fn flagged(&self, flags: &[Flag]) -> Vec<(&Item, Flag)> {
+        self.by_flag(|item| item.flags.iter().find(|flag| flags.contains(flag)))
+    }
+
+    /// The items for which this finds a flag
+    fn by_flag(&self, find: impl Fn(&Item) -> Option<&Flag>) -> Vec<(&Item, Flag)> {
         let items = self.items.iter();
-        let first = items.filter_map(|item| Some((item, *item.flags.first()?)));
-        let mut signals: Vec<_> = first.filter(|(_, flag)| flag.is_signal()).collect();
-        signals.sort_by_key(|(item, flag)| {
+        let mut items: Vec<_> = items
+            .filter_map(|item| Some((item, *find(item)?)))
+            .collect();
+        items.sort_by_key(|(item, flag)| {
             let how_far = match flag {
                 Flag::Falling | Flag::Rising => item.numbers.trend(),
                 Flag::ManyListed => item.numbers.times_usual(),
@@ -233,7 +244,7 @@ impl Dashboard {
             };
             (*flag, Reverse(how_far.map(i64::abs)))
         });
-        signals
+        items
     }
 }
 
