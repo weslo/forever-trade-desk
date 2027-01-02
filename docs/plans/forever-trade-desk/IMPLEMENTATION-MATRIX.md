@@ -47,7 +47,7 @@ comparison with the design.
 | IMP-012 | Find the game, import on start, and watch the files | REQ-014 to REQ-017 | Verified: V-047 to V-052 |
 | IMP-013 | Dashboard, watchlist, and every signal but Buy and Sell | REQ-002 to REQ-004, REQ-014, REQ-016, REQ-017, REQ-022, REQ-029 to REQ-033, REQ-035 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Verified: V-055 to V-069, V-082 |
 | IMP-032 | An item's page, and finding an item by name or ID. It was a part of IMP-013, which got too big for one review | REQ-033 to REQ-036, REQ-042 to REQ-044, REQ-057, REQ-058 | Verified: V-070 to V-081 |
-| IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Verified: V-083 to V-093 |
+| IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Verified: V-083 to V-094 |
 | IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
 | IMP-030 | Undermine for history, and our own fair price: the changed rules and design | REQ-018, REQ-020 to REQ-022, REQ-025, REQ-027, REQ-056, REQ-059 | Verified: V-040, V-041 |
 | IMP-031 | Going ahead without Undermine's OK: the changed rules and design | REQ-019, REQ-059, REQ-060 | Verified: V-053, V-054 |
@@ -195,6 +195,7 @@ format details are in [data sources](../../data-sources.md).
 | V-091 | Both pages against the design, by a separate reviewer | Another one that used the window without a screen, step by step and at random, with the real thread behind it | Pass, after fixes. It found 14 things, one of them in egui itself. For example, an item on both lists could only be opened from one of them, the keyboard was nowhere after some buttons had gone, and a screen reader didn't say what **Delete everything** asks. The other 13 are fixed, with tests. The one in egui stops a development build on a double click in a text that mixes Arabic digits with Latin letters. A release build goes on. After the fixes, 1,605 more random runs of up to 120 steps only found something that stays as it is: after several keys at the same moment, or when a notice appears, what has the keyboard can be out of sight until the next key |
 | V-092 | What the app depends on | `cargo audit` and `cargo deny` | Pass. Both pages need no new package. No known security problems, and the three unmaintained ones from V-020 are the same |
 | V-093 | The design with IMP-014's changes | Like V-065, with 47 checks, and two more boards | Pass, with no errors. Checksums show that the live files are the ones that were checked |
+| V-094 | The saved design, with IMP-014's changes | Like V-069, with all 70 files | Pass. The files are the same, and nothing private is in them |
 
 ## Next
 

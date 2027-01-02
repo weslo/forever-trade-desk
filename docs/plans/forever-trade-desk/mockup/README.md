@@ -14,8 +14,8 @@ where they start ([DEC-039](../REQUIREMENTS.md#signals-instead-of-sentences)).
 
 | Folder | Holds | Saved from |
 |---|---|---|
-| [`canvas`](canvas) | Every screen and state, each on its own board | The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt), version `1798825038-152c` |
-| [`design-system`](design-system/README.md) | The colours, type, parts and words they share | The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB), version `1798779967-0780` |
+| [`canvas`](canvas) | Every screen and state, each on its own board | The [design canvas](https://claude.ai/artifact/CYWGu1rkJ24XcyXciMduGt), version `1798861488-9cb8` |
+| [`design-system`](design-system/README.md) | The colours, type, parts and words they share | The [design system](https://claude.ai/artifact/WVbQiL6fFXuVNRit7EoPJB), version `1798839449-6dd8` |
 | [`pictures`](pictures) | What each board looks like | |
 
 The live versions are private claude.ai artifacts that only the owner can open. These files are exact copies, and they
@@ -44,7 +44,9 @@ The app opens at 1280 × 900. Its smallest window is 960 × 640.
 | [Hover details and menus](pictures/Details.png) | The facts behind each kind of number, the search, the market menu and the right-click menu | [Details](canvas/Details.dc.html) |
 | [Settings](pictures/Settings.png), and [with Trades on](pictures/SettingsTrades.png) | The watchlist, hidden items, sources, the threshold for each flag, the Undermine key, and the limits for trades | [Settings](canvas/Settings.dc.html) |
 | [Settings, smallest window](pictures/SettingsSmall.png) | The same | [SettingsSmall](canvas/SettingsSmall.dc.html) |
+| [Settings in this version](pictures/SettingsNow.png) | What the app has until Undermine, Buy, Sell and Trades come in | [SettingsNow](canvas/SettingsNow.dc.html) |
 | [Privacy](pictures/Privacy.png), and [before deleting](pictures/PrivacyDelete.png) | What the app can contact, what it keeps and for how long, exporting, and deleting everything | [Privacy](canvas/Privacy.dc.html) |
 | [Privacy, smallest window](pictures/PrivacySmall.png) | The same | [PrivacySmall](canvas/PrivacySmall.dc.html) |
+| [Privacy in this version](pictures/PrivacyNow.png) | What the app has until Undermine comes in | [PrivacyNow](canvas/PrivacyNow.dc.html) |
 | [When something goes wrong](pictures/Notices.png) | Each notice, each answer to a press, and the news in the line at the bottom | [Notices](canvas/Notices.dc.html) |
-| [Little or nothing to show](pictures/Empty.png) | A quiet market, the first days, a search that finds nothing, and what's left after deleting everything | [Empty](canvas/Empty.dc.html) |
+| [Little or nothing to show](pictures/Empty.png) | A quiet market, the first days, an addon that's left out, a search that finds nothing, Settings without the game, and what's left after deleting everything | [Empty](canvas/Empty.dc.html) |
