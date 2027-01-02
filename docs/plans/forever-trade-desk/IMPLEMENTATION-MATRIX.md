@@ -1,8 +1,8 @@
 # Implementation matrix
 
 - **Requirements:** [REQUIREMENTS.md](REQUIREMENTS.md)
-- **Updated:** 2027-01-01
-- **Now:** Phase 2. IMP-010 to IMP-014 and IMP-029 to IMP-032 are done. Next is IMP-015, speed numbers and a comparison with the design
+- **Updated:** 2027-01-02
+- **Now:** Phase 2 is built. Next is its gate: the owner scans, types `/reload`, and sees the new prices with no clicks
 
 Work stops at the end of every phase until the owner approves its gate, and at every pull request until they've
 reviewed it. Each slice gets its own Issue and pull request.
@@ -48,7 +48,7 @@ comparison with the design.
 | IMP-013 | Dashboard, watchlist, and every signal but Buy and Sell | REQ-002 to REQ-004, REQ-014, REQ-016, REQ-017, REQ-022, REQ-029 to REQ-033, REQ-035 to REQ-037, REQ-039, REQ-042 to REQ-045, REQ-057, REQ-058 | Verified: V-055 to V-069, V-082 |
 | IMP-032 | An item's page, and finding an item by name or ID. It was a part of IMP-013, which got too big for one review | REQ-033 to REQ-036, REQ-042 to REQ-044, REQ-057, REQ-058 | Verified: V-070 to V-081 |
 | IMP-014 | Settings, with the thresholds, and the Privacy page | REQ-008, REQ-033, REQ-036, REQ-038, REQ-057, REQ-058 | Verified: V-083 to V-094 |
-| IMP-015 | Speed numbers and a comparison with the design | REQ-047 to REQ-052 | Planned |
+| IMP-015 | Speed numbers and a comparison with the design | REQ-008, REQ-035, REQ-042, REQ-047 to REQ-052, REQ-056 | Verified: V-095 to V-101 |
 | IMP-030 | Undermine for history, and our own fair price: the changed rules and design | REQ-018, REQ-020 to REQ-022, REQ-025, REQ-027, REQ-056, REQ-059 | Verified: V-040, V-041 |
 | IMP-031 | Going ahead without Undermine's OK: the changed rules and design | REQ-019, REQ-059, REQ-060 | Verified: V-053, V-054 |
 | IMP-028 | Signals instead of sentences: the changed design, [saved in the repo](mockup/README.md), and the rules behind each flag | REQ-029, REQ-030, REQ-035, REQ-037, REQ-044, REQ-056, REQ-058 | Verified: V-031 to V-033 |
@@ -97,8 +97,8 @@ Gate: the owner approves the release.
 ## Evidence
 
 V-001 to V-011 are from Phase 0, V-012 to V-016 from Phase 1, and the ones from V-017 on from Phase 2. V-001 to V-025
-were on 2026-12-29, V-026 to V-054 on 2026-12-30, V-055 to V-080 on 2026-12-31, and the rest on 2027-01-01. Facts and
-format details are in [data sources](../../data-sources.md).
+were on 2026-12-29, V-026 to V-054 on 2026-12-30, V-055 to V-080 on 2026-12-31, V-081 to V-100 on 2027-01-01, and the
+rest on 2027-01-02. Facts and format details are in [data sources](../../data-sources.md).
 
 | ID | Checked | How | Result |
 |---|---|---|---|
@@ -196,10 +196,21 @@ format details are in [data sources](../../data-sources.md).
 | V-092 | What the app depends on | `cargo audit` and `cargo deny` | Pass. Both pages need no new package. No known security problems, and the three unmaintained ones from V-020 are the same |
 | V-093 | The design with IMP-014's changes | Like V-065, with 47 checks, and two more boards | Pass, with no errors. Checksums show that the live files are the ones that were checked |
 | V-094 | The saved design, with IMP-014's changes | Like V-069, with all 70 files | Pass. The files are the same, and nothing private is in them |
+| V-095 | Every speed target, on Phase 2's last build (REQ-047 to REQ-052) | `measure.ps1` five times, so 100 starts. `cargo bench` for the reader and the import, three times each. The script from V-086, with 350 item pages and 40 new scans. All on the computer from V-018, with nothing else running | Pass. The dashboard opens in 199 ms, and in 209 at most. While idle, the app uses 0.12% of one core, and 0.14 at most, and no more with any page open. It uses 42 MB of memory at the start, 50 after Settings and Privacy were open, and 59 after the item pages. A 20 MB file like ForeverTrading's is read in 21 ms, and in 27 at most. The slowest kind of file takes 70, and 76 at most. A new scan is on screen 615 ms after the game wrote it, and 876 ms at most. The program is 10.2 MB. Not measured on a Mac or a slower computer |
+| V-096 | Why opening seemed slower before | A copy of the app that writes down when each step of its start is done. A script looked for its window without a pause, every millisecond, or only after a second. The old `measure.ps1` and the new one, in turn | The old one was wrong. It looked for the window without a pause. Each look locks Windows' list of windows, and NVIDIA's driver needs that list hundreds of times while it starts. By the app's own clock, its window is ready after 257 ms while the old script looks, after 191 with a pause of 1 ms, and after 188 if nobody looks. For the same program, the old script says 269 ms and the new one 199. So the opening times in V-018, V-029, V-051, V-061, V-075 and V-089 are too long, and the app is as fast as it was. About 130 ms are the driver's, and our own first drawing takes 11. Leaving out drag and drop, or asking the graphics card for less, made no difference |
+| V-097 | Opening while the graphics card is busy | Three programs that draw as fast as they can, which kept the card at 100%. 20 starts with all of them on one desktop, and 40 with the three on another one | 265 ms on one desktop, and 279 at most. 239 ms on two, and 249 at most. Without a pause between two looks, it's 375 and 349 ms. With the real game running, there's only the old script's number, from the build of V-089: 294 ms, and 341 at most. The game wasn't running this time |
+| V-098 | Every screen and state of this version, next to the design | The app's own window with the design's made-up prices, on a desktop that isn't shown, in 20 pictures with the design's boards beside it. Scripts compared every word on nine screens, what opens over each text on four of them, and where 661 texts are on eleven | Pass, after changes to the design. What both have says the same, and so do all 163 hover details that both have. 474 of the texts are in the same place, 178 are 1 pixel off, and 9 up to 4. The design still had numbers from before prices were cut to two units, and lacked some of the app's hover details. What's only in the design belongs to later slices: Undermine and its key, the other addons, Buy, Sell, trades, and the check for new versions. On an item's page, some hover details open up to 12 pixels lower than in the design, or 6 higher |
+| V-099 | The design with IMP-015's changes | Like V-065, with 57 checks, also on the live canvas | Pass, with no errors on all 19 boards. Checksums show that the live files are the ones that were checked |
+| V-100 | `glow` against `wgpu` again, because V-018 looked for the window without a pause | Copies of this version that draw with `wgpu`. 20 starts of each in turn, looked for every millisecond, and 10 without a pause. `measure.ps1` on each | `glow` is still the right one, by more than we thought. It opens in 201 ms, `wgpu` with only DirectX 12 in 399, and `wgpu` as it comes in 515. Without a pause, it's 266, 403 and 535, so that slowed `glow` and hardly the others. With 90 days of prices, they use 42, 125 and 109 MB of memory, and REQ-049's limit is 100. The programs are 10.2, 14.0 and 15.7 MB |
+| V-101 | **Delete everything**, when a file can't be deleted (REQ-008) | A new test for Macs, in a folder that can't be changed. Planted bugs, also in a copy that doesn't ask beforehand, as on a Mac | Pass, on GitHub's Mac too. Nothing is deleted, and the app gets an error. The test notices when a file that couldn't be deleted is ignored. Another test has a copy of the app's own file that was made by hand, and that goes too (DEC-079) |
 
 ## Next
 
-IMP-015, speed numbers and a comparison with the design. It's the last slice of Phase 2, so the owner's gate comes after it.
+The gate of Phase 2. The owner still has to try it in the real game: scan, type `/reload`, and see the new prices with
+no clicks (V-067). After that comes IMP-016, the Undermine key.
+
+The next time the game runs, opening has to be measured again. The number with the game is still from the old script
+(V-097).
 
 Still to design: how the app asks which market a file means, when the name in it doesn't say (REQ-024). ForeverTrading
 sorts out its `?` markets by itself (DEC-043), so Auctionator in Phase 4 is the first that needs it.
