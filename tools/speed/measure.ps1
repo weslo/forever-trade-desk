@@ -87,6 +87,8 @@ public static class HiddenDesktop {
     static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")]
     static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);
+    [DllImport("winmm.dll")]
+    public static extern uint timeBeginPeriod(uint milliseconds);
 }
 '@
 
@@ -140,13 +142,15 @@ New-Item -ItemType Directory "$folder/Battle.net/Agent" | Out-Null
 $game = (Get-Field 2 $text.GetBytes('wowf')) + (Get-Field 3 (Get-Field 1 $text.GetBytes("$folder/World of Warcraft")))
 [IO.File]::WriteAllBytes("$folder/Battle.net/Agent/product.db", (Get-Field 1 $game))
 
-# eframe shows the window once the first frame is painted, so a visible window is a usable one.
+# eframe shows the window once the first frame is painted, so a visible window is a usable one. Each look for it locks
+# the list of windows, which the graphics driver needs too. Without the pause, the app took 70 ms longer.
 function Open-App {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $app = $script:running = [Diagnostics.Process]::GetProcessById([HiddenDesktop]::Start($Program))
     while (($window = [HiddenDesktop]::FindVisible('Forever Trade Desk')) -eq 0) {
         if ($app.HasExited) { throw "The app closed before its window opened." }
         if ($clock.Elapsed.TotalSeconds -gt 20) { throw "The window never opened." }
+        [Threading.Thread]::Sleep(1)
     }
     $app | Add-Member @{ StartMs = $clock.Elapsed.TotalMilliseconds; Window = $window } -PassThru
 }
@@ -155,6 +159,9 @@ function Close-App($app) {
     [HiddenDesktop]::Close($app.Window)
     if (-not $app.WaitForExit(5000)) { throw "The window didn't close." }
 }
+
+# Otherwise a pause of 1 ms takes 16, as it always does with Start-Sleep
+[HiddenDesktop]::timeBeginPeriod(1) | Out-Null
 
 $own = $env:ProgramData, $env:LOCALAPPDATA
 try {
